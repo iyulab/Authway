@@ -33,6 +33,8 @@ internal sealed record TermsList(IReadOnlyList<TermsDocument> Terms);
 
 internal sealed record PublishTermsBody(string Version, string Url, string? Title);
 
+internal sealed record M2MClientList(IReadOnlyList<M2MClient> Clients, int Total, int Limit, int Offset);
+
 internal sealed record WebhookList(IReadOnlyList<Webhook> Webhooks);
 
 internal sealed record WebhookBody(Webhook Webhook);
@@ -85,6 +87,10 @@ internal sealed record NewClientBody(
 [JsonSerializable(typeof(TermsList))]
 [JsonSerializable(typeof(TermsDocument))]
 [JsonSerializable(typeof(PublishTermsBody))]
+[JsonSerializable(typeof(M2MClientList))]
+[JsonSerializable(typeof(M2MClient))]
+[JsonSerializable(typeof(IssuedM2MClient))]
+[JsonSerializable(typeof(NewM2MClient))]
 [JsonSerializable(typeof(WebhookList))]
 [JsonSerializable(typeof(WebhookBody))]
 [JsonSerializable(typeof(CreatedWebhook))]

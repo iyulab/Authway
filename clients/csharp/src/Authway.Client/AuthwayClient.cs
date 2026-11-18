@@ -48,6 +48,7 @@ public sealed class AuthwayClient
         Users = new UsersApi(this);
         Webhooks = new WebhooksApi(this);
         Terms = new TermsApi(this);
+        M2MClients = new M2MClientsApi(this);
     }
 
     /// <summary>The tenant every call is for, sent as <c>X-Tenant-ID</c>; null to let the credential imply it.</summary>
@@ -67,6 +68,9 @@ public sealed class AuthwayClient
 
     /// <summary>The documents the tenant's users accept at sign-in.</summary>
     public TermsApi Terms { get; }
+
+    /// <summary>Machine-to-machine clients the tenant issues for its own APIs.</summary>
+    public M2MClientsApi M2MClients { get; }
 
     internal string RequireTenant() =>
         TenantId ?? throw new InvalidOperationException("This call names the tenant: create the client with a tenant id.");
@@ -397,4 +401,49 @@ public sealed class TermsApi
     /// <summary>Stops asking users to accept a document. What they accepted stays recorded.</summary>
     public Task RetireAsync(string kind, CancellationToken cancellationToken = default) =>
         client.SendAsync(HttpMethod.Delete, $"api/v1/tenants/{AuthwayClient.Id(client.RequireTenant())}/terms/{AuthwayClient.Id(kind)}", cancellationToken);
+}
+
+/// <summary>
+/// Machine-to-machine clients: <c>client_credentials</c> clients the tenant's backend issues for the tenant's own APIs,
+/// within what an administrator registered for the tenant (the APIs, the scopes each allows, the limits). Call with a
+/// service credential that has the scope <c>admin.m2m-clients:write</c>, or with the admin key.
+/// </summary>
+public sealed class M2MClientsApi
+{
+    private readonly AuthwayClient client;
+
+    internal M2MClientsApi(AuthwayClient client) => this.client = client;
+
+    /// <summary>
+    /// Issues a client. Its secret is in the answer only; Authway keeps no copy. A request outside what the tenant
+    /// allows is an <see cref="AuthwayException"/> with the code <c>not_allowed</c>, one past the tenant's number of
+    /// clients <c>m2m_client_limit</c>.
+    /// </summary>
+    public Task<IssuedM2MClient> IssueAsync(NewM2MClient request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return client.SendAsync(HttpMethod.Post, "api/v1/m2m-clients", AuthwayClient.Json(request, ClientJsonContext.Default.NewM2MClient),
+            ClientJsonContext.Default.IssuedM2MClient, cancellationToken);
+    }
+
+    /// <summary>A page of the tenant's clients, newest first — revoked and ended ones too.</summary>
+    /// <param name="limit">1 to 100; Authway's default is 20.</param>
+    public async Task<Page<M2MClient>> ListAsync(int? limit = null, int? offset = null, CancellationToken cancellationToken = default)
+    {
+        var list = await client.SendAsync(HttpMethod.Get,
+            "api/v1/m2m-clients" + AuthwayClient.Query(("limit", AuthwayClient.Text(limit)), ("offset", AuthwayClient.Text(offset))),
+            null, ClientJsonContext.Default.M2MClientList, cancellationToken).ConfigureAwait(false);
+        return new Page<M2MClient>(list.Clients, list.Total, list.Limit, list.Offset);
+    }
+
+    /// <summary>A client, by <see cref="M2MClient.Id"/>.</summary>
+    public Task<M2MClient> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        client.SendAsync(HttpMethod.Get, "api/v1/m2m-clients/" + AuthwayClient.Id(id), null, ClientJsonContext.Default.M2MClient, cancellationToken);
+
+    /// <summary>
+    /// Ends a client at once: it gets no new token, and one it holds stops being good at its next introspection. Revoking
+    /// one already revoked is not an error. To replace a secret, issue a new client and revoke the old one.
+    /// </summary>
+    public Task RevokeAsync(string id, CancellationToken cancellationToken = default) =>
+        client.SendAsync(HttpMethod.Delete, "api/v1/m2m-clients/" + AuthwayClient.Id(id), cancellationToken);
 }

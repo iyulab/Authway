@@ -7,6 +7,10 @@ Authway service.
 
 ### Added
 
+- `M2MClients` — issue, list, read and revoke machine-to-machine clients: `client_credentials` clients a tenant's
+  backend issues for its own APIs, within what an administrator registered for the tenant. The secret is in the
+  answer to `IssueAsync` only. Needs an Authway that offers `capabilities.m2m_clients`.
+
 - `Invitations.CreateAsync(..., locale:)` and `Invitations.ResendAsync(id, locale)` name the language of the
   invitation email (`ko`, `en`). A server sends no `Accept-Language`, so without it the email is in English.
   `CreateAsync` gains `locale` before `cancellationToken`: a caller passing the token positionally names it.

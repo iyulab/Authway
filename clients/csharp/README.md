@@ -8,6 +8,7 @@ A .NET client for Authway's administration API — what a service's backend call
 - **Users**: read them, their stored claims (what Authway adds to their tokens) and which terms they accepted.
 - **Webhooks**: register endpoints, rotate their secrets, test them, and **verify deliveries** (Standard Webhooks).
 - **Terms**: publish and retire the documents a tenant's users accept at sign-in.
+- **Machine-to-machine clients** (`M2MClients`): issue, list, read and revoke the `client_credentials` clients a tenant's backend gives its own services for its own APIs, within what an administrator registered for the tenant. Needs a service credential with the scope `admin.m2m-clients:write` (or the admin key) and an Authway that offers `capabilities.m2m_clients`.
 
 Signing users in is not here. That is OpenID Connect: point your framework's handler (in ASP.NET Core,
 `AddOpenIdConnect`) at Authway's issuer, and validate access tokens with the standard JWT bearer handler.

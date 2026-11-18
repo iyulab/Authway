@@ -183,3 +183,39 @@ public sealed record WebhookDelivery(
     bool Success,
     string? ResponseBody = null,
     string? ErrorMessage = null);
+
+/// <summary>
+/// A machine-to-machine client the tenant issued for its own APIs (see <see cref="M2MClientsApi"/>). Its secret is not
+/// here: it was shown once, when the client was issued.
+/// </summary>
+/// <param name="Id">What to revoke or read it by.</param>
+/// <param name="ClientId">What the client authenticates with; the <c>sub</c> and <c>client_id</c> of its tokens.</param>
+/// <param name="Metadata">Carried in every token the client gets, under <c>ext</c>.</param>
+/// <param name="IssuedBy">The service credential that issued it; null when an administrator did.</param>
+/// <param name="ExpiresAt">When the client ends; null when it does not.</param>
+public sealed record M2MClient(
+    string Id,
+    string ClientId,
+    string Name,
+    IReadOnlyList<string> Audience,
+    IReadOnlyList<string> Scopes,
+    IReadOnlyDictionary<string, JsonElement> Metadata,
+    string? IssuedBy,
+    DateTimeOffset? ExpiresAt,
+    DateTimeOffset? RevokedAt,
+    DateTimeOffset CreatedAt);
+
+/// <summary>A machine-to-machine client and the secret it authenticates with — shown once.</summary>
+public sealed record IssuedM2MClient(M2MClient Client, ClientCredentials Credentials);
+
+/// <summary>What to issue a machine-to-machine client for.</summary>
+/// <param name="Audience">The APIs its tokens are for — each registered for the tenant.</param>
+/// <param name="Scopes">What it may ask for — each one every audience named allows.</param>
+/// <param name="Metadata">A flat object of strings, numbers and booleans carried in its tokens under <c>ext</c>.</param>
+/// <param name="ExpiresIn">Seconds it lives, at most the tenant's limit; null for the limit, or no end when there is none.</param>
+public sealed record NewM2MClient(
+    string Name,
+    IReadOnlyList<string> Audience,
+    IReadOnlyList<string>? Scopes = null,
+    IReadOnlyDictionary<string, JsonElement>? Metadata = null,
+    int? ExpiresIn = null);

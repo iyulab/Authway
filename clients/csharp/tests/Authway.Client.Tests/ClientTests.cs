@@ -173,4 +173,58 @@ public class ClientTests
 
         await call.Should().ThrowAsync<InvalidOperationException>();
     }
+
+    [Fact]
+    public async Task Issues_a_machine_client_and_keeps_the_secret_it_was_shown_once()
+    {
+        var (client, handler) = Answering(HttpStatusCode.Created, """
+            {"client":{"id":"m1","client_id":"authway_m2m_x","name":"workspace 42","audience":["https://api.example/law"],"scopes":["law.read"],
+                       "metadata":{"workspace_id":"w-42","layer":2},"issued_by":"s1","expires_at":null,"revoked_at":null,"created_at":"2026-11-18T00:00:00Z"},
+             "credentials":{"client_id":"authway_m2m_x","client_secret":"s3cret"}}
+            """);
+
+        var issued = await client.M2MClients.IssueAsync(
+            new NewM2MClient("workspace 42", ["https://api.example/law"], ["law.read"],
+                new Dictionary<string, JsonElement> { ["workspace_id"] = JsonSerializer.SerializeToElement("w-42") }, ExpiresIn: 3600),
+            TestContext.Current.CancellationToken);
+
+        issued.Credentials.ClientSecret.Should().Be("s3cret");
+        issued.Client.Metadata["layer"].GetInt32().Should().Be(2);
+        issued.Client.IssuedBy.Should().Be("s1");
+        var seen = handler.Seen.Single();
+        seen.Request.Method.Should().Be(HttpMethod.Post);
+        seen.Request.RequestUri.Should().Be(new Uri("https://authway.example/api/v1/m2m-clients"));
+        seen.Body.Should().Be("""{"name":"workspace 42","audience":["https://api.example/law"],"scopes":["law.read"],"metadata":{"workspace_id":"w-42"},"expires_in":3600}""");
+    }
+
+    [Fact]
+    public async Task Lists_reads_and_revokes_machine_clients_by_their_id()
+    {
+        var one = """{"id":"m 1","client_id":"authway_m2m_x","name":"k","audience":["a"],"scopes":[],"metadata":{},"issued_by":null,"expires_at":null,"revoked_at":null,"created_at":"2026-11-18T00:00:00Z"}""";
+        var (client, handler) = Answering(HttpStatusCode.OK, $$"""{"clients":[{{one}}],"total":1,"limit":20,"offset":0}""");
+
+        var page = await client.M2MClients.ListAsync(limit: 5, cancellationToken: TestContext.Current.CancellationToken);
+
+        page.Total.Should().Be(1);
+        page.Items.Single().ClientId.Should().Be("authway_m2m_x");
+        handler.Seen.Single().Request.RequestUri.Should().Be(new Uri("https://authway.example/api/v1/m2m-clients?limit=5"));
+
+        var (second, secondHandler) = Answering(HttpStatusCode.NoContent, "");
+        await second.M2MClients.RevokeAsync("m 1", TestContext.Current.CancellationToken);
+        secondHandler.Seen.Single().Request.Method.Should().Be(HttpMethod.Delete);
+        secondHandler.Seen.Single().Request.RequestUri!.AbsoluteUri.Should().Be("https://authway.example/api/v1/m2m-clients/m%201");
+    }
+
+    [Fact]
+    public async Task A_machine_client_outside_what_the_tenant_allows_is_a_refusal_with_its_code()
+    {
+        var (client, _) = Answering(HttpStatusCode.Forbidden,
+            """{"type":"about:blank","title":"Forbidden","status":403,"detail":"The tenant has not registered this audience: https://x","code":"not_allowed"}""",
+            "application/problem+json");
+
+        var e = (await ((Func<Task>)(() => client.M2MClients.IssueAsync(new NewM2MClient("k", ["https://x"]), TestContext.Current.CancellationToken)))
+            .Should().ThrowAsync<AuthwayException>()).Which;
+
+        e.Code.Should().Be("not_allowed");
+    }
 }
