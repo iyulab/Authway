@@ -48,6 +48,11 @@ describe('the owner is told when how the account signs in changes', () => {
   })
 
   it('writes it in English when the request names no language Authway has', async () => {
+    // Changing a password may end the session that changed it, so this one is a new sign-in with the password set above.
+    const outcome = await provider.login(app, { ...user, password: 'Cf-notice-password-1' })
+    if (outcome.kind !== 'code') throw new Error(`Signing in failed: ${JSON.stringify(outcome)}`)
+    here = outcome
+
     const changed = await changePassword({ 'Accept-Language': 'fr-FR,fr;q=0.9' }, 'Cf-notice-password-1', 'Cf-notice-password-2')
     expect(changed.status, await changed.clone().text()).toBe(200)
 
