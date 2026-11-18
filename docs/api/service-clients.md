@@ -25,6 +25,7 @@ tenant.
 | `admin.users:read` | Listing its tenant's users (`GET /api/v1/users`), reading one (`GET /api/v1/users/{id}`) and finding them by email address, compared without regard to case: `POST /api/v1/users/search` with `{"email": "…"}` — in the body, so the address stays out of URLs and their logs. What a product's own support console needs to answer its users. |
 | `admin.users:write` | Changing its tenant's users with `PUT /api/v1/users/{id}`: suspending (`{"active": false}` — the account's sessions end and signing in is refused) and reactivating them, their name and picture. Deleting an account stays with the admin API. |
 | `admin.audit:read` | Reading its tenant's audit log: `GET /api/v1/audit/logs` (and `/{id}`), `/audit/users/{userId}/activity`, `/audit/security`, `/audit/summary`, `/audit/actions`. Purging it stays with the admin API. |
+| `admin.m2m-clients:write` | Issuing, listing and revoking machine-to-machine clients for its tenant's own APIs — the credentials that call the tenant's own services, not Authway: `POST`, `GET` and `DELETE` on `/api/v1/m2m-clients`. Only within what an administrator registered for the tenant; see [m2m-clients.md](m2m-clients.md). |
 
 The scopes that count are the ones granted when the service client was
 provisioned (section 1). A valid credential calling an endpoint whose scope

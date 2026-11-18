@@ -14,6 +14,24 @@
   the choice. Left out, a confidential client still sends its secret in the
   body.
 
+- **A tenant's backend issues machine-to-machine clients for its own APIs** — an
+  administrator registers, per tenant, the APIs (audiences) it may issue for, the
+  scopes each allows, and how many clients it may hold and how long one lives
+  (`GET`/`PUT /api/v1/tenants/{id}/m2m-policy`); the tenant's service credential
+  (scope `admin.m2m-clients:write`) then issues, lists and revokes `client_credentials`
+  clients at `/api/v1/m2m-clients`, only within that registration — every scope
+  must be allowed by every audience the client names. Their tokens carry the
+  tenant and the client's metadata under `ext`, are not issued once the client is
+  revoked, has ended or is no longer covered, and stop being good at their next
+  introspection. Offered when `capabilities.m2m_clients` is true; see
+  `docs/api/m2m-clients.md`. `AUTHWAY_LIMITS_M2M_CLIENTS_PER_TENANT` sets how many
+  a tenant holds when it names no limit (default 1000).
+
+- **Each authorization-server app's connections to a shared database can be capped** —
+  `HYDRA_DATABASE_MAX_CONNS` for the public app and `HYDRA_ADMIN_DATABASE_MAX_CONNS`
+  for the admin app in a target's `.env`; `publish-hydra` puts them into each app's
+  connection string.
+
 - **The connections the API holds open can be capped** — the pool opened up to
   100 connections per instance, more than a database server shared with other
   applications can give one of them. `AUTHWAY_DATABASE_MAX_OPEN_CONNS` sets the
@@ -350,6 +368,11 @@
   no longer falls back to the old field.
 
 ### Fixed
+
+- **The deploy scripts pass arguments to the Azure CLI as written** — on Windows `az`
+  is a batch file, so a value holding `&`, `|`, `<`, `>`, `^` or `%NAME%` reached it
+  cut, rewritten or read as syntax (a connection string with `&max_conns=5` was
+  cut at the `&`). The scripts now start the CLI's own Python directly.
 
 - **Signing in on a browser that holds another tenant's session works the first
   time** — a browser still signed in to an application of one tenant, sent to
