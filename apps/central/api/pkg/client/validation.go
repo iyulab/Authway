@@ -252,6 +252,13 @@ func containsAny(haystack []string, needles ...string) bool {
 // maxAudienceLength bounds one resource identifier.
 const maxAudienceLength = 255
 
+// IsAudience reports whether value can be one resource identifier: 1 to 255
+// characters, no whitespace. Every place that takes an audience asks this one
+// question.
+func IsAudience(value string) bool {
+	return value != "" && len(value) <= maxAudienceLength && !strings.ContainsAny(value, " \t\r\n")
+}
+
 // validateAudience checks the resource identifiers a client names. Each is an
 // opaque identifier the resource server compares its own with — commonly the
 // API's URL — so it must be something that survives as one value of a JWT's
@@ -259,7 +266,7 @@ const maxAudienceLength = 255
 func validateAudience(audience []string) *apierror.Refusal {
 	seen := map[string]bool{}
 	for _, value := range audience {
-		if value == "" || len(value) > maxAudienceLength || strings.ContainsAny(value, " \t\r\n") || seen[value] {
+		if !IsAudience(value) || seen[value] {
 			return &apierror.Refusal{
 				Code:    "invalid_audience",
 				Field:   "audience",

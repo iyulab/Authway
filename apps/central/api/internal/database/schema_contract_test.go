@@ -18,6 +18,7 @@ import (
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/passwordless"
 	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenant"
@@ -93,6 +94,7 @@ func TestSchemaContract_FeatureModels(t *testing.T) {
 	tenantID, userID := fixtures(t, db)
 	future := time.Now().Add(time.Hour)
 	contractTitle := "contract"
+	maxM2M := 7
 
 	// WebhookDelivery's FK needs a real webhook row (its own model is already
 	// covered below via the "webhook" case, seeded separately here so this
@@ -179,6 +181,12 @@ func TestSchemaContract_FeatureModels(t *testing.T) {
 			ID: uuid.New(), TenantID: tenantID, Kind: "contract", Version: "1",
 			URL: "https://example.com/terms", Title: &contractTitle, PublishedAt: time.Now(), RetiredAt: &future,
 		}, "tenant_terms"},
+		{"tenant_m2m_resource", &m2m.Resource{
+			ID: uuid.New(), TenantID: tenantID, Audience: "https://contract.example.test", Scopes: []string{"a", "b"}, CreatedAt: time.Now(),
+		}, "tenant_m2m_resources"},
+		{"tenant_m2m_policy", &m2m.Policy{
+			TenantID: tenantID, MaxClients: &maxM2M, MaxLifetimeSeconds: &maxM2M, UpdatedAt: time.Now(),
+		}, "tenant_m2m_policy"},
 		{"user_terms_acceptance", &terms.Acceptance{
 			ID: uuid.New(), UserID: userID, TermsID: doc.ID, ClientID: &contractTitle, AcceptedAt: time.Now(),
 		}, "user_terms_acceptances"},
@@ -271,6 +279,7 @@ func mappedModels() []any {
 		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &claims.UserClaim{},
 		&webhook.Webhook{}, &webhook.WebhookDelivery{},
 		&terms.Document{}, &terms.Acceptance{},
+		&m2m.Resource{}, &m2m.Policy{},
 		&delegation.Grant{}, &delegation.SigningKey{}, &delegation.Approval{},
 		&console.Membership{},
 		&console.SupportAccess{},

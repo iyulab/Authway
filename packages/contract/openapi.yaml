@@ -1785,6 +1785,58 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
 
+  /api/v1/tenants/{id}/m2m-policy:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getTenantM2MPolicy
+      summary: What the tenant allows to be issued as machine-to-machine clients
+      description: |
+        The APIs (audiences) the tenant's service credential may issue
+        machine-to-machine clients for, the scopes allowed on each, and the
+        limits it works within. A tenant that registered nothing allows
+        nothing: `resources` is empty and both limits are null. Offered when
+        capabilities.multi_tenant is true.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: What the tenant allows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/M2MPolicy' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      operationId: setTenantM2MPolicy
+      summary: Set what the tenant allows to be issued as machine-to-machine clients
+      description: |
+        Replaces the whole document: an API left out stops being allowed, and
+        a limit left null goes back to the server's default (`max_clients`)
+        or to no limit (`max_lifetime_seconds`). Only an administrator sets
+        it — the service credential it limits never does. An audience may be
+        registered by more than one tenant; a token carries its `tenant_id`,
+        and the API that receives it tells the tenants apart by that.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/M2MPolicy' }
+      responses:
+        '200':
+          description: What the tenant allows now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/M2MPolicy' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/v1/tenants/{id}/terms:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -3895,6 +3947,40 @@ components:
         next: { const: mfa }
         mfa_challenge: { type: string, minLength: 1 }
         flow: { type: string, minLength: 1, description: The login flow the second factor belongs to. }
+
+    M2MResource:
+      type: object
+      required: [audience, scopes]
+      properties:
+        audience: { type: string, minLength: 1, maxLength: 255, description: 'An API, usually named by its URL — no whitespace. The audience of the tokens issued for it.' }
+        scopes:
+          type: array
+          maxItems: 50
+          description: |
+            The scopes that may be given on this API: each 1 to 255 printable
+            characters without a space, a double quote or a backslash, none
+            twice. A client naming several audiences may be given only a scope
+            every one of them allows.
+          items: { type: string, minLength: 1, maxLength: 255 }
+
+    M2MPolicy:
+      type: object
+      required: [resources, max_clients, max_lifetime_seconds]
+      properties:
+        resources:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/M2MResource' }
+        max_clients:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000000
+          description: How many machine-to-machine clients the tenant may hold at once; null is the server's default.
+        max_lifetime_seconds:
+          type: [integer, 'null']
+          minimum: 60
+          maximum: 315360000
+          description: The longest a client may live; null is no limit.
 
     TermsDocument:
       type: object

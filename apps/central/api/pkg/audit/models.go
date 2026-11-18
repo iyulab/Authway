@@ -38,6 +38,7 @@ const (
 	ActionTenantDeleted         AuditAction = "tenant.deleted"
 	ActionTenantTermsPublished  AuditAction = "tenant.terms_published"
 	ActionTenantTermsRetired    AuditAction = "tenant.terms_retired"
+	ActionTenantM2MPolicySet    AuditAction = "tenant.m2m_policy_set"
 	ActionConsentGranted        AuditAction = "consent.granted"
 	ActionConsentRevoked        AuditAction = "consent.revoked"
 	ActionDelegationGranted     AuditAction = "delegation.granted"
@@ -106,6 +107,7 @@ var Actions = []struct {
 	{ActionTenantDeleted, "Tenant deleted"},
 	{ActionTenantTermsPublished, "A version of a document the tenant's users accept made current"},
 	{ActionTenantTermsRetired, "A document the tenant's users accept no longer asked for"},
+	{ActionTenantM2MPolicySet, "What the tenant allows its service credential to issue as machine-to-machine clients was set"},
 	{ActionConsentGranted, "Consent granted"},
 	{ActionConsentRevoked, "Consent revoked"},
 	{ActionDelegationGranted, "User let a client act for them while they are away"},

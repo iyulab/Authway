@@ -15,6 +15,7 @@ import (
 	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/terms"
@@ -59,6 +60,7 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"PUT /api/v1/tenants/{id}", tenant.UpdateTenantRequest{}},
 		{"POST /api/v1/tenants/{id}/service-clients", serviceclient.CreateServiceClientRequest{}},
 		{"PUT /api/v1/tenants/{id}/terms/{kind}", terms.PublishRequest{}},
+		{"PUT /api/v1/tenants/{id}/m2m-policy", m2m.Document{}},
 		{"POST /api/v1/clients", client.CreateClientRequest{}},
 		{"PUT /api/v1/clients/{id}", client.UpdateClientRequest{}},
 		{"POST /api/v1/webhooks", webhook.CreateWebhookRequest{}},
@@ -107,6 +109,7 @@ func contractRequestBodies(t *testing.T) map[string]contractBody {
 		Ref     string `yaml:"$ref"`
 		Content map[string]struct {
 			Schema struct {
+				Ref        string         `yaml:"$ref"`
 				Properties map[string]any `yaml:"properties"`
 			} `yaml:"schema"`
 		} `yaml:"content"`
@@ -117,6 +120,9 @@ func contractRequestBodies(t *testing.T) map[string]contractBody {
 		Paths      map[string]map[string]yaml.Node `yaml:"paths"`
 		Components struct {
 			RequestBodies map[string]body `yaml:"requestBodies"`
+			Schemas       map[string]struct {
+				Properties map[string]any `yaml:"properties"`
+			} `yaml:"schemas"`
 		} `yaml:"components"`
 	}
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
@@ -145,7 +151,12 @@ func contractRequestBodies(t *testing.T) map[string]contractBody {
 				}
 			}
 			members := map[string]bool{}
-			for name := range media.Schema.Properties {
+			// A body may name a component schema instead of spelling its members.
+			properties := media.Schema.Properties
+			if media.Schema.Ref != "" {
+				properties = doc.Components.Schemas[media.Schema.Ref[strings.LastIndex(media.Schema.Ref, "/")+1:]].Properties
+			}
+			for name := range properties {
 				members[name] = true
 			}
 			out[strings.ToUpper(method)+" "+path] = contractBody{members: members, tag: tag}

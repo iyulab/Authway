@@ -1448,6 +1448,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{id}/m2m-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the tenant allows to be issued as machine-to-machine clients
+         * @description The APIs (audiences) the tenant's service credential may issue
+         *     machine-to-machine clients for, the scopes allowed on each, and the
+         *     limits it works within. A tenant that registered nothing allows
+         *     nothing: `resources` is empty and both limits are null. Offered when
+         *     capabilities.multi_tenant is true.
+         */
+        get: operations["getTenantM2MPolicy"];
+        /**
+         * Set what the tenant allows to be issued as machine-to-machine clients
+         * @description Replaces the whole document: an API left out stops being allowed, and
+         *     a limit left null goes back to the server's default (`max_clients`)
+         *     or to no limit (`max_lifetime_seconds`). Only an administrator sets
+         *     it — the service credential it limits never does. An audience may be
+         *     registered by more than one tenant; a token carries its `tenant_id`,
+         *     and the API that receives it tells the tenants apart by that.
+         */
+        put: operations["setTenantM2MPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{id}/terms": {
         parameters: {
             query?: never;
@@ -2355,6 +2390,24 @@ export interface components {
             mfa_challenge: string;
             /** @description The login flow the second factor belongs to. */
             flow: string;
+        };
+        M2MResource: {
+            /** @description An API, usually named by its URL — no whitespace. The audience of the tokens issued for it. */
+            audience: string;
+            /**
+             * @description The scopes that may be given on this API: each 1 to 255 printable
+             *     characters without a space, a double quote or a backslash, none
+             *     twice. A client naming several audiences may be given only a scope
+             *     every one of them allows.
+             */
+            scopes: string[];
+        };
+        M2MPolicy: {
+            resources: components["schemas"]["M2MResource"][];
+            /** @description How many machine-to-machine clients the tenant may hold at once; null is the server's default. */
+            max_clients: number | null;
+            /** @description The longest a client may live; null is no limit. */
+            max_lifetime_seconds: number | null;
         };
         TermsDocument: {
             /** @description Which document, e.g. terms_of_service or privacy_policy. */
@@ -5364,6 +5417,62 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getTenantM2MPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the tenant allows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["M2MPolicy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setTenantM2MPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["M2MPolicy"];
+            };
+        };
+        responses: {
+            /** @description What the tenant allows now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["M2MPolicy"];
+                };
+            };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];

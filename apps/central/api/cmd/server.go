@@ -25,6 +25,7 @@ import (
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/mfa"
 	ratelimitmw "authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/outbound"
@@ -629,6 +630,13 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Post("/tenants/:id/service-clients", adminAuth, tenantscope.RequireOwnerOf("id"), serviceClientHandler.Create)
 	v1.Get("/tenants/:id/service-clients", adminAuth, tenantscope.RequireOwnerOf("id"), serviceClientHandler.List)
 	v1.Delete("/tenants/:id/service-clients/:service_client_id", adminAuth, tenantscope.RequireOwnerOf("id"), serviceClientHandler.Revoke)
+
+	// What the tenant allows its service credential to issue as machine-to-machine
+	// clients — the APIs it may name, the scopes on each, and the limits. Only an
+	// administrator sets it: the credential it limits never does.
+	m2mHandler := m2m.NewHandler(m2m.NewService(db), tenantService, auditService, zapLogger)
+	v1.Get("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Get)
+	v1.Put("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Put)
 
 	// Console accounts: users of the system tenant whose memberships say what
 	// they administer. The admin middleware takes their access tokens beside
