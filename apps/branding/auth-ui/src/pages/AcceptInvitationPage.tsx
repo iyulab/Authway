@@ -14,7 +14,7 @@ import { contract, type Schemas } from '../utils/contract'
 const LEAST_PASSWORD_LENGTH = 8
 
 // Validation schema - will use i18n messages dynamically
-const createAcceptSchema = (t: (key: string, options?: Record<string, unknown>) => string, passwordLength: number) => z.object({
+const createAcceptSchema = (t: TFunction, passwordLength: number) => z.object({
   password: z.string().min(passwordLength, t('auth:validation.passwordMin', { length: passwordLength })),
   confirmPassword: z.string().min(1, t('auth:validation.confirmPasswordRequired')),
   firstName: z.string().min(1, t('auth:validation.firstNameRequired')),
