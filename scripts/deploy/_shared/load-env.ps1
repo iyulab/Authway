@@ -23,6 +23,10 @@
 #   - "<name>"       → <name>/.env (canary 등 확장용. 디렉터리 생성 필요)
 # ============================================================
 
+# Every script that calls `az` loads this file first, so `az` is defined once
+# here — arguments reach it as written (az-direct.ps1).
+. (Join-Path $PSScriptRoot "az-direct.ps1")
+
 function Get-DeployEnv {
     param(
         [Parameter(Mandatory = $false)]
