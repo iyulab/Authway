@@ -29,4 +29,8 @@ var (
 	// ErrHasServiceClients is returned when attempting to delete a tenant with
 	// active (non-revoked) scoped service_client credentials
 	ErrHasServiceClients = errors.New("cannot delete tenant with active service clients")
+
+	// ErrHasM2MClients is returned when attempting to delete a tenant with
+	// machine-to-machine clients that are not revoked.
+	ErrHasM2MClients = errors.New("cannot delete tenant with active machine-to-machine clients")
 )

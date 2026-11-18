@@ -36,6 +36,9 @@ var allowedScopes = map[string]bool{
 	"admin.users:write": true,
 	// Read the tenant's audit log (GET /api/v1/audit/* — not the purge).
 	"admin.audit:read": true,
+	// Issue, list and revoke machine-to-machine clients for the tenant's own
+	// APIs, within what an administrator registered (/api/v1/m2m-clients).
+	"admin.m2m-clients:write": true,
 }
 
 // The grant_types a scoped-service-authenticated client-creation request may
@@ -48,7 +51,7 @@ var allowedScopes = map[string]bool{
 
 type CreateServiceClientRequest struct {
 	Name   string   `json:"name" validate:"required"`
-	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read"`
+	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write"`
 }
 
 type ClientCredentials struct {

@@ -102,6 +102,9 @@ type LimitsConfig struct {
 	// password reset, a verification link — one network address may redeem in
 	// 15 minutes.
 	RedemptionsPer15Minutes int `mapstructure:"redemptions_per_15_minutes"`
+	// M2MClientsPerTenant is how many machine-to-machine clients a tenant may
+	// hold at once when its own registration names no limit.
+	M2MClientsPerTenant int `mapstructure:"m2m_clients_per_tenant"`
 }
 
 type RedisConfig struct {
@@ -685,6 +688,7 @@ func setDefaults() {
 
 	// Limits (a key without a default is not read from the environment)
 	viper.SetDefault("limits.redemptions_per_15_minutes", 60)
+	viper.SetDefault("limits.m2m_clients_per_tenant", 1000)
 
 	// Redis defaults
 	viper.SetDefault("redis.host", "localhost")

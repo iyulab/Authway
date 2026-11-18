@@ -76,6 +76,9 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //   - terms_acceptance: a tenant names documents its users accept at
 //     sign-in; a login flow owes the terms step until they have accepted the
 //     current versions (/api/v1/tenants/{id}/terms)
+//   - m2m_clients: a tenant's service credential issues machine-to-machine
+//     clients for the tenant's own APIs within what an administrator
+//     registered (/api/v1/m2m-clients, /api/v1/tenants/{id}/m2m-policy)
 //   - token_exchange: a client a user granted a delegation exchanges it at
 //     the token endpoint for an access token whose subject is the user and
 //     whose actor (act) is the client (RFC 8693)
@@ -108,6 +111,7 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"token_introspection":     true,
 		"device_authorization":    true,
 		"terms_acceptance":        true,
+		"m2m_clients":             true,
 		"token_exchange":          h.exchanges,
 		"approval_requests":       h.approvals,
 		"passkeys":                h.passkeys,

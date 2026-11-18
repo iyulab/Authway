@@ -1414,7 +1414,9 @@ export interface paths {
          *     `admin.terms:write` (the tenant's terms documents),
          *     `admin.users:read` (list, read and find users by email),
          *     `admin.users:write` (suspend, reactivate and rename users — not delete
-         *     them) and `admin.audit:read` (the tenant's audit log, not its purge).
+         *     them), `admin.audit:read` (the tenant's audit log, not its purge) and
+         *     `admin.m2m-clients:write` (issue, list and revoke machine-to-machine
+         *     clients for the tenant's own APIs).
          *     A call that names another tenant is answered as for one that does not
          *     exist (404 not_found). The secret is in this answer only.
          */
@@ -1443,6 +1445,73 @@ export interface paths {
          * @description Its tokens stop working at once. A credential of another tenant is 404.
          */
         delete: operations["revokeServiceClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/m2m-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's machine-to-machine clients
+         * @description Newest first, revoked and ended ones too (`revoked_at`, `expires_at`).
+         *     Never carries a secret. Callable as `issueM2MClient` is.
+         */
+        get: operations["listM2MClients"];
+        put?: never;
+        /**
+         * Issue a machine-to-machine client for the tenant's own API
+         * @description Creates a `client_credentials` client whose tokens are for the named
+         *     APIs (`aud`), carry the scopes asked for and the `metadata` under
+         *     `ext`. It is allowed only within what an administrator registered for
+         *     the tenant (`/api/v1/tenants/{id}/m2m-policy`): every audience must be
+         *     registered, and every scope must be allowed by **every** audience named
+         *     (a token carries one scope list and all its audiences, so a scope one
+         *     API allows must not ride on a token for another). `expires_in` is the
+         *     client's life in seconds — at most the tenant's limit, which is also
+         *     its default when set. Refused with 409 `m2m_client_limit` when the
+         *     tenant already holds the most it may.
+         *
+         *     Callable by the tenant's service credential (scope
+         *     `admin.m2m-clients:write`), which acts in its own tenant, or by an
+         *     administrator naming the tenant (`X-Tenant-ID`). `credentials.client_secret`
+         *     is in this answer only. Offered when capabilities.m2m_clients is true.
+         */
+        post: operations["issueM2MClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/m2m-clients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One machine-to-machine client of the tenant
+         * @description A client of another tenant answers 404, as one that does not exist.
+         */
+        get: operations["getM2MClient"];
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a machine-to-machine client
+         * @description Ends the client at once: no new token is issued to it. Revoking one
+         *     already revoked answers 204 again. To replace a secret, issue a new
+         *     client and revoke the old one once its holders have moved over.
+         */
+        delete: operations["revokeM2MClient"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2402,6 +2471,41 @@ export interface components {
              */
             scopes: string[];
         };
+        M2MIssueRequest: {
+            name: string;
+            /** @description The registered APIs the client's tokens are for. Each once. */
+            audience: string[];
+            /** @description What the client may ask for — each one every named audience allows. Each once. */
+            scopes?: string[];
+            /**
+             * @description Carried in every token the client gets, under `ext`. Keys are 1 to
+             *     64 of a-z 0-9 . _ - and not a name the token's issuer sets (`sub`,
+             *     `aud`, `tenant_id`, …, or one starting with `_`); values are
+             *     strings (256 characters at most), numbers or booleans; 2 KiB as
+             *     JSON at most. Fixed once the client is issued.
+             */
+            metadata?: {
+                [key: string]: string | number | boolean;
+            };
+            /** @description Seconds the client lives; at most the tenant's limit, which is also the default when there is one. */
+            expires_in?: number | null;
+        };
+        M2MClient: {
+            id: string;
+            /** @description What the client authenticates with; the `sub` and `client_id` of its tokens. */
+            client_id: string;
+            name: string;
+            audience: string[];
+            scopes: string[];
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** @description The service credential that issued it; null when an administrator did. */
+            issued_by: string | null;
+            expires_at: string | null;
+            revoked_at: string | null;
+            created_at: string;
+        };
         M2MPolicy: {
             resources: components["schemas"]["M2MResource"][];
             /** @description How many machine-to-machine clients the tenant may hold at once; null is the server's default. */
@@ -3232,6 +3336,14 @@ export interface components {
              */
             terms_acceptance: boolean;
             /**
+             * @description A tenant's service credential (scope `admin.m2m-clients:write`)
+             *     issues, lists and revokes machine-to-machine clients for the
+             *     tenant's own APIs (/api/v1/m2m-clients), within what an
+             *     administrator registered (/api/v1/tenants/{id}/m2m-policy).
+             *     Absent means false.
+             */
+            m2m_clients?: boolean;
+            /**
              * @description A client exchanges a delegation (see Delegation) at the token
              *     endpoint discovery names, by RFC 8693: `grant_type`
              *     `urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token`
@@ -3340,7 +3452,8 @@ export interface components {
              *     forbidden, insufficient_scope, admin_api_not_configured, conflict,
              *     public_client_has_no_secret, upstream_sync_failed,
              *     tenant_slug_taken, default_tenant_protected, tenant_has_users,
-             *     tenant_has_clients, tenant_has_service_clients, tenant_required,
+             *     tenant_has_clients, tenant_has_service_clients, tenant_has_m2m_clients,
+             *     not_allowed, m2m_client_limit, tenant_required,
              *     user_already_member, invitation_already_pending,
              *     invitation_not_pending, email_domain_not_allowed,
              *     password_too_short, password_too_long, password_breached, system_client,
@@ -5316,9 +5429,10 @@ export interface operations {
             };
             404: components["responses"]["Error"];
             /**
-             * @description The tenant still has users, clients or active service clients
-             *     (code tenant_has_users, tenant_has_clients or
-             *     tenant_has_service_clients).
+             * @description The tenant still has users, clients, active service clients or active
+             *     machine-to-machine clients
+             *     (code tenant_has_users, tenant_has_clients,
+             *     tenant_has_service_clients or tenant_has_m2m_clients).
              */
             409: {
                 headers: {
@@ -5377,7 +5491,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read")[];
+                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write")[];
                 };
             };
         };
@@ -5417,6 +5531,124 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listM2MClients: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        clients: components["schemas"]["M2MClient"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    issueM2MClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["M2MIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Issued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        client: components["schemas"]["M2MClient"];
+                        credentials: {
+                            client_id: string;
+                            /** @description Shown once; Authway keeps no copy. */
+                            client_secret: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getM2MClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["M2MClient"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    revokeM2MClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];

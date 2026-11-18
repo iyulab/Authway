@@ -22,10 +22,11 @@ import (
 // resource server that can live with a token until it expires validates the
 // JWT itself and never calls this.
 type IntrospectionHandler struct {
-	clients client.Service
-	hydra   *hydra.Client
-	logger  *zap.Logger
-	callers *knownCallers
+	clients  client.Service
+	hydra    *hydra.Client
+	logger   *zap.Logger
+	callers  *knownCallers
+	machines MachineClients
 }
 
 func NewIntrospectionHandler(clients client.Service, hydraClient *hydra.Client, logger *zap.Logger) *IntrospectionHandler {
@@ -88,7 +89,14 @@ func (h *IntrospectionHandler) Introspect(c *fiber.Ctx) error {
 	// A token of a client turned off is not answered for, whatever the
 	// engine still holds.
 	issuedTo, err := h.clients.GetByClientID(found.ClientID)
-	if err != nil || issuedTo.TenantID != tenantID || !h.clients.InForce(issuedTo) {
+	if err == nil {
+		if issuedTo.TenantID != tenantID || !h.clients.InForce(issuedTo) {
+			return c.JSON(inactive)
+		}
+	} else if !h.machineToken(c, found.ClientID, tenantID) {
+		// Not an application's client; a tenant's machine-to-machine client
+		// is answered for while it is in force and its tenant still allows
+		// what it was issued for, and no other token is.
 		return c.JSON(inactive)
 	}
 
@@ -221,4 +229,32 @@ func (k *knownCallers) put(id, secret string, tenantID uuid.UUID) {
 		k.entries = map[[sha256.Size]byte]knownCaller{}
 	}
 	k.entries[callerKey(id, secret)] = knownCaller{tenantID: tenantID, until: time.Now().Add(k.ttl)}
+}
+
+// WithMachineClients lets the handler answer for the tokens of the tenant's
+// machine-to-machine clients too. Without it only an application's clients are
+// answered for.
+func (h *IntrospectionHandler) WithMachineClients(machines MachineClients) *IntrospectionHandler {
+	h.machines = machines
+	return h
+}
+
+// machineToken reports whether clientID is a machine-to-machine client of the
+// caller's tenant that may still be given tokens: not revoked, not past its
+// end, and covered by what the tenant allows. A token issued before it was
+// revoked or the registration narrowed is answered as inactive from then on.
+func (h *IntrospectionHandler) machineToken(c *fiber.Ctx, clientID string, tenantID uuid.UUID) bool {
+	if h.machines == nil {
+		return false
+	}
+	mc, err := h.machines.ByHydraClientID(clientID)
+	if err != nil || mc.TenantID != tenantID || !mc.Usable(time.Now()) {
+		return false
+	}
+	allowed, err := h.machines.StillAllowed(c.UserContext(), mc)
+	if err != nil {
+		h.logger.Error("Token introspection could not read what the tenant allows", zap.String("client_id", clientID), zap.Error(err))
+		return false
+	}
+	return allowed
 }

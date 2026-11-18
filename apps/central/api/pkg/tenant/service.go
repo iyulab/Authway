@@ -231,6 +231,16 @@ func (s *Service) DeleteTenant(id uuid.UUID) error {
 		return ErrHasServiceClients
 	}
 
+	// Machine-to-machine clients the tenant issued are standing access of the
+	// same kind, and the authorization server holds their credentials.
+	var m2mCount int64
+	if err := s.db.Table("m2m_clients").Where("tenant_id = ? AND revoked_at IS NULL", id).Count(&m2mCount).Error; err != nil {
+		return fmt.Errorf("failed to check machine-to-machine client count: %w", err)
+	}
+	if m2mCount > 0 {
+		return ErrHasM2MClients
+	}
+
 	// Soft delete
 	if err := s.db.Delete(tenant).Error; err != nil {
 		return fmt.Errorf("failed to delete tenant: %w", err)

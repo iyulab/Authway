@@ -1681,9 +1681,10 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409':
           description: |
-            The tenant still has users, clients or active service clients
-            (code tenant_has_users, tenant_has_clients or
-            tenant_has_service_clients).
+            The tenant still has users, clients, active service clients or active
+            machine-to-machine clients
+            (code tenant_has_users, tenant_has_clients,
+            tenant_has_service_clients or tenant_has_m2m_clients).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1704,7 +1705,9 @@ paths:
         `admin.terms:write` (the tenant's terms documents),
         `admin.users:read` (list, read and find users by email),
         `admin.users:write` (suspend, reactivate and rename users — not delete
-        them) and `admin.audit:read` (the tenant's audit log, not its purge).
+        them), `admin.audit:read` (the tenant's audit log, not its purge) and
+        `admin.m2m-clients:write` (issue, list and revoke machine-to-machine
+        clients for the tenant's own APIs).
         A call that names another tenant is answered as for one that does not
         exist (404 not_found). The secret is in this answer only.
       security: [{ adminKey: [] }]
@@ -1720,7 +1723,7 @@ paths:
                 scopes:
                   type: array
                   minItems: 1
-                  items: { type: string, enum: [admin.clients:write, admin.claims:write, admin.terms:write, admin.users:read, admin.users:write, admin.audit:read] }
+                  items: { type: string, enum: [admin.clients:write, admin.claims:write, admin.terms:write, admin.users:read, admin.users:write, admin.audit:read, admin.m2m-clients:write] }
       responses:
         '201':
           description: Issued
@@ -1784,6 +1787,118 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/m2m-clients:
+    post:
+      tags: [admin]
+      operationId: issueM2MClient
+      summary: Issue a machine-to-machine client for the tenant's own API
+      description: |
+        Creates a `client_credentials` client whose tokens are for the named
+        APIs (`aud`), carry the scopes asked for and the `metadata` under
+        `ext`. It is allowed only within what an administrator registered for
+        the tenant (`/api/v1/tenants/{id}/m2m-policy`): every audience must be
+        registered, and every scope must be allowed by **every** audience named
+        (a token carries one scope list and all its audiences, so a scope one
+        API allows must not ride on a token for another). `expires_in` is the
+        client's life in seconds — at most the tenant's limit, which is also
+        its default when set. Refused with 409 `m2m_client_limit` when the
+        tenant already holds the most it may.
+
+        Callable by the tenant's service credential (scope
+        `admin.m2m-clients:write`), which acts in its own tenant, or by an
+        administrator naming the tenant (`X-Tenant-ID`). `credentials.client_secret`
+        is in this answer only. Offered when capabilities.m2m_clients is true.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/M2MIssueRequest' }
+      responses:
+        '201':
+          description: Issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client, credentials]
+                properties:
+                  client: { $ref: '#/components/schemas/M2MClient' }
+                  credentials:
+                    type: object
+                    required: [client_id, client_secret]
+                    properties:
+                      client_id: { type: string }
+                      client_secret: { type: string, description: 'Shown once; Authway keeps no copy.' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [admin]
+      operationId: listM2MClients
+      summary: The tenant's machine-to-machine clients
+      description: |
+        Newest first, revoked and ended ones too (`revoked_at`, `expires_at`).
+        Never carries a secret. Callable as `issueM2MClient` is.
+      security: [{ adminKey: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clients, total, limit, offset]
+                properties:
+                  clients: { type: array, items: { $ref: '#/components/schemas/M2MClient' } }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/m2m-clients/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getM2MClient
+      summary: One machine-to-machine client of the tenant
+      description: A client of another tenant answers 404, as one that does not exist.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The client
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/M2MClient' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: revokeM2MClient
+      summary: Revoke a machine-to-machine client
+      description: |
+        Ends the client at once: no new token is issued to it. Revoking one
+        already revoked answers 204 again. To replace a secret, issue a new
+        client and revoke the old one once its holders have moved over.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: Revoked }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/tenants/{id}/m2m-policy:
     parameters:
@@ -3963,6 +4078,50 @@ components:
             every one of them allows.
           items: { type: string, minLength: 1, maxLength: 255 }
 
+    M2MIssueRequest:
+      type: object
+      required: [name, audience]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        audience:
+          type: array
+          minItems: 1
+          description: The registered APIs the client's tokens are for. Each once.
+          items: { type: string }
+        scopes:
+          type: array
+          description: What the client may ask for — each one every named audience allows. Each once.
+          items: { type: string }
+        metadata:
+          type: object
+          maxProperties: 16
+          description: |
+            Carried in every token the client gets, under `ext`. Keys are 1 to
+            64 of a-z 0-9 . _ - and not a name the token's issuer sets (`sub`,
+            `aud`, `tenant_id`, …, or one starting with `_`); values are
+            strings (256 characters at most), numbers or booleans; 2 KiB as
+            JSON at most. Fixed once the client is issued.
+          additionalProperties: { type: [string, number, boolean] }
+        expires_in:
+          type: [integer, 'null']
+          minimum: 60
+          description: Seconds the client lives; at most the tenant's limit, which is also the default when there is one.
+
+    M2MClient:
+      type: object
+      required: [id, client_id, name, audience, scopes, metadata, issued_by, expires_at, revoked_at, created_at]
+      properties:
+        id: { type: string }
+        client_id: { type: string, description: 'What the client authenticates with; the `sub` and `client_id` of its tokens.' }
+        name: { type: string }
+        audience: { type: array, items: { type: string } }
+        scopes: { type: array, items: { type: string } }
+        metadata: { type: object, additionalProperties: true }
+        issued_by: { type: [string, 'null'], description: 'The service credential that issued it; null when an administrator did.' }
+        expires_at: { type: [string, 'null'] }
+        revoked_at: { type: [string, 'null'] }
+        created_at: { type: string }
+
     M2MPolicy:
       type: object
       required: [resources, max_clients, max_lifetime_seconds]
@@ -4908,6 +5067,14 @@ components:
             terms step (TermsRequired) until the user has accepted the current
             versions.
           type: boolean
+        m2m_clients:
+          description: |
+            A tenant's service credential (scope `admin.m2m-clients:write`)
+            issues, lists and revokes machine-to-machine clients for the
+            tenant's own APIs (/api/v1/m2m-clients), within what an
+            administrator registered (/api/v1/tenants/{id}/m2m-policy).
+            Absent means false.
+          type: boolean
         token_exchange:
           description: |
             A client exchanges a delegation (see Delegation) at the token
@@ -5024,7 +5191,8 @@ components:
             forbidden, insufficient_scope, admin_api_not_configured, conflict,
             public_client_has_no_secret, upstream_sync_failed,
             tenant_slug_taken, default_tenant_protected, tenant_has_users,
-            tenant_has_clients, tenant_has_service_clients, tenant_required,
+            tenant_has_clients, tenant_has_service_clients, tenant_has_m2m_clients,
+            not_allowed, m2m_client_limit, tenant_required,
             user_already_member, invitation_already_pending,
             invitation_not_pending, email_domain_not_allowed,
             password_too_short, password_too_long, password_breached, system_client,

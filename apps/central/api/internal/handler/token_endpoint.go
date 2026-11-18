@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/delegation"
+	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/serviceclient"
 
 	"github.com/gofiber/fiber/v2"
@@ -37,16 +39,25 @@ type ClientRegistrations interface {
 	Registration(clientID string) (tenantID string, audience []string, err error)
 }
 
+// MachineClients finds the machine-to-machine clients a tenant issued.
+type MachineClients interface {
+	ByHydraClientID(hydraClientID string) (*m2m.Client, error)
+	StillAllowed(ctx context.Context, c *m2m.Client) (bool, error)
+}
+
 // RegisteredClients reads ClientRegistrations from the client registrations,
-// and from the service credentials — the clients a tenant's backend
-// administers it with, which are registered for no resource server.
-func RegisteredClients(clients client.Service, services serviceclient.Service) ClientRegistrations {
-	return registeredClients{clients, services}
+// from the service credentials — the clients a tenant's backend administers it
+// with, which are registered for no resource server — and from the
+// machine-to-machine clients the tenant issued for its own APIs. machines may
+// be nil: then there are none.
+func RegisteredClients(clients client.Service, services serviceclient.Service, machines MachineClients) ClientRegistrations {
+	return registeredClients{clients, services, machines}
 }
 
 type registeredClients struct {
 	clients  client.Service
 	services serviceclient.Service
+	machines MachineClients
 }
 
 func (r registeredClients) Registration(clientID string) (string, []string, error) {
@@ -55,10 +66,42 @@ func (r registeredClients) Registration(clientID string) (string, []string, erro
 		return cl.TenantID.String(), []string(cl.Audience), nil
 	}
 	sc, scErr := r.services.GetByHydraClientID(clientID)
-	if scErr != nil {
-		return "", nil, errors.Join(err, scErr)
+	if scErr == nil {
+		return sc.TenantID.String(), nil, nil
 	}
-	return sc.TenantID.String(), nil, nil
+	if r.machines != nil {
+		mc, mErr := r.machines.ByHydraClientID(clientID)
+		if mErr == nil {
+			return mc.TenantID.String(), []string(mc.Audience), nil
+		}
+		return "", nil, errors.Join(err, scErr, mErr)
+	}
+	return "", nil, errors.Join(err, scErr)
+}
+
+// Machine finds the machine-to-machine client with that id; m2m.ErrNotFound
+// when it is another kind of client.
+func (r registeredClients) Machine(clientID string) (*m2m.Client, error) {
+	if r.machines == nil {
+		return nil, m2m.ErrNotFound
+	}
+	return r.machines.ByHydraClientID(clientID)
+}
+
+// Allowed reports whether the tenant's registration still covers the client.
+func (r registeredClients) Allowed(ctx context.Context, c *m2m.Client) (bool, error) {
+	if r.machines == nil {
+		return false, nil
+	}
+	return r.machines.StillAllowed(ctx, c)
+}
+
+// machineRegistrations is what a ClientRegistrations offers when it also knows
+// the tenant's machine-to-machine clients: the token hook asks it for what
+// their tokens carry and whether they may still be given one.
+type machineRegistrations interface {
+	Allowed(ctx context.Context, c *m2m.Client) (bool, error)
+	Machine(clientID string) (*m2m.Client, error)
 }
 
 // TokenEndpoint is the token endpoint that discovery advertises
@@ -157,21 +200,38 @@ func (h *TokenEndpoint) Token(c *fiber.Ctx) error {
 // `aud`), where the authorization server would issue a token for none. The
 // authorization server still authenticates the client and checks each value
 // against the same registration.
+//
+// A machine-to-machine client that names no scope gets the ones it was issued
+// with, as it gets its audience: the tenant's service issued it for those, and
+// a token with none would be good for nothing.
 func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx) []byte {
 	form, err := url.ParseQuery(string(c.Body()))
-	if h.clients == nil || err != nil || form.Has("audience") {
+	if h.clients == nil || err != nil {
 		return c.Body()
 	}
 	clientID := delegation.ClientFromRequest(c.Get(fiber.HeaderAuthorization), form)
 	if clientID == "" {
 		return c.Body()
 	}
-	_, audience, err := h.clients.Registration(clientID)
-	if err != nil || len(audience) == 0 {
-		return c.Body()
+	changed := false
+	if !form.Has("audience") {
+		if _, audience, err := h.clients.Registration(clientID); err == nil {
+			for _, value := range audience {
+				form.Add("audience", value)
+				changed = true
+			}
+		}
 	}
-	for _, value := range audience {
-		form.Add("audience", value)
+	if !form.Has("scope") {
+		if machines, ok := h.clients.(machineRegistrations); ok {
+			if mc, err := machines.Machine(clientID); err == nil && len(mc.Scopes) > 0 {
+				form.Set("scope", strings.Join(mc.Scopes, " "))
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return c.Body()
 	}
 	return []byte(form.Encode())
 }
@@ -461,7 +521,35 @@ func (h *TokenHook) clientToken(c *fiber.Ctx, clientID string) error {
 		h.logger.Error("Token hook could not read the client's tenant", zap.String("client_id", clientID), zap.Error(err))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
-	return c.JSON(fiber.Map{"session": fiber.Map{"access_token": fiber.Map{"tenant_id": tenantID}}})
+	claims := fiber.Map{"tenant_id": tenantID}
+	// A machine-to-machine client's token carries what the tenant's service
+	// attached to it (they nest under ext) — and is not issued once the client
+	// is revoked or past its end.
+	if machines, ok := h.clients.(machineRegistrations); ok {
+		mc, err := machines.Machine(clientID)
+		switch {
+		case err == nil:
+			allowed, aErr := machines.Allowed(c.UserContext(), mc)
+			if aErr != nil {
+				h.logger.Error("Token hook could not read what the tenant allows", zap.String("client_id", clientID), zap.Error(aErr))
+				return c.SendStatus(fiber.StatusForbidden)
+			}
+			if !mc.Usable(time.Now()) || !allowed {
+				h.logger.Warn("Token hook refused a machine-to-machine client's token: it is revoked, past its end or no longer covered by what the tenant allows", zap.String("client_id", clientID))
+				return c.SendStatus(fiber.StatusForbidden)
+			}
+			for k, v := range mc.Metadata {
+				if _, taken := claims[k]; !taken {
+					claims[k] = v
+				}
+			}
+		case errors.Is(err, m2m.ErrNotFound):
+		default:
+			h.logger.Error("Token hook could not read a machine-to-machine client", zap.String("client_id", clientID), zap.Error(err))
+			return c.SendStatus(fiber.StatusForbidden)
+		}
+	}
+	return c.JSON(fiber.Map{"session": fiber.Map{"access_token": claims}})
 }
 
 // payloadValue reads a request parameter the authorization server passes on

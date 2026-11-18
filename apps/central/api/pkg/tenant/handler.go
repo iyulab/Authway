@@ -257,6 +257,9 @@ func (h *Handler) DeleteTenant(c *fiber.Ctx) error {
 		if errors.Is(err, ErrHasClients) {
 			return apierror.Refuse(c, fiber.StatusConflict, "tenant_has_clients", "Cannot delete tenant with existing clients")
 		}
+		if errors.Is(err, ErrHasM2MClients) {
+			return apierror.Refuse(c, fiber.StatusConflict, "tenant_has_m2m_clients", "Cannot delete tenant with active machine-to-machine clients")
+		}
 		if errors.Is(err, ErrHasServiceClients) {
 			return apierror.Refuse(c, fiber.StatusConflict, "tenant_has_service_clients", "Cannot delete tenant with active service clients")
 		}

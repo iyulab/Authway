@@ -187,6 +187,11 @@ func TestSchemaContract_FeatureModels(t *testing.T) {
 		{"tenant_m2m_policy", &m2m.Policy{
 			TenantID: tenantID, MaxClients: &maxM2M, MaxLifetimeSeconds: &maxM2M, UpdatedAt: time.Now(),
 		}, "tenant_m2m_policy"},
+		{"m2m_client", &m2m.Client{
+			ID: uuid.New(), TenantID: tenantID, HydraClientID: "authway_m2m_" + uuid.New().String()[:8], Name: "contract",
+			Audience: []string{"https://contract.example.test"}, Scopes: []string{"a"}, Metadata: m2m.Metadata{"k": "v"},
+			ExpiresAt: &future, CreatedAt: time.Now(),
+		}, "m2m_clients"},
 		{"user_terms_acceptance", &terms.Acceptance{
 			ID: uuid.New(), UserID: userID, TermsID: doc.ID, ClientID: &contractTitle, AcceptedAt: time.Now(),
 		}, "user_terms_acceptances"},
@@ -279,7 +284,7 @@ func mappedModels() []any {
 		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &claims.UserClaim{},
 		&webhook.Webhook{}, &webhook.WebhookDelivery{},
 		&terms.Document{}, &terms.Acceptance{},
-		&m2m.Resource{}, &m2m.Policy{},
+		&m2m.Resource{}, &m2m.Policy{}, &m2m.Client{},
 		&delegation.Grant{}, &delegation.SigningKey{}, &delegation.Approval{},
 		&console.Membership{},
 		&console.SupportAccess{},

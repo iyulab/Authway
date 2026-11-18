@@ -416,7 +416,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// The token endpoint discovery advertises: it passes every grant the
 	// authorization server knows on to it unchanged, and answers the ones
 	// Authway assembles itself.
-	registrations := handler.RegisteredClients(clientService, serviceClientService)
+	// What a tenant allows its service credential to issue as machine-to-machine
+	// clients, and the clients issued within it.
+	m2mService := m2m.NewService(db)
+	m2mIssuer := m2m.NewIssuer(db, m2mService, hydraClient, cfg.Limits.M2MClientsPerTenant, zapLogger)
+	registrations := handler.RegisteredClients(clientService, serviceClientService, m2mIssuer)
 	tokenEndpoint := handler.NewTokenEndpoint(cfg.Hydra.EngineURL(), registrations, zapLogger)
 	// A client exchanges a delegation there (RFC 8693): the authorization
 	// server issues the token by its assertion grant, on an assertion signed
@@ -473,7 +477,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// caller is a confidential client, not a user and not an administrator.
 	// Wrong credentials count against the caller's address like failed
 	// sign-ins do: each one costs a deliberately slow secret check.
-	v1.Post("/oauth2/introspect", ratelimitmw.LoginRateLimit(signInState), handler.NewIntrospectionHandler(clientService, hydraClient, zapLogger).Introspect)
+	v1.Post("/oauth2/introspect", ratelimitmw.LoginRateLimit(signInState), handler.NewIntrospectionHandler(clientService, hydraClient, zapLogger).WithMachineClients(m2mIssuer).Introspect)
 
 	// What the sign-in screen should do with a login flow: show the form (and
 	// which sign-in methods the client allows) or redirect.
@@ -634,9 +638,18 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// What the tenant allows its service credential to issue as machine-to-machine
 	// clients — the APIs it may name, the scopes on each, and the limits. Only an
 	// administrator sets it: the credential it limits never does.
-	m2mHandler := m2m.NewHandler(m2m.NewService(db), tenantService, auditService, zapLogger)
+	m2mHandler := m2m.NewHandler(m2mService, tenantService, auditService, zapLogger)
 	v1.Get("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Get)
 	v1.Put("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Put)
+
+	// The clients themselves: the tenant's service credential issues, lists and
+	// revokes them within that policy; an administrator may too.
+	m2mClientHandler := m2m.NewClientHandler(m2mIssuer, tenantService, auditService, zapLogger)
+	m2mAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.m2m-clients:write")
+	v1.Post("/m2m-clients", m2mAuth, m2mClientHandler.Issue)
+	v1.Get("/m2m-clients", m2mAuth, m2mClientHandler.List)
+	v1.Get("/m2m-clients/:id", m2mAuth, m2mClientHandler.Get)
+	v1.Delete("/m2m-clients/:id", m2mAuth, m2mClientHandler.Revoke)
 
 	// Console accounts: users of the system tenant whose memberships say what
 	// they administer. The admin middleware takes their access tokens beside
