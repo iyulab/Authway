@@ -1,7 +1,7 @@
 # @authway/mail
 
-The messages Authway sends — email verification, password reset, invitation
-and sign-in link — as files every Authway implementation renders the same
+The messages Authway sends — email verification, password reset, invitation,
+sign-in link and a change in how an account signs in — as files every Authway implementation renders the same
 way. A message is a subject, an HTML body and a plain-text body.
 
 ```
@@ -37,6 +37,7 @@ locales/
 | `reset` | `link`, `organization` |
 | `invitation` | `link`, `inviterName`, `tenantName`, `message` |
 | `magiclink` | `link`, `organization`, `code`, `newUser` (boolean) |
+| `signinchange` | `organization`, `at` (UTC time, optional), `provider` (optional) and one boolean naming what changed: `passwordChanged`, `passwordAdded`, `passwordReset`, `passkeyAdded`, `passkeyRemoved`, `twoStepOn`, `twoStepOff`, `connectionAdded`, `connectionRemoved` |
 
 `organization` names the tenant whose account a message is about, when the
 address may have accounts in several.

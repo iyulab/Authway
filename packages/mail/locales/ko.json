@@ -45,5 +45,13 @@
     "codeIntro": "다른 기기에서 이 메일을 읽고 있다면, 로그인을 시작한 화면에 아래 코드를 입력하세요:",
     "textCode": "다른 기기에서 이 메일을 읽고 있다면, 로그인을 시작한 화면에 이 코드를 입력하세요: {{code}}",
     "expiry": "링크와 코드는 일정 시간 후 만료되며, 한 번만 쓸 수 있습니다."
+  },
+  "signinchange": {
+    "subject": "Authway - 로그인 방법이 바뀌었습니다{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "🔔 계정의 로그인 방법이 바뀌었습니다",
+    "what": "{{#passwordChanged}}계정의 비밀번호가 변경되었습니다.{{/passwordChanged}}{{#passwordAdded}}계정에 비밀번호가 추가되었습니다.{{/passwordAdded}}{{#passwordReset}}메일 링크로 계정의 비밀번호가 재설정되었습니다.{{/passwordReset}}{{#passkeyAdded}}계정에 패스키가 추가되었습니다.{{/passkeyAdded}}{{#passkeyRemoved}}계정에서 패스키가 삭제되었습니다.{{/passkeyRemoved}}{{#twoStepOn}}계정의 2단계 인증이 켜졌습니다.{{/twoStepOn}}{{#twoStepOff}}계정의 2단계 인증이 꺼졌습니다.{{/twoStepOff}}{{#connectionAdded}}로그인 제공자 계정{{#provider}}({{provider}}){{/provider}}이 계정에 연결되었습니다.{{/connectionAdded}}{{#connectionRemoved}}로그인 제공자 계정{{#provider}}({{provider}}){{/provider}}의 연결이 해제되었습니다.{{/connectionRemoved}}",
+    "when": "시각: {{at}}",
+    "warningTitle": "⚠️ 본인이 아니신가요?",
+    "warning": "본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요."
   }
 }

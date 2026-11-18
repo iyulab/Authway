@@ -60,6 +60,12 @@ func goldenCases() []goldenCase {
 			goldenCase{"invitation-tricky", "invitation", locale, map[string]any{"link": link, "inviterName": tricky, "tenantName": tricky, "message": "Line one\nLine <two> & \"three\""}},
 			goldenCase{"magiclink-existing", "magiclink", locale, map[string]any{"link": link, "organization": "Acme", "code": "BCDF-GHJK", "newUser": false}},
 			goldenCase{"magiclink-new", "magiclink", locale, map[string]any{"link": link, "organization": "Acme", "code": "BCDF-GHJK", "newUser": true}},
+			goldenCase{"signinchange-password", "signinchange", locale, map[string]any{"organization": "Acme", "at": "2026-11-18 10:32 UTC", "passwordChanged": true}},
+			goldenCase{"signinchange-passkey-added", "signinchange", locale, map[string]any{"at": "2026-11-18 10:32 UTC", "passkeyAdded": true}},
+			goldenCase{"signinchange-two-step-off", "signinchange", locale, map[string]any{"organization": "Acme", "twoStepOff": true}},
+			goldenCase{"signinchange-connection", "signinchange", locale, map[string]any{"organization": "Acme", "at": "2026-11-18 10:32 UTC", "connectionAdded": true, "provider": "google"}},
+			goldenCase{"signinchange-connection-no-provider", "signinchange", locale, map[string]any{"connectionRemoved": true}},
+			goldenCase{"signinchange-tricky", "signinchange", locale, map[string]any{"organization": tricky, "connectionAdded": true, "provider": tricky}},
 		)
 	}
 	return cases

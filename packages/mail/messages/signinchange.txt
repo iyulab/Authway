@@ -1,0 +1,9 @@
+{{t.heading}}
+
+{{#organization}}{{t.organization}}
+
+{{/organization}}{{t.what}}
+{{#at}}{{t.when}}
+{{/at}}
+{{t.warningTitle}}
+{{t.warning}}

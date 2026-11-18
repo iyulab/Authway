@@ -127,6 +127,81 @@
     "text": "🎉 Welcome — your sign-up and sign-in link\n\nThis message is about your account at «Acme».\n\nClick the link below to sign in:\nhttps://login.example.test/verify?token=abc123\u0026next=%2Fhome\n\nIf you are reading this email on a different device, enter this code on the screen where you started signing in: BCDF-GHJK\n\nThe link and the code expire after a short time and can be used only once.\n\nIf you did not request this, you can ignore this email.\n"
   },
   {
+    "name": "signinchange-password",
+    "message": "signinchange",
+    "locale": "en",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "organization": "Acme",
+      "passwordChanged": true
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eThe password of your account was changed.\u003c/p\u003e\n        \u003cp\u003eWhen: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nThe password of your account was changed.\nWhen: 2026-11-18 10:32 UTC\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-passkey-added",
+    "message": "signinchange",
+    "locale": "en",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "passkeyAdded": true
+    },
+    "subject": "Authway - How you sign in changed",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA passkey was added to your account.\u003c/p\u003e\n        \u003cp\u003eWhen: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nA passkey was added to your account.\nWhen: 2026-11-18 10:32 UTC\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-two-step-off",
+    "message": "signinchange",
+    "locale": "en",
+    "vars": {
+      "organization": "Acme",
+      "twoStepOff": true
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eTwo-step verification was turned off for your account.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nTwo-step verification was turned off for your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-connection",
+    "message": "signinchange",
+    "locale": "en",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "connectionAdded": true,
+      "organization": "Acme",
+      "provider": "google"
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA sign-in provider account (google) was connected to your account.\u003c/p\u003e\n        \u003cp\u003eWhen: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nA sign-in provider account (google) was connected to your account.\nWhen: 2026-11-18 10:32 UTC\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-connection-no-provider",
+    "message": "signinchange",
+    "locale": "en",
+    "vars": {
+      "connectionRemoved": true
+    },
+    "subject": "Authway - How you sign in changed",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA sign-in provider account was disconnected from your account.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nA sign-in provider account was disconnected from your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-tricky",
+    "message": "signinchange",
+    "locale": "en",
+    "vars": {
+      "connectionAdded": true,
+      "organization": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'",
+      "provider": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'"
+    },
+    "subject": "Authway - How you sign in changed (Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab')",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA sign-in provider account (Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;) was connected to your account.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'».\n\nA sign-in provider account (Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab') was connected to your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
     "name": "verification",
     "message": "verification",
     "locale": "ko",
@@ -254,6 +329,81 @@
     "text": "🎉 환영합니다 — 가입 및 로그인 링크\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n아래 링크를 클릭하여 로그인하세요:\nhttps://login.example.test/verify?token=abc123\u0026next=%2Fhome\n\n다른 기기에서 이 메일을 읽고 있다면, 로그인을 시작한 화면에 이 코드를 입력하세요: BCDF-GHJK\n\n링크와 코드는 일정 시간 후 만료되며, 한 번만 쓸 수 있습니다.\n\n본인이 요청하지 않은 경우, 이 이메일을 무시하셔도 됩니다.\n"
   },
   {
+    "name": "signinchange-password",
+    "message": "signinchange",
+    "locale": "ko",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "organization": "Acme",
+      "passwordChanged": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e계정의 비밀번호가 변경되었습니다.\u003c/p\u003e\n        \u003cp\u003e시각: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n계정의 비밀번호가 변경되었습니다.\n시각: 2026-11-18 10:32 UTC\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-passkey-added",
+    "message": "signinchange",
+    "locale": "ko",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "passkeyAdded": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e계정에 패스키가 추가되었습니다.\u003c/p\u003e\n        \u003cp\u003e시각: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n계정에 패스키가 추가되었습니다.\n시각: 2026-11-18 10:32 UTC\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-two-step-off",
+    "message": "signinchange",
+    "locale": "ko",
+    "vars": {
+      "organization": "Acme",
+      "twoStepOff": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e계정의 2단계 인증이 꺼졌습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n계정의 2단계 인증이 꺼졌습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-connection",
+    "message": "signinchange",
+    "locale": "ko",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "connectionAdded": true,
+      "organization": "Acme",
+      "provider": "google"
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e로그인 제공자 계정(google)이 계정에 연결되었습니다.\u003c/p\u003e\n        \u003cp\u003e시각: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n로그인 제공자 계정(google)이 계정에 연결되었습니다.\n시각: 2026-11-18 10:32 UTC\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-connection-no-provider",
+    "message": "signinchange",
+    "locale": "ko",
+    "vars": {
+      "connectionRemoved": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e로그인 제공자 계정의 연결이 해제되었습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n로그인 제공자 계정의 연결이 해제되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-tricky",
+    "message": "signinchange",
+    "locale": "ko",
+    "vars": {
+      "connectionAdded": true,
+      "organization": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'",
+      "provider": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'"
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab')",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e로그인 제공자 계정(Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;)이 계정에 연결되었습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'» 의 계정에 대한 것입니다.\n\n로그인 제공자 계정(Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab')이 계정에 연결되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
     "name": "verification",
     "message": "verification",
     "locale": "ko-KR,ko;q=0.9,en;q=0.8",
@@ -379,6 +529,81 @@
     "subject": "Authway - 가입 및 로그인 링크 (Acme)",
     "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #4F46E5; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #4F46E5; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🎉 환영합니다 — 가입 및 로그인 링크\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003eAuthway에 가입과 로그인을 함께 진행할 링크를 보내드렸습니다. 아래 버튼을 클릭하여 시작하세요.\u003c/p\u003e\n        \u003ctable role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"margin:20px 0;border-collapse:separate;\"\u003e\u003ctr\u003e\u003ctd bgcolor=\"#4F46E5\" style=\"background-color:#4F46E5;border-radius:6px;\"\u003e\u003ca href=\"https://login.example.test/verify?token=abc123\u0026amp;next=%2Fhome\" target=\"_blank\" style=\"display:inline-block;padding:12px 30px;font-size:16px;font-weight:600;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px;background-color:#4F46E5;\"\u003e\u003cspan style=\"color:#ffffff;\"\u003e로그인하기\u003c/span\u003e\u003c/a\u003e\u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e\n\n        \u003cp\u003e또는 아래 링크를 복사하여 브라우저에 붙여넣으세요:\u003c/p\u003e\n        \u003cp style=\"background: #f5f5f5; padding: 10px; border-radius: 4px; word-break: break-all;\"\u003ehttps://login.example.test/verify?token=abc123\u0026amp;next=%2Fhome\u003c/p\u003e\n\n        \u003cp\u003e다른 기기에서 이 메일을 읽고 있다면, 로그인을 시작한 화면에 아래 코드를 입력하세요:\u003c/p\u003e\n        \u003cp style=\"font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #111827; text-align: center; background: #f5f5f5; padding: 14px; border-radius: 6px;\"\u003eBCDF-GHJK\u003c/p\u003e\n        \u003cdiv class=\"footer\"\u003e\n            \u003cp\u003e링크와 코드는 일정 시간 후 만료되며, 한 번만 쓸 수 있습니다.\u003c/p\u003e\n            \u003cp\u003e본인이 요청하지 않은 경우, 이 이메일을 무시하셔도 됩니다.\u003c/p\u003e\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
     "text": "🎉 환영합니다 — 가입 및 로그인 링크\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n아래 링크를 클릭하여 로그인하세요:\nhttps://login.example.test/verify?token=abc123\u0026next=%2Fhome\n\n다른 기기에서 이 메일을 읽고 있다면, 로그인을 시작한 화면에 이 코드를 입력하세요: BCDF-GHJK\n\n링크와 코드는 일정 시간 후 만료되며, 한 번만 쓸 수 있습니다.\n\n본인이 요청하지 않은 경우, 이 이메일을 무시하셔도 됩니다.\n"
+  },
+  {
+    "name": "signinchange-password",
+    "message": "signinchange",
+    "locale": "ko-KR,ko;q=0.9,en;q=0.8",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "organization": "Acme",
+      "passwordChanged": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e계정의 비밀번호가 변경되었습니다.\u003c/p\u003e\n        \u003cp\u003e시각: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n계정의 비밀번호가 변경되었습니다.\n시각: 2026-11-18 10:32 UTC\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-passkey-added",
+    "message": "signinchange",
+    "locale": "ko-KR,ko;q=0.9,en;q=0.8",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "passkeyAdded": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e계정에 패스키가 추가되었습니다.\u003c/p\u003e\n        \u003cp\u003e시각: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n계정에 패스키가 추가되었습니다.\n시각: 2026-11-18 10:32 UTC\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-two-step-off",
+    "message": "signinchange",
+    "locale": "ko-KR,ko;q=0.9,en;q=0.8",
+    "vars": {
+      "organization": "Acme",
+      "twoStepOff": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e계정의 2단계 인증이 꺼졌습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n계정의 2단계 인증이 꺼졌습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-connection",
+    "message": "signinchange",
+    "locale": "ko-KR,ko;q=0.9,en;q=0.8",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "connectionAdded": true,
+      "organization": "Acme",
+      "provider": "google"
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e로그인 제공자 계정(google)이 계정에 연결되었습니다.\u003c/p\u003e\n        \u003cp\u003e시각: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n로그인 제공자 계정(google)이 계정에 연결되었습니다.\n시각: 2026-11-18 10:32 UTC\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-connection-no-provider",
+    "message": "signinchange",
+    "locale": "ko-KR,ko;q=0.9,en;q=0.8",
+    "vars": {
+      "connectionRemoved": true
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e로그인 제공자 계정의 연결이 해제되었습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n로그인 제공자 계정의 연결이 해제되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
+    "name": "signinchange-tricky",
+    "message": "signinchange",
+    "locale": "ko-KR,ko;q=0.9,en;q=0.8",
+    "vars": {
+      "connectionAdded": true,
+      "organization": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'",
+      "provider": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'"
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab')",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e로그인 제공자 계정(Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;)이 계정에 연결되었습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'» 의 계정에 대한 것입니다.\n\n로그인 제공자 계정(Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab')이 계정에 연결되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
   },
   {
     "name": "verification",
@@ -506,5 +731,80 @@
     "subject": "Authway - Your sign-up and sign-in link (Acme)",
     "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #4F46E5; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #4F46E5; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🎉 Welcome — your sign-up and sign-in link\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eWe have sent you a link to sign up and sign in to Authway in one step. Click the button below to get started.\u003c/p\u003e\n        \u003ctable role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"margin:20px 0;border-collapse:separate;\"\u003e\u003ctr\u003e\u003ctd bgcolor=\"#4F46E5\" style=\"background-color:#4F46E5;border-radius:6px;\"\u003e\u003ca href=\"https://login.example.test/verify?token=abc123\u0026amp;next=%2Fhome\" target=\"_blank\" style=\"display:inline-block;padding:12px 30px;font-size:16px;font-weight:600;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px;background-color:#4F46E5;\"\u003e\u003cspan style=\"color:#ffffff;\"\u003eSign in\u003c/span\u003e\u003c/a\u003e\u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e\n\n        \u003cp\u003eOr copy and paste the link below into your browser:\u003c/p\u003e\n        \u003cp style=\"background: #f5f5f5; padding: 10px; border-radius: 4px; word-break: break-all;\"\u003ehttps://login.example.test/verify?token=abc123\u0026amp;next=%2Fhome\u003c/p\u003e\n\n        \u003cp\u003eIf you are reading this email on a different device, enter the code below on the screen where you started signing in:\u003c/p\u003e\n        \u003cp style=\"font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #111827; text-align: center; background: #f5f5f5; padding: 14px; border-radius: 6px;\"\u003eBCDF-GHJK\u003c/p\u003e\n        \u003cdiv class=\"footer\"\u003e\n            \u003cp\u003eThe link and the code expire after a short time and can be used only once.\u003c/p\u003e\n            \u003cp\u003eIf you did not request this, you can ignore this email.\u003c/p\u003e\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
     "text": "🎉 Welcome — your sign-up and sign-in link\n\nThis message is about your account at «Acme».\n\nClick the link below to sign in:\nhttps://login.example.test/verify?token=abc123\u0026next=%2Fhome\n\nIf you are reading this email on a different device, enter this code on the screen where you started signing in: BCDF-GHJK\n\nThe link and the code expire after a short time and can be used only once.\n\nIf you did not request this, you can ignore this email.\n"
+  },
+  {
+    "name": "signinchange-password",
+    "message": "signinchange",
+    "locale": "fr",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "organization": "Acme",
+      "passwordChanged": true
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eThe password of your account was changed.\u003c/p\u003e\n        \u003cp\u003eWhen: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nThe password of your account was changed.\nWhen: 2026-11-18 10:32 UTC\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-passkey-added",
+    "message": "signinchange",
+    "locale": "fr",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "passkeyAdded": true
+    },
+    "subject": "Authway - How you sign in changed",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA passkey was added to your account.\u003c/p\u003e\n        \u003cp\u003eWhen: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nA passkey was added to your account.\nWhen: 2026-11-18 10:32 UTC\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-two-step-off",
+    "message": "signinchange",
+    "locale": "fr",
+    "vars": {
+      "organization": "Acme",
+      "twoStepOff": true
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eTwo-step verification was turned off for your account.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nTwo-step verification was turned off for your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-connection",
+    "message": "signinchange",
+    "locale": "fr",
+    "vars": {
+      "at": "2026-11-18 10:32 UTC",
+      "connectionAdded": true,
+      "organization": "Acme",
+      "provider": "google"
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA sign-in provider account (google) was connected to your account.\u003c/p\u003e\n        \u003cp\u003eWhen: 2026-11-18 10:32 UTC\u003c/p\u003e\n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nA sign-in provider account (google) was connected to your account.\nWhen: 2026-11-18 10:32 UTC\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-connection-no-provider",
+    "message": "signinchange",
+    "locale": "fr",
+    "vars": {
+      "connectionRemoved": true
+    },
+    "subject": "Authway - How you sign in changed",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA sign-in provider account was disconnected from your account.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nA sign-in provider account was disconnected from your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-tricky",
+    "message": "signinchange",
+    "locale": "fr",
+    "vars": {
+      "connectionAdded": true,
+      "organization": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'",
+      "provider": "Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'"
+    },
+    "subject": "Authway - How you sign in changed (Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab')",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA sign-in provider account (Acme \u0026lt;b\u0026gt;\u0026#34;R\u0026amp;D\u0026#34;\u0026lt;/b\u0026gt; \u0026#39;Lab\u0026#39;) was connected to your account.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab'».\n\nA sign-in provider account (Acme \u003cb\u003e\"R\u0026D\"\u003c/b\u003e 'Lab') was connected to your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
   }
 ]

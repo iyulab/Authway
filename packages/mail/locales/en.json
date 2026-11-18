@@ -45,5 +45,13 @@
     "codeIntro": "If you are reading this email on a different device, enter the code below on the screen where you started signing in:",
     "textCode": "If you are reading this email on a different device, enter this code on the screen where you started signing in: {{code}}",
     "expiry": "The link and the code expire after a short time and can be used only once."
+  },
+  "signinchange": {
+    "subject": "Authway - How you sign in changed{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "🔔 How you sign in to your account changed",
+    "what": "{{#passwordChanged}}The password of your account was changed.{{/passwordChanged}}{{#passwordAdded}}A password was added to your account.{{/passwordAdded}}{{#passwordReset}}The password of your account was reset with an emailed link.{{/passwordReset}}{{#passkeyAdded}}A passkey was added to your account.{{/passkeyAdded}}{{#passkeyRemoved}}A passkey was removed from your account.{{/passkeyRemoved}}{{#twoStepOn}}Two-step verification was turned on for your account.{{/twoStepOn}}{{#twoStepOff}}Two-step verification was turned off for your account.{{/twoStepOff}}{{#connectionAdded}}A sign-in provider account{{#provider}} ({{provider}}){{/provider}} was connected to your account.{{/connectionAdded}}{{#connectionRemoved}}A sign-in provider account{{#provider}} ({{provider}}){{/provider}} was disconnected from your account.{{/connectionRemoved}}",
+    "when": "When: {{at}}",
+    "warningTitle": "⚠️ Was this not you?",
+    "warning": "If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize."
   }
 }
