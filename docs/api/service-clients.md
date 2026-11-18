@@ -134,9 +134,10 @@ Compared to an admin-authenticated `POST /clients`, this path:
   (Google/GitHub/Microsoft/Apple provider secrets, MFA settings, logout
   redirect policy, a caller-supplied `client_id`/`client_secret`, …) is
   unavailable on this path — even if included in the body, it is ignored.
-- Restricts `grant_types` to `authorization_code` and `refresh_token` only.
-  `client_credentials` and `implicit` are rejected — a service client must
-  never be able to mint another M2M credential.
+- Restricts `grant_types` to `authorization_code`, `refresh_token` and
+  `urn:ietf:params:oauth:grant-type:device_code`. `client_credentials` and
+  `implicit` are rejected — a service client must never be able to mint
+  another M2M credential.
 - Ignores any `tenant_id` in the body. The new client is always created in
   the tenant the service client was provisioned for (from step 1), regardless
   of what the request body says.
