@@ -646,7 +646,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// revokes them within that policy; an administrator may too.
 	m2mClientHandler := m2m.NewClientHandler(m2mIssuer, tenantService, auditService, zapLogger)
 	m2mAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.m2m-clients:write")
-	v1.Post("/m2m-clients", m2mAuth, m2mClientHandler.Issue)
+	v1.Post("/m2m-clients", ratelimitmw.M2MIssueRateLimit(signInState, cfg.Limits.M2MIssuePerHour), m2mAuth, m2mClientHandler.Issue)
 	v1.Get("/m2m-clients", m2mAuth, m2mClientHandler.List)
 	v1.Get("/m2m-clients/:id", m2mAuth, m2mClientHandler.Get)
 	v1.Delete("/m2m-clients/:id", m2mAuth, m2mClientHandler.Revoke)

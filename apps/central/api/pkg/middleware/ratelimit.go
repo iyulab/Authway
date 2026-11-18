@@ -277,3 +277,28 @@ func MailRequestRateLimit(store ephemeral.Store) fiber.Handler {
 		CountEveryRequest: true,
 	})
 }
+
+// DefaultM2MIssuePerHour is how many machine-to-machine clients one network
+// address may ask to have issued in an hour.
+const DefaultM2MIssuePerHour = 60
+
+// M2MIssueRateLimit bounds the requests one network address makes to issue a
+// machine-to-machine client. A tenant's backend issues them on a person's
+// action, far below the ceiling; each one is a client created in the
+// authorization server, so a loop that runs away — or a leaked credential —
+// is stopped here before the tenant's own limit on how many it may hold is
+// reached. Every request counts. perHour at or below zero is the default.
+func M2MIssueRateLimit(store ephemeral.Store, perHour int) fiber.Handler {
+	if perHour <= 0 {
+		perHour = DefaultM2MIssuePerHour
+	}
+	return RateLimit(RateLimitConfig{
+		Store:             store,
+		MaxAttempts:       perHour,
+		WindowDuration:    time.Hour,
+		BlockDuration:     15 * time.Minute,
+		KeyPrefix:         "ratelimit:m2m-issue:",
+		SkipOnError:       true,
+		CountEveryRequest: true,
+	})
+}

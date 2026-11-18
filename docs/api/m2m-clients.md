@@ -101,6 +101,8 @@ way to read it again.
 - `expires_in` is the client's life in seconds, at least 60 and at most the
   tenant's `max_lifetime_seconds`. When the tenant has a limit and the request
   names none, the client lives for the limit.
+- One network address may ask for 60 clients an hour (`AUTHWAY_LIMITS_M2M_ISSUE_PER_HOUR`);
+  past it the answer is `429 too_many_requests`.
 - The tenant may hold `max_clients` at once (a revoked or ended client does not
   count). Past it the answer is `409` with the code `m2m_client_limit`.
 

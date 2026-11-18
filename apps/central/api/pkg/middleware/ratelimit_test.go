@@ -411,6 +411,7 @@ func TestFlowAndRedemptionLimitsAreGenerous(t *testing.T) {
 		"flow start": {FlowStartRateLimit(store), 120},
 		"redeem":     {TokenRedemptionRateLimit(store, 0), DefaultRedemptionsPer15Minutes},
 		"mail":       {MailRequestRateLimit(store), 20},
+		"m2m issue":  {M2MIssueRateLimit(store, 0), DefaultM2MIssuePerHour},
 	} {
 		app := fiber.New()
 		app.Get("/x", tc.limit, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })

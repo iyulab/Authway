@@ -24,7 +24,8 @@
   tenant and the client's metadata under `ext`, are not issued once the client is
   revoked, has ended or is no longer covered, and stop being good at their next
   introspection. Offered when `capabilities.m2m_clients` is true; see
-  `docs/api/m2m-clients.md`. `AUTHWAY_LIMITS_M2M_CLIENTS_PER_TENANT` sets how many
+  `docs/api/m2m-clients.md`. `AUTHWAY_LIMITS_M2M_ISSUE_PER_HOUR` bounds how many
+  one address asks for in an hour (default 60); `AUTHWAY_LIMITS_M2M_CLIENTS_PER_TENANT` sets how many
   a tenant holds when it names no limit (default 1000).
 
 - **Each authorization-server app's connections to a shared database can be capped** —

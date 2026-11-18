@@ -105,6 +105,9 @@ type LimitsConfig struct {
 	// M2MClientsPerTenant is how many machine-to-machine clients a tenant may
 	// hold at once when its own registration names no limit.
 	M2MClientsPerTenant int `mapstructure:"m2m_clients_per_tenant"`
+	// M2MIssuePerHour is how many machine-to-machine clients one network address
+	// may ask to have issued in an hour.
+	M2MIssuePerHour int `mapstructure:"m2m_issue_per_hour"`
 }
 
 type RedisConfig struct {
@@ -689,6 +692,7 @@ func setDefaults() {
 	// Limits (a key without a default is not read from the environment)
 	viper.SetDefault("limits.redemptions_per_15_minutes", 60)
 	viper.SetDefault("limits.m2m_clients_per_tenant", 1000)
+	viper.SetDefault("limits.m2m_issue_per_hour", 60)
 
 	// Redis defaults
 	viper.SetDefault("redis.host", "localhost")
