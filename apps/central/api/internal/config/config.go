@@ -105,7 +105,7 @@ type LimitsConfig struct {
 	// M2MClientsPerTenant is how many machine-to-machine clients a tenant may
 	// hold at once when its own registration names no limit.
 	M2MClientsPerTenant int `mapstructure:"m2m_clients_per_tenant"`
-	// M2MIssuePerHour is how many machine-to-machine clients one network address
+	// M2MIssuePerHour is how many machine-to-machine clients one service credential
 	// may ask to have issued in an hour.
 	M2MIssuePerHour int `mapstructure:"m2m_issue_per_hour"`
 }

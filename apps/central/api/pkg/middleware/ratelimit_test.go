@@ -10,6 +10,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
 	"authway/apps/central/api/pkg/ephemeral"
@@ -423,5 +424,57 @@ func TestFlowAndRedemptionLimitsAreGenerous(t *testing.T) {
 		if resp := statusFrom(t, app, "GET", "/x", "203.0.113.9"); resp.StatusCode != fiber.StatusTooManyRequests {
 			t.Fatalf("%s: request %d: status %d, want 429", name, tc.sent+1, resp.StatusCode)
 		}
+	}
+}
+
+// TestM2MIssueRateLimit_CountsTheCredentialAndHoldsForTheWholeWindow: the
+// ceiling belongs to the authenticated service credential, not to the address it
+// calls from — another credential behind the same address keeps its own — and a
+// block does not end before the window does, so the ceiling holds over the hour.
+func TestM2MIssueRateLimit_CountsTheCredentialAndHoldsForTheWholeWindow(t *testing.T) {
+	store, mr := newTestRedisClock(t)
+	first, second := uuid.New(), uuid.New()
+	app := fiber.New()
+	app.Post("/issue", func(c *fiber.Ctx) error {
+		// What the credential check puts in place before the limiter runs.
+		switch c.Get("X-Test-Credential") {
+		case "first":
+			c.Locals("service_client_id", first)
+		case "second":
+			c.Locals("service_client_id", second)
+		}
+		return c.Next()
+	}, M2MIssueRateLimit(store, 3), func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
+	call := func(credential string) int {
+		req := httptest.NewRequest("POST", "/issue", nil)
+		req.Header.Set("X-Forwarded-For", "203.0.113.9")
+		req.Header.Set("X-Test-Credential", credential)
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("app.Test: %v", err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	for i := 1; i <= 3; i++ {
+		if got := call("first"); got != fiber.StatusOK {
+			t.Fatalf("first, request %d: status %d, want 200", i, got)
+		}
+	}
+	if got := call("first"); got != fiber.StatusTooManyRequests {
+		t.Fatalf("first, request 4: status %d, want 429", got)
+	}
+	if got := call("second"); got != fiber.StatusOK {
+		t.Fatalf("a second credential behind the same address keeps its own share, got %d", got)
+	}
+	// Past the old fifteen-minute block, still inside the hour: still blocked.
+	mr.FastForward(20 * time.Minute)
+	if got := call("first"); got != fiber.StatusTooManyRequests {
+		t.Fatalf("a block holds for the window: status %d after 20 minutes, want 429", got)
+	}
+	mr.FastForward(41 * time.Minute)
+	if got := call("first"); got != fiber.StatusOK {
+		t.Fatalf("after the window the credential is let in again, got %d", got)
 	}
 }

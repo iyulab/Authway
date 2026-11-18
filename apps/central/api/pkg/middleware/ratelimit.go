@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
 	"authway/apps/central/api/pkg/ephemeral"
 )
@@ -32,6 +33,12 @@ type RateLimitConfig struct {
 	// the handler makes of it — for an endpoint with no failure to count. It
 	// implies FixedWindow.
 	CountEveryRequest bool
+
+	// KeyFunc names who is counted — the caller's network address when it is
+	// nil. A limit that stands behind authentication counts the authenticated
+	// caller instead, so that one who is not let in cannot use up the share of
+	// one who is.
+	KeyFunc func(c *fiber.Ctx) string
 }
 
 // DefaultRateLimitConfig returns default rate limit settings
@@ -71,6 +78,9 @@ func RateLimit(cfg RateLimitConfig) fiber.Handler {
 		}
 		ctx := context.Background()
 		ip := realClientIP(c)
+		if cfg.KeyFunc != nil {
+			ip = cfg.KeyFunc(c)
+		}
 		// Count per route, not per request path: on a route such as
 		// /api/v1/login-flows/:flow/password every new flow id would otherwise
 		// start a fresh counter, and starting a new flow costs an attacker one
@@ -278,27 +288,39 @@ func MailRequestRateLimit(store ephemeral.Store) fiber.Handler {
 	})
 }
 
-// DefaultM2MIssuePerHour is how many machine-to-machine clients one network
-// address may ask to have issued in an hour.
+// DefaultM2MIssuePerHour is how many machine-to-machine clients one caller may
+// ask to have issued in an hour.
 const DefaultM2MIssuePerHour = 60
 
-// M2MIssueRateLimit bounds the requests one network address makes to issue a
-// machine-to-machine client. A tenant's backend issues them on a person's
+// M2MIssueRateLimit bounds the requests one authenticated caller makes to issue
+// a machine-to-machine client. A tenant's backend issues them on a person's
 // action, far below the ceiling; each one is a client created in the
-// authorization server, so a loop that runs away — or a leaked credential —
-// is stopped here before the tenant's own limit on how many it may hold is
+// authorization server, so a loop that runs away — or a leaked credential — is
+// stopped here before the tenant's own limit on how many it may hold is
 // reached. Every request counts. perHour at or below zero is the default.
+//
+// It stands behind authentication and counts the service credential that is let
+// in (an administrator, who has no credential id, by network address): a caller
+// who is refused never reaches it, so it cannot use up the share of the one who
+// is. A block lasts as long as the window: a shorter one would open a new window
+// before the old one ended and let more than the ceiling through in an hour.
 func M2MIssueRateLimit(store ephemeral.Store, perHour int) fiber.Handler {
 	if perHour <= 0 {
 		perHour = DefaultM2MIssuePerHour
 	}
 	return RateLimit(RateLimitConfig{
-		Store:             store,
-		MaxAttempts:       perHour,
-		WindowDuration:    time.Hour,
-		BlockDuration:     15 * time.Minute,
-		KeyPrefix:         "ratelimit:m2m-issue:",
-		SkipOnError:       true,
+		Store:          store,
+		MaxAttempts:    perHour,
+		WindowDuration: time.Hour,
+		BlockDuration:  time.Hour,
+		KeyPrefix:      "ratelimit:m2m-issue:",
+		SkipOnError:    true,
+		KeyFunc: func(c *fiber.Ctx) string {
+			if id, ok := c.Locals("service_client_id").(uuid.UUID); ok {
+				return "credential:" + id.String()
+			}
+			return "address:" + realClientIP(c)
+		},
 		CountEveryRequest: true,
 	})
 }
