@@ -123,7 +123,16 @@ try {
         $dsnHost = $envVars['AUTHWAY_DATABASE_HOST']
         $dsnPort = $envVars['AUTHWAY_DATABASE_PORT']
         $dsnName = $envVars['AUTHWAY_DATABASE_NAME']
-        $DSN = "postgres://${dsnUser}:${dsnPassword}@${dsnHost}:${dsnPort}/${dsnName}?sslmode=require"
+        $DSN_BASE = "postgres://${dsnUser}:${dsnPassword}@${dsnHost}:${dsnPort}/${dsnName}?sslmode=require"
+        # A database server shared with other apps gives this deployment a share of
+        # its connections, and each Hydra app (public, admin) holds a pool of its
+        # own: HYDRA_DATABASE_MAX_CONNS caps the public app and
+        # HYDRA_ADMIN_DATABASE_MAX_CONNS the admin app (the public value when
+        # absent). The apps' caps together are what the deployment holds.
+        $publicCap = $envVars['HYDRA_DATABASE_MAX_CONNS']
+        $adminCap = if ($envVars['HYDRA_ADMIN_DATABASE_MAX_CONNS']) { $envVars['HYDRA_ADMIN_DATABASE_MAX_CONNS'] } else { $publicCap }
+        $DSN = if ($publicCap) { "$DSN_BASE&max_conns=$publicCap&max_idle_conns=$publicCap" } else { $DSN_BASE }
+        $ADMIN_DSN = if ($adminCap) { "$DSN_BASE&max_conns=$adminCap&max_idle_conns=$adminCap" } else { $DSN_BASE }
 
         # The DSN embeds the database password and SECRETS_SYSTEM encrypts
         # what Hydra stores, so both go in as Container App secrets and the
@@ -177,7 +186,8 @@ try {
                     --password $envVars['ACR_PASSWORD'] | Out-Null
             }
             $adminRevisionBefore = Get-LatestRevisionName -App $CONTAINER_APP_HYDRA_ADMIN -ResourceGroup $RESOURCE_GROUP
-            Set-ContainerAppSecrets -App $CONTAINER_APP_HYDRA_ADMIN -ResourceGroup $RESOURCE_GROUP -Secrets $hydraSecrets
+            $adminSecrets = [ordered]@{ 'dsn' = $ADMIN_DSN; 'secrets-system' = $hydraSecrets['secrets-system'] }
+            Set-ContainerAppSecrets -App $CONTAINER_APP_HYDRA_ADMIN -ResourceGroup $RESOURCE_GROUP -Secrets $adminSecrets
 
             az containerapp update `
                 --name $CONTAINER_APP_HYDRA_ADMIN `
