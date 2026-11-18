@@ -312,6 +312,15 @@
   nothing the application writes changes. Before applying it, count the rows that
   already disagree (the query is at the top of the migration); there should be none.
 
+### Removed
+
+- **`oauth_url` is gone from `/.well-known/authway-config`.** It was answered
+  only for SDK releases before 0.3.0, was never part of the contract, and was
+  announced as going away; the document now carries `issuer`, `api_url`,
+  `auth_ui` and `version`. An application that still reads `oauth_url` reads
+  `issuer` instead — `@authway/client` 0.3.0 and later already do, and the SDK
+  no longer falls back to the old field.
+
 ### Fixed
 
 - **Signing in on a browser that holds another tenant's session works the first

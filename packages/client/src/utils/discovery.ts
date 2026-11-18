@@ -52,8 +52,8 @@ export async function resolveProvider(
       throw new ConfigurationError(`Cannot reach the Authway API at ${apiUrl}: ${(err as Error).message}`)
     }
     if (res.ok) {
-      const config = (await res.json()) as { issuer?: string; oauth_url?: string; api_url?: string }
-      issuerUrl = trimSlash(config.issuer || config.oauth_url || apiUrl)
+      const config = (await res.json()) as { issuer?: string; api_url?: string }
+      issuerUrl = trimSlash(config.issuer || apiUrl)
       if (config.api_url) apiUrl = trimSlash(config.api_url)
     } else if (res.status === 404) {
       issuerUrl = apiUrl

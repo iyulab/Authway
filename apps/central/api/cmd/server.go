@@ -324,10 +324,6 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 			// instance actually got — a wrong one means every emailed link 404s.
 			"auth_ui": cfg.App.FrontendURL,
 			"version": cfg.App.Version,
-			// Not in the contract: what SDK releases before 0.3.0 read instead
-			// of issuer.
-			// TODO: remove once no application runs an SDK older than 0.3.0.
-			"oauth_url": cfg.Hydra.PublicURL,
 		})
 	})
 

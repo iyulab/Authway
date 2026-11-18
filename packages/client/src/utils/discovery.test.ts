@@ -28,7 +28,7 @@ describe('resolveProvider', () => {
   it('follows the Authway API to a separate issuer and takes every endpoint from its metadata', async () => {
     const { impl } = fakeFetch({
       'https://api.example.com/.well-known/authway-config': {
-        body: { oauth_url: 'https://login.example.com', api_url: 'https://api.example.com' },
+        body: { issuer: 'https://login.example.com', api_url: 'https://api.example.com' },
       },
       'https://login.example.com/.well-known/openid-configuration': { body: metadata('https://login.example.com') },
     })
