@@ -6,7 +6,9 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/crypto"
 	"authway/apps/central/api/pkg/email"
+	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/notice"
 	"authway/apps/central/api/pkg/passwordless"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/user"
@@ -38,6 +40,7 @@ func InitNewFeatureServices(
 	frontendURL string,
 	webhookAllowPrivateTargets bool,
 	atRest crypto.Cipher,
+	counters ephemeral.Store,
 ) *NewFeatureServices {
 	auditHandler := audit.NewHandler(auditService, logger, tenant.DefaultAuditRetentionDays)
 
@@ -46,6 +49,10 @@ func InitNewFeatureServices(
 	webhookService := webhook.NewService(db, logger, webhook.AllowPrivateTargets(webhookAllowPrivateTargets))
 	webhookHandler := webhook.NewHandler(webhookService, logger, auditService)
 	auditService.Subscribe(webhook.FromAudit(webhookService, logger))
+
+	// The owner of an account is told when how it signs in changes, from the
+	// same record.
+	auditService.Subscribe(notice.FromAudit(emailService, userService, tenantService.Name, counters, logger))
 
 	// Invitation Service
 	invitationEmailAdapter := &invitationEmailAdapterImpl{

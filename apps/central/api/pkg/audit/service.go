@@ -99,6 +99,7 @@ func (s *service) Log(ctx context.Context, entry *AuditEntry) error {
 		Details:      detailsJSON,
 		Success:      entry.Success,
 		ErrorMsg:     entry.ErrorMsg,
+		Locale:       entry.Locale,
 	}
 	if err := s.db.WithContext(ctx).Create(auditLog).Error; err != nil {
 		return fmt.Errorf("failed to create audit log: %w", err)

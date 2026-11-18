@@ -109,6 +109,12 @@ func (s *SendwayEmailService) SendMagicLinkEmail(toEmail, locale, organization, 
 	return s.send(toEmail)(magicLinkMessage(locale, organization, linkURL, code, isNewUser))
 }
 
+// SendSignInChangeEmail tells the owner, via Sendway, that how the account
+// signs in changed.
+func (s *SendwayEmailService) SendSignInChangeEmail(toEmail, locale, organization string, change SignInChange, provider string, at time.Time) error {
+	return s.send(toEmail)(signInChangeMessage(locale, organization, change, provider, at))
+}
+
 // send hands a rendered message to Sendway; a message that failed to render
 // is not sent.
 func (s *SendwayEmailService) send(to string) func(mail.Message, error) error {

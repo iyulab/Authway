@@ -84,6 +84,18 @@ was used.
    accepting an invitation, changing it, resetting it — meets the same rule: the tenant's least length,
    the greatest length the hash reads, and, where the deployment turns it on, a
    check against known data breaches that sends out only five characters of a hash.
+7. **A change in how an account signs in is told to its owner.** A password
+   set, changed or reset, a passkey added or removed, a second factor turned on
+   or off, a provider account connected or disconnected: each sends the account's
+   address one notice, in the language of the request that made the change. The
+   notice names what changed and when, and what to do if the owner did not do it;
+   it carries no link and no secret, so it can never be the way into the account.
+   It is sent from the audit record of the change, so it goes out for exactly the
+   changes that are recorded as made, and only to an address the account has
+   verified, never to a suspended account. One account is sent at most ten an
+   hour, and a notice that cannot be sent never blocks the change. A notice
+   detects; it does not prevent — what stops a stolen session from adding a way
+   in is rule 4.
 
 ## What is kept, and for how long
 

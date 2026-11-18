@@ -1,5 +1,7 @@
 package email
 
+import "time"
+
 // EmailService interface defines email operations
 type EmailService interface {
 	// organization is the name of the tenant the account belongs to: one
@@ -12,4 +14,25 @@ type EmailService interface {
 	SendPasswordResetEmail(toEmail, locale, organization, token string) error
 	SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error
 	SendMagicLinkEmail(toEmail, locale, organization, linkURL, code string, isNewUser bool) error
+	// SendSignInChangeEmail tells the account's owner that how the account
+	// signs in changed. It carries no link and no secret: what changed, when,
+	// and what to do if the owner did not do it. provider names the provider
+	// of a connected account, for the changes that are about one, and may be "".
+	SendSignInChangeEmail(toEmail, locale, organization string, change SignInChange, provider string, at time.Time) error
 }
+
+// SignInChange is a change to how an account signs in. Its value is the name
+// of the boolean packages/mail's signinchange message reads.
+type SignInChange string
+
+const (
+	ChangePasswordChanged   SignInChange = "passwordChanged"
+	ChangePasswordAdded     SignInChange = "passwordAdded"
+	ChangePasswordReset     SignInChange = "passwordReset"
+	ChangePasskeyAdded      SignInChange = "passkeyAdded"
+	ChangePasskeyRemoved    SignInChange = "passkeyRemoved"
+	ChangeTwoStepOn         SignInChange = "twoStepOn"
+	ChangeTwoStepOff        SignInChange = "twoStepOff"
+	ChangeConnectionAdded   SignInChange = "connectionAdded"
+	ChangeConnectionRemoved SignInChange = "connectionRemoved"
+)

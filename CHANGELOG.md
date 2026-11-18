@@ -33,6 +33,15 @@
   for the admin app in a target's `.env`; `publish-hydra` puts them into each app's
   connection string.
 
+- **The owner is told when how their account signs in changes** — a password
+  set, changed or reset, a passkey added or removed, a second factor turned on or
+  off, a provider account connected or disconnected: the account's address now
+  gets one notice saying what changed, when, and what to do if it was not them.
+  It has no link and no secret in it, goes only to a verified address, follows the
+  language of the request that made the change, and is sent at most ten times an
+  hour per account. It is a shared message (`signinchange` in `@authway/mail`),
+  so every implementation writes the same notice.
+
 - **The connections the API holds open can be capped** — the pool opened up to
   100 connections per instance, more than a database server shared with other
   applications can give one of them. `AUTHWAY_DATABASE_MAX_OPEN_CONNS` sets the

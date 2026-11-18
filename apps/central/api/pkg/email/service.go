@@ -71,6 +71,11 @@ func (s *Service) SendMagicLinkEmail(toEmail, locale, organization, linkURL, cod
 	return s.send(toEmail)(magicLinkMessage(locale, organization, linkURL, code, isNewUser))
 }
 
+// SendSignInChangeEmail tells the owner that how the account signs in changed.
+func (s *Service) SendSignInChangeEmail(toEmail, locale, organization string, change SignInChange, provider string, at time.Time) error {
+	return s.send(toEmail)(signInChangeMessage(locale, organization, change, provider, at))
+}
+
 // send sends a rendered message to `to`; a message that failed to render is
 // not sent.
 func (s *Service) send(to string) func(mail.Message, error) error {

@@ -44,6 +44,9 @@ func (s *slowSender) SendInvitationEmail(string, string, string, string, string,
 func (s *slowSender) SendMagicLinkEmail(string, string, string, string, string, bool) error {
 	return s.deliver()
 }
+func (s *slowSender) SendSignInChangeEmail(string, string, string, SignInChange, string, time.Time) error {
+	return s.deliver()
+}
 
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
@@ -263,6 +266,10 @@ func (l *localeSender) SendMagicLinkEmail(_, locale, _, _, _ string, _ bool) err
 	l.note("magic_link", locale)
 	return nil
 }
+func (l *localeSender) SendSignInChangeEmail(_, locale, _ string, _ SignInChange, _ string, _ time.Time) error {
+	l.note("sign_in_change", locale)
+	return nil
+}
 
 // The background sender hands the language of each message on to the one that
 // renders it: a message must not be written in another language because it
@@ -274,13 +281,14 @@ func TestAsync_HandsTheLocaleOfEachMessageOn(t *testing.T) {
 	_ = a.SendPasswordResetEmail("a@example.com", "en", "", "t")
 	_ = a.SendInvitationEmail("a@example.com", "ko-KR", "Alice", "Acme", "", "https://example.com/i")
 	_ = a.SendMagicLinkEmail("a@example.com", "en-US,en;q=0.9", "", "https://example.com/l", "BCDF-GHJK", false)
+	_ = a.SendSignInChangeEmail("a@example.com", "ko-KR,ko;q=0.9", "", ChangePasskeyAdded, "", time.Time{})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := a.Close(ctx); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	want := map[string]string{"verification": "ko", "reset": "en", "invitation": "ko-KR", "magic_link": "en-US,en;q=0.9"}
+	want := map[string]string{"verification": "ko", "reset": "en", "invitation": "ko-KR", "magic_link": "en-US,en;q=0.9", "sign_in_change": "ko-KR,ko;q=0.9"}
 	for kind, locale := range want {
 		if inner.locales[kind] != locale {
 			t.Errorf("%s was sent in %q, want %q", kind, inner.locales[kind], locale)

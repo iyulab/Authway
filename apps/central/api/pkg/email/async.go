@@ -104,6 +104,12 @@ func (a *Async) SendInvitationEmail(toEmail, locale, inviterName, tenantName, me
 	})
 }
 
+func (a *Async) SendSignInChangeEmail(toEmail, locale, organization string, change SignInChange, provider string, at time.Time) error {
+	return a.send("sign_in_change", toEmail, func() error {
+		return a.inner.SendSignInChangeEmail(toEmail, locale, organization, change, provider, at)
+	})
+}
+
 func (a *Async) SendMagicLinkEmail(toEmail, locale, organization, linkURL, code string, isNewUser bool) error {
 	return a.send("magic_link", toEmail, func() error {
 		return a.inner.SendMagicLinkEmail(toEmail, locale, organization, linkURL, code, isNewUser)

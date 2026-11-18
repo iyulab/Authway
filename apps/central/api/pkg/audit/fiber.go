@@ -59,5 +59,6 @@ func EntryFromFiber(c *fiber.Ctx, tenantID uuid.UUID, action AuditAction, resour
 		UserAgent:    c.Get("User-Agent"),
 		Details:      details,
 		Success:      true,
+		Locale:       c.Get(fiber.HeaderAcceptLanguage),
 	}
 }

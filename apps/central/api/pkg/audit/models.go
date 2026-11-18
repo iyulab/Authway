@@ -184,6 +184,11 @@ type AuditLog struct {
 	Success      bool          `json:"success"`
 	ErrorMsg     string        `json:"error_msg" gorm:"type:text"`
 	CreatedAt    time.Time     `json:"created_at" gorm:"index"`
+	// Locale is the language preference of the request that caused the entry
+	// (its Accept-Language value). It is not recorded: a subscriber that
+	// writes to the person the entry is about reads it from the entry it is
+	// handed, and nothing keeps it.
+	Locale string `json:"-" gorm:"-"`
 }
 
 // AuditLogQuery represents query parameters for audit log search
@@ -216,4 +221,6 @@ type AuditEntry struct {
 	Details      map[string]any
 	Success      bool
 	ErrorMsg     string
+	// Locale is the language preference of the request; see AuditLog.Locale.
+	Locale string
 }
