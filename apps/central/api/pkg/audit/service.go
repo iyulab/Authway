@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -88,17 +90,17 @@ func (s *service) Log(ctx context.Context, entry *AuditEntry) error {
 	auditLog := &AuditLog{
 		TenantID:     entry.TenantID,
 		ActorID:      entry.ActorID,
-		ActorEmail:   entry.ActorEmail,
+		ActorEmail:   clip(entry.ActorEmail, 255),
 		ActorType:    actorType,
 		Action:       entry.Action,
 		Severity:     severity,
-		ResourceType: entry.ResourceType,
-		ResourceID:   entry.ResourceID,
-		IPAddress:    entry.IPAddress,
-		UserAgent:    entry.UserAgent,
+		ResourceType: clip(entry.ResourceType, 100),
+		ResourceID:   clip(entry.ResourceID, 255),
+		IPAddress:    clip(entry.IPAddress, 45),
+		UserAgent:    clip(entry.UserAgent, 512),
 		Details:      detailsJSON,
 		Success:      entry.Success,
-		ErrorMsg:     entry.ErrorMsg,
+		ErrorMsg:     strings.ToValidUTF8(entry.ErrorMsg, ""),
 		Locale:       entry.Locale,
 	}
 	if err := s.db.WithContext(ctx).Create(auditLog).Error; err != nil {
@@ -248,4 +250,16 @@ func (s *service) PurgeOldLogs(tenantID uuid.UUID, retentionDays int) (int64, er
 	}
 	s.logger.Info("Purged old audit logs", zap.String("tenant_id", tenantID.String()), zap.Int64("deleted", result.RowsAffected), zap.Int("retention_days", retentionDays))
 	return result.RowsAffected, nil
+}
+
+// clip makes what a caller chose fit the column that keeps it: valid UTF-8, and
+// no more than most characters. A header such as User-Agent is the caller's,
+// and an entry whose value the database refuses is not written at all — which
+// would let a caller choose which of their own actions are never recorded.
+func clip(s string, most int) string {
+	s = strings.ToValidUTF8(s, "")
+	if utf8.RuneCountInString(s) <= most {
+		return s
+	}
+	return string([]rune(s)[:most])
 }
