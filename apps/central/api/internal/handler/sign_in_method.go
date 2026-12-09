@@ -91,6 +91,8 @@ func firstFactor(audit, provider string) signInMethod {
 		return byEmailedLink
 	case byPasskey.audit:
 		return byPasskey
+	case byTicket.audit:
+		return byTicket
 	case "social":
 		return byProvider(provider)
 	default:

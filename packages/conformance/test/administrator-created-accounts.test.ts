@@ -180,7 +180,7 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     expect(((await suspended.json()) as { code: string }).code).toBe('account_suspended')
   })
 
-  it("gives a person's account a ticket as its first way in only, and keeps the session", async () => {
+  it("gives a person's account a ticket as its first way in only, until it first signs in, and keeps the session", async () => {
     const res = await create(undefined)
     expect(res.status, await res.clone().text()).toBe(201)
     const person = ((await res.json()) as { user: Account }).user
@@ -191,6 +191,11 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     if (outcome.kind !== 'code') return
     expect(decodeJwt(outcome.tokens.id_token!).account_kind).toBeUndefined()
     expect(await provider.isSignedIn(outcome.browser, other)).toBe(true)
+
+    // Once it has signed in it is the person's: no ticket enters it again.
+    const second = await ticketFor(person.id, client.clientId)
+    expect(second.status).toBe(403)
+    expect(((await second.json()) as { code: string }).code).toBe('ticket_not_allowed')
 
     // A person who has a way in gets no ticket.
     const invited = await provider.inviteAndAccept()

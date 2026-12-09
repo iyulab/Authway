@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"errors"
+
+	"authway/apps/central/api/pkg/user"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -146,5 +149,21 @@ func TestSecondFactor_AParkedSignInWithoutAMethodCameInByPassword(t *testing.T) 
 	}
 	if got := firstFactor("social", "github").withTOTP(); strings.Join(got.amr, ",") != "fed,otp,mfa" || got.provider != "github" {
 		t.Errorf("got %+v, want the provider sign-in followed by totp", got)
+	}
+}
+
+// A ticket followed by a second factor stays a ticket sign-in: the account
+// a program operates is let in by ticket only, and amr says how it came in.
+func TestSecondFactor_ATicketSignInKeepsItsMethodPastTheSecondStep(t *testing.T) {
+	got := firstFactor(byTicket.audit, "").withTOTP()
+	if !got.isTicket() || strings.Join(got.amr, ",") != "ticket,otp,mfa" {
+		t.Errorf("got %+v, want the ticket followed by totp", got)
+	}
+	program := &user.User{Active: true, Kind: user.KindAutomation}
+	if err := admits(program, got); err != nil {
+		t.Errorf("a ticket and a second factor: %v, want admitted", err)
+	}
+	if err := admits(program, firstFactor("", "").withTOTP()); !errors.Is(err, errNotThisWay) {
+		t.Errorf("a password and a second factor: %v, want errNotThisWay", err)
 	}
 }

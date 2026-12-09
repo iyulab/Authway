@@ -55,11 +55,14 @@ const (
 // IsAutomation reports whether a program operates the account.
 func (u *User) IsAutomation() bool { return u.Kind == KindAutomation }
 
-// HasAWayIn reports whether the account can sign in by anything but a ticket:
-// a password, a passkey or a provider account. Passkeys are not loaded with
-// the account, so the caller says whether it has any.
+// HasAWayIn reports whether a person's account is past its first way in: it
+// has a password, a passkey or a provider account, it has signed in at all, or
+// someone proved its address — an emailed link needs no stored credential, and
+// an account that has been used or claimed is the person's, never to be entered
+// around them. An account an administrator creates starts with none of these.
+// Passkeys are not loaded with the account, so the caller says how many it has.
 func (u *User) HasAWayIn(passkeys int) bool {
-	return u.PasswordHash != "" || passkeys > 0 || len(u.Identities) > 0
+	return u.PasswordHash != "" || passkeys > 0 || len(u.Identities) > 0 || u.LastLoginAt != nil || u.EmailVerified
 }
 
 // BeforeCreate sets UUID if not provided
