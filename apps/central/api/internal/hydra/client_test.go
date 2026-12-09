@@ -223,3 +223,30 @@ func TestClient_RevokeOtherSessions_WithNoSessionToKeepEndsThemAll(t *testing.T)
 		t.Errorf("%d calls named the whole subject, want the login sessions and the consents", bySubject)
 	}
 }
+
+// A client_id may be an address (a client's metadata document): it goes into
+// the path as one segment, slashes and all, or the authorization server reads
+// another path.
+func TestClient_ClientPathsCarryTheClientIDAsOneSegment(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.EscapedPath())
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = w.Write([]byte(`{"client_id":"https://client.example/meta"}`))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL)
+	if _, err := c.GetOAuth2Client("https://client.example/meta"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteOAuth2Client("https://client.example/meta"); err != nil {
+		t.Fatal(err)
+	}
+	want := "/admin/clients/https:%2F%2Fclient.example%2Fmeta"
+	if len(paths) != 2 || paths[0] != "GET "+want || paths[1] != "DELETE "+want {
+		t.Fatalf("paths %v, want %s", paths, want)
+	}
+}

@@ -265,7 +265,7 @@ func (c *Client) CreateOAuth2Client(client *OAuth2Client) (*OAuth2Client, error)
 
 func (c *Client) GetOAuth2Client(clientID string) (*OAuth2Client, error) {
 	resp, err := c.client.Get(
-		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, clientID),
+		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, url.PathEscape(clientID)),
 	)
 	if err != nil {
 		return nil, err
@@ -292,7 +292,7 @@ func (c *Client) UpdateOAuth2Client(clientID string, client *OAuth2Client) (*OAu
 
 	req, err := http.NewRequest(
 		http.MethodPut,
-		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, clientID),
+		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, url.PathEscape(clientID)),
 		bytes.NewBuffer(data),
 	)
 	if err != nil {
@@ -356,7 +356,7 @@ func (c *Client) UpdateClient(clientID string, updates map[string]any) error {
 
 	req, err := http.NewRequest(
 		http.MethodPut,
-		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, clientID),
+		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, url.PathEscape(clientID)),
 		bytes.NewBuffer(data),
 	)
 	if err != nil {
@@ -381,7 +381,7 @@ func (c *Client) UpdateClient(clientID string, updates map[string]any) error {
 func (c *Client) DeleteOAuth2Client(clientID string) error {
 	req, err := http.NewRequest(
 		http.MethodDelete,
-		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, clientID),
+		fmt.Sprintf("%s/admin/clients/%s", c.AdminURL, url.PathEscape(clientID)),
 		nil,
 	)
 	if err != nil {
