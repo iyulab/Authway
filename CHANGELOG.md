@@ -35,8 +35,11 @@
   provider account or a proved address), and the login screen takes it under
   «Have a one-time sign-in code?»; from that session the account screen adds a
   passkey or a password. `amr` is `ticket`. Offered when
-  `capabilities.administrator_created_accounts` is true; not by the
-  single-tenant edition. See `docs/api/login-flows.md`.
+  `capabilities.administrator_created_accounts` is true. The single-tenant
+  edition offers it too: its tenant keeps `automation_accounts` as its one
+  setting (`GET`/`PUT /api/v1/tenants/{id}`), and having no account screen, a
+  person's account there signs in by a new ticket each time until it has a
+  password. See `docs/api/login-flows.md`.
 
 - **A client can bring its own registration (OAuth Client ID Metadata
   Document)** — a client such as an MCP client on someone's machine could only

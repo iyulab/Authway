@@ -149,6 +149,15 @@ export class Provider {
     return Array.isArray(value) ? value.length > 0 : value === true
   }
 
+  /**
+   * Whether the provider has an account screen of its own: it is where
+   * passkeys and authenticator apps are managed, so a provider that offers
+   * neither has none.
+   */
+  async hasAccountScreen(): Promise<boolean> {
+    return (await this.offers('passkeys')) || (await this.offers('mfa'))
+  }
+
   /** Whether the token endpoint takes a way for a client to authenticate, as discovery says (`token_endpoint_auth_methods_supported`). */
   async authenticatesClientsWith(method: string): Promise<boolean> {
     const methods = (await this.discovery()).token_endpoint_auth_methods_supported

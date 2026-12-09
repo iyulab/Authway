@@ -4,6 +4,7 @@ import { loadConfig } from '../src/config.js'
 import { conform } from '../src/contract.js'
 import { waitForLink } from '../src/mail.js'
 import { randomToken } from '../src/pkce.js'
+import { Browser } from '../src/browser.js'
 import { Provider, type TestClient } from '../src/provider.js'
 
 const config = loadConfig()
@@ -132,6 +133,16 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     expect(made.kind).toBe('rejected')
   })
 
+  it('signs in only the browser that opened the sign-in, whoever follows the answer', async () => {
+    const account = await automation()
+    const attempt = await provider.startLogin(client)
+    // The answer is a link; another browser that follows it — one it was sent to — is signed in as no one.
+    const elsewhere = await provider
+      .continueWithTicket({ ...attempt, browser: new Browser() }, await ticket(account.id))
+      .catch(() => undefined)
+    expect(elsewhere?.kind).not.toBe('code')
+  })
+
   it('refuses every other way into an account a program operates, a password set through its mailbox included', async () => {
     const account = await automation()
 
@@ -163,8 +174,10 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
   it('issues no ticket for the account screen, for a suspended account, or once the tenant stops allowing such accounts', async () => {
     const account = await automation()
 
-    const screen = await ticketFor(account.id, (await provider.accountClient(client)).clientId)
-    expect(screen.status).toBe(400)
+    if (await provider.hasAccountScreen()) {
+      const screen = await ticketFor(account.id, (await provider.accountClient(client)).clientId)
+      expect(screen.status).toBe(400)
+    }
 
     // A ticket issued before the tenant stopped allowing them is refused too.
     const issued = await ticket(account.id)

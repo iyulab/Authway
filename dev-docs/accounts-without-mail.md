@@ -4,7 +4,7 @@
 account a program operates, or the first account of an install with no mail —
 and how does it sign in through an application's ordinary authorization-code
 flow without anyone typing a secret someone had to invent?
-**Level:** L3 · **Baseline:** `fe441df` (`apps/central/api/internal/handler`) · **Source:** this page;
+**Level:** L3 · **Baseline:** `fe441df` (`apps/central/api/internal/handler`), `apps/dotnet` `39f3388` · **Source:** this page;
 behavior is pinned by the conformance scenarios for created accounts and sign-in
 tickets, and the contract is `packages/contract/openapi.yaml`
 
@@ -122,5 +122,7 @@ browser's.
 The on-premises bundle creates its first account the same way: the installer
 holds the deployment's administration key, creates a `person` account and asks
 for a ticket, and shows it on its own console. Nothing needs mail or the
-internet. The single-tenant edition does not offer this yet; its capabilities
-say so (`administrator_created_accounts: false`).
+internet. The single-tenant edition offers the same calls. It keeps
+`automation_accounts` as its one tenant setting, and it has no account screen
+and no passkeys, so a person's account there keeps signing in by a ticket the
+installer asks for each time, until the person sets a password.
