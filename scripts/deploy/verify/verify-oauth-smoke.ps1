@@ -36,6 +36,10 @@
 #       `http://127.0.0.1/callback` · authorization_code+refresh_token · offline_access · audience 로 만들고,
 #       인가 요청은 운영체제가 고른 포트 + PKCE S256 → 액세스 토큰의 aud · 최상위 client_id → 리프레시가
 #       새 리프레시 토큰을 주고 옛 것의 두 번째 사용은 거절(회전). 클레임 요약을 출력한다(리소스 서버에 건넬 모양).
+#   verify/verify-oauth-smoke.ps1 -Target staging -MetadataDocument <문서 주소>
+#     → -Native 와 같은 검사를, 등록하지 않은 클라이언트가 자기 메타데이터 문서 주소를 client_id 로
+#       쓰는 꼴로(dev-docs/client-metadata-documents.md). 임시 테넌트에 그 주소 하나만 허용 목록으로 두고,
+#       발견 문서가 가리키는 인가 끝점(API 앞단)으로 들어간다. 끝나면 문서 클라이언트·목록·테넌트를 지운다.
 # ============================================================
 
 param(
@@ -58,10 +62,21 @@ param(
     [switch]$Native,
 
     # -Native 의 client 가 등록할 audience(리소스 서버 식별자).
-    [string]$Audience = "https://api.verify.invalid"
+    [string]$Audience = "https://api.verify.invalid",
+
+    # 등록하지 않은 클라이언트의 메타데이터 문서 주소(client_id). -Native 를 함께 켠다.
+    [string]$MetadataDocument
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($MetadataDocument) {
+    if ($WithDelegation -or $WithTerms -or $Tenant) {
+        Write-Host "❌ -MetadataDocument 는 임시 테넌트로만 돈다(-Tenant · -WithTerms · -WithDelegation 없이)" -ForegroundColor Red
+        exit 1
+    }
+    $Native = $true
+}
 
 if ($Native -and $WithDelegation) {
     Write-Host "❌ -Native 와 -WithDelegation 은 함께 쓰지 않는다(위임 client 는 기밀이다)" -ForegroundColor Red
@@ -132,8 +147,8 @@ if (-not (Initialize-PsqlPath)) {
 }
 
 # 테넌트를 주지 않으면 임시 테넌트로(-WithTerms) — 실제 사용자가 있는 테넌트에 검증용 행을
-# 만들지 않고, 끝나면 테넌트째 지운다.
-if (-not $Tenant) { $WithTerms = $true }
+# 만들지 않고, 끝나면 테넌트째 지운다. -MetadataDocument 는 약관 없는 임시 테넌트를 따로 만든다.
+if (-not $Tenant -and -not $MetadataDocument) { $WithTerms = $true }
 
 # 이전 실행이 끊겨 finally 정리가 돌지 않았으면 검증용 자원이 남는다. 지우지는 않고 알린다 —
 # 같은 이름 꼴의 자원이 다른 실행에서 진행 중일 수 있다.
@@ -195,7 +210,13 @@ $codeVerifier = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'
 if ($Native) {
     $redirectUri = "http://127.0.0.1:$(Get-Random -Minimum 49152 -Maximum 65535)/callback"
 }
+if ($MetadataDocument) {
+    # localhost: the authorization server matches it on its exact port, so each new port is
+    # written to the registration — the path that changes the authorization server's record.
+    $redirectUri = "http://localhost:$(Get-Random -Minimum 49152 -Maximum 65535)/callback"
+}
 $userCreated = $false
+$policySet = $false
 $failed = $false
 
 try {
@@ -227,6 +248,26 @@ try {
         Write-Host "   ✅ tenant=$Tenant, 문서 2" -ForegroundColor Green
     }
 
+    # --- 0b. (-MetadataDocument) 임시 테넌트 + 그 주소 하나의 허용 목록 ---
+    # 한 주소는 한 테넌트의 것이다: 다른 테넌트의 목록이 이미 덮고 있으면 400 이고, 그때는 돌지 않는다.
+    if ($MetadataDocument) {
+        Write-Host "0️⃣  임시 테넌트 + 메타데이터 문서 허용 목록" -ForegroundColor Yellow
+        $t = Invoke-AdminJson -Method POST -Path "/api/v1/tenants" -Body @{ name = "verify-terms-$suffix"; slug = "verify-terms-$suffix" }
+        if ($t.Status -ne '201' -or -not $t.Json.id) {
+            Write-Host "❌ 임시 테넌트 생성 실패(HTTP $($t.Status)): $($t.Text)" -ForegroundColor Red
+            exit 1
+        }
+        $Tenant = $t.Json.id
+        $termsTenantCreated = $true
+        $policy = Invoke-AdminJson -Method PUT -Path "/api/v1/tenants/$Tenant/client-metadata-policy" -Body @{ prefixes = @($MetadataDocument); audience = @($Audience); scopes = $scopes; access_token_strategy = 'jwt' }
+        if ($policy.Status -ne '200') {
+            Write-Host "❌ 허용 목록 설정 실패(HTTP $($policy.Status)): $($policy.Text)" -ForegroundColor Red
+            exit 1
+        }
+        $policySet = $true
+        Write-Host "   ✅ tenant=$Tenant, 허용: $MetadataDocument" -ForegroundColor Green
+    }
+
     # --- 1. 검증용 client 생성 ---
     Write-Host "1️⃣  검증용 client 생성" -ForegroundColor Yellow
     $createClientBody = @{
@@ -254,6 +295,11 @@ try {
     }
     $createClientBody = $createClientBody | ConvertTo-Json -Compress
 
+    if ($MetadataDocument) {
+        # 등록하지 않는다 — 인가 요청이 문서를 읽어 등록한다.
+        $clientId = $MetadataDocument
+        Write-Host "   (등록 없음 — client_id 는 문서 주소)" -ForegroundColor Gray
+    } else {
     $tmpBody = [System.IO.Path]::GetTempFileName()
     Set-Content -Path $tmpBody -Value $createClientBody -NoNewline -Encoding UTF8
     # The first call after a deploy can reach an authorization server that has
@@ -281,6 +327,7 @@ try {
     $clientDbId = $createParsed.client.id
     $clientSecret = $createParsed.credentials.client_secret
     Write-Host "   ✅ client_id=$clientId" -ForegroundColor Green
+    }
 
     # --- 2. 검증용 user 직접 생성 (admin API에 create 엔드포인트가 없음 —
     #     invitation-accept/social 로그인으로만 유저가 생기는 구조라 기존
@@ -303,13 +350,31 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
     # ?flow=<id> 로 보낸다(docs/api/login-flows.md). 화면이 하는 일을 그대로 따라간다.
     Write-Host "3️⃣  OAuth authorize → 로그인 flow" -ForegroundColor Yellow
     $state = New-VerifySuffix
-    $authUrl = "$issuer/oauth2/auth?client_id=$clientId&response_type=code&scope=$($scopes -join '%20')&redirect_uri=$([uri]::EscapeDataString($redirectUri))&state=verify$state"
+    # 클라이언트가 찾는 대로 — 발급자의 발견 문서가 가리키는 인가 끝점.
+    $issuerDiscovery = & curl.exe -s "$issuer/.well-known/openid-configuration" | ConvertFrom-Json
+    $authEndpoint = $issuerDiscovery.authorization_endpoint
+    if (-not $issuerDiscovery.client_id_metadata_document_supported) {
+        # 발급자 경로를 API 로 보내는 엣지(deploy/cloudflare/discovery)는 운영에만 있다. 없는 곳에서도
+        # 운영의 클라이언트처럼 API 앞단을 지나도록 API discovery 의 인가 끝점을 쓴다.
+        if ($Target -eq 'prod') {
+            Write-Host "❌ 발급자 discovery 가 API 것이 아님(client_id_metadata_document_supported 없음) — 엣지 Worker 확인" -ForegroundColor Red
+            exit 1
+        }
+        $authEndpoint = (& curl.exe -s "$apiUrl/.well-known/openid-configuration" | ConvertFrom-Json).authorization_endpoint
+        Write-Host "   ⚠ 발급자 discovery 가 API 것이 아님(이 환경엔 발급자 앞 라우팅이 없음) — API discovery 의 인가 끝점 사용" -ForegroundColor Yellow
+    }
+    Write-Host "   authorization_endpoint: $authEndpoint" -ForegroundColor Gray
+    $authUrl = "$($authEndpoint)?client_id=$([uri]::EscapeDataString($clientId))&response_type=code&scope=$($scopes -join '%20')&redirect_uri=$([uri]::EscapeDataString($redirectUri))&state=verify$state"
     if ($codeVerifier) {
         $sha = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::ASCII.GetBytes($codeVerifier))
         $challenge = [Convert]::ToBase64String($sha).TrimEnd('=').Replace('+', '-').Replace('/', '_')
         $authUrl += "&code_challenge=$challenge&code_challenge_method=S256"
     }
     $r1 = Invoke-CurlCapture -CookieJar $cookieJar -CurlArgs @($authUrl)
+    # The API's front (/oauth2/authorize) answers with the authorization server's own endpoint first.
+    if ($r1.Location -and $r1.Location -notmatch 'login_challenge=' -and $r1.Location -match '/oauth2/auth\?') {
+        $r1 = Invoke-CurlCapture -CookieJar $cookieJar -CurlArgs @($r1.Location)
+    }
     if (-not $r1.Location -or $r1.Location -notmatch 'login_challenge=') {
         Write-Host "❌ login_challenge를 얻지 못함 — status=$($r1.Status) location=$($r1.Location)" -ForegroundColor Red
         exit 1
@@ -557,6 +622,32 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
         }
     }
 
+    # --- 8-2b. (-MetadataDocument) 다른 localhost 포트 — 인가 서버의 등록이 바뀌어야 code 가 나온다 ---
+    if ($MetadataDocument) {
+        Write-Host "7️⃣-2b 다른 localhost 포트로 다시 (세션 재사용)" -ForegroundColor Yellow
+        $secondRedirect = "http://localhost:$(Get-Random -Minimum 49152 -Maximum 65535)/callback"
+        $secondUrl = $authUrl.Replace([uri]::EscapeDataString($redirectUri), [uri]::EscapeDataString($secondRedirect)) + "&prompt=none"
+        $secondCode = $null
+        foreach ($hop in 1..10) {
+            $rs = Invoke-CurlCapture -CookieJar $cookieJar -CurlArgs @($secondUrl)
+            if (-not $rs.Location) { break }
+            if ($rs.Location -match '[?&]error=') { break }
+            if ($rs.Location -match '[?&]code=([^&]+)') { $secondCode = [uri]::UnescapeDataString($matches[1]); break }
+            $secondUrl = $rs.Location
+        }
+        if (-not $secondCode) {
+            Write-Host "❌ 두 번째 포트가 code 로 끝나지 않음 (마지막: status=$($rs.Status) location=$($rs.Location))" -ForegroundColor Red
+            exit 1
+        }
+        $second = & curl.exe -s -X POST $tokenEndpoint -d 'grant_type=authorization_code' -d "code=$secondCode" `
+            --data-urlencode "redirect_uri=$secondRedirect" -d "client_id=$clientId" -d "code_verifier=$codeVerifier" | ConvertFrom-Json
+        if (-not $second.access_token) {
+            Write-Host "❌ 두 번째 포트의 code 를 토큰으로 바꾸지 못함: $($second | ConvertTo-Json -Compress)" -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "   ✅ 새 포트가 등록에 실려 code → 토큰" -ForegroundColor Green
+    }
+
     # --- 8-3. (-WithDelegation) 위임 교환 ---
     $exchangeArgs = $null
     if ($WithDelegation) {
@@ -798,18 +889,37 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
             Write-Host "⚠️  검증용 user 삭제 실패 — 수동 확인 필요: $verifyEmail ($($delResult.Output))" -ForegroundColor Yellow
         }
     }
+    if ($MetadataDocument -and $Tenant) {
+        # 인가 요청이 만든 문서 클라이언트. 남기면 다른 테넌트가 같은 주소를 덮을 때 그 테넌트로 오지 못한다.
+        $docClients = Invoke-AdminJson -Method GET -Path "/api/v1/clients?tenant_id=$Tenant&limit=50"
+        foreach ($c in @($docClients.Json.clients | Where-Object { $_.client_id -eq $MetadataDocument })) {
+            $delCode = & curl.exe -s -o NUL -w "%{http_code}" -X DELETE "$apiUrl/api/v1/clients/$($c.id)?strict_sync=true" -H "Authorization: Bearer $adminKey"
+            if ($delCode -notin @('200', '204')) {
+                Write-Host "❌ 문서 클라이언트 삭제 실패(HTTP $delCode — 502 는 인가 서버에서 지워지지 않음) — 수동 확인 필요: $($c.id)" -ForegroundColor Red
+                $failed = $true
+            }
+        }
+    }
+    if ($policySet) {
+        $cleared = Invoke-AdminJson -Method PUT -Path "/api/v1/tenants/$Tenant/client-metadata-policy" -Body @{ prefixes = @(); audience = @(); scopes = @() }
+        if ($cleared.Status -ne '200') {
+            Write-Host "⚠️  허용 목록 비우기 실패(HTTP $($cleared.Status)) — 수동 확인 필요: $Tenant $($cleared.Text)" -ForegroundColor Yellow
+        }
+    }
     if ($clientDbId) {
         # PowerShell drops a $null argument to a native command, so "-o $null"
         # would make curl read "-X" as the output file and send a GET instead.
-        $delCode = & curl.exe -s -o NUL -w "%{http_code}" -X DELETE "$apiUrl/api/v1/clients/$clientDbId" -H "Authorization: Bearer $adminKey"
+        $delCode = & curl.exe -s -o NUL -w "%{http_code}" -X DELETE "$apiUrl/api/v1/clients/$($clientDbId)?strict_sync=true" -H "Authorization: Bearer $adminKey"
         if ($delCode -notin @('200', '204')) {
-            Write-Host "⚠️  검증용 client 삭제 실패(HTTP $delCode) — 수동 확인 필요: $clientId" -ForegroundColor Yellow
+            Write-Host "❌ 검증용 client 삭제 실패(HTTP $delCode — 502 는 인가 서버에서 지워지지 않음) — 수동 확인 필요: $clientId" -ForegroundColor Red
+            $failed = $true
         }
     }
     if ($m2mDbId) {
-        $delCode = & curl.exe -s -o NUL -w "%{http_code}" -X DELETE "$apiUrl/api/v1/clients/$m2mDbId" -H "Authorization: Bearer $adminKey"
+        $delCode = & curl.exe -s -o NUL -w "%{http_code}" -X DELETE "$apiUrl/api/v1/clients/$($m2mDbId)?strict_sync=true" -H "Authorization: Bearer $adminKey"
         if ($delCode -notin @('200', '204')) {
-            Write-Host "⚠️  검증용 M2M client 삭제 실패(HTTP $delCode) — 수동 확인 필요: $m2mDbId" -ForegroundColor Yellow
+            Write-Host "❌ 검증용 M2M client 삭제 실패(HTTP $delCode — 502 는 인가 서버에서 지워지지 않음) — 수동 확인 필요: $m2mDbId" -ForegroundColor Red
+            $failed = $true
         }
     }
     if ($termsTenantCreated) {

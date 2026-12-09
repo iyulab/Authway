@@ -182,6 +182,15 @@ the authorization server — its Container Apps address, not the public one, so
 a token request does not leave the environment and come back through what
 stands in front of it.
 
+`AUTHWAY_HYDRA_ADMIN_URL` must reach the authorization server's admin API on a
+path that passes an escaped slash (`%2F`) through as it is: a client that
+brings its own registration has an address for its `client_id`, and the admin
+API names a client in its path. The HTTP ingress of Container Apps turns `%2F`
+into `/`, so give the admin app internal TCP ingress
+(`az containerapp ingress update --type internal --transport tcp
+--target-port 4445 --exposed-port 4445`) and use `http://<admin app name>:4445`.
+A reverse proxy in front of the admin API needs the same.
+
 Redis and the auth UI address are required as well — the full list, and what
 the API refuses to start without, is in [CONFIGURATION.md](../CONFIGURATION.md).
 
