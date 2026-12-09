@@ -2299,7 +2299,7 @@ export interface paths {
          *     signs in first by a sign-in ticket. `account_kind` is set here and
          *     never changes:
          *     - `person` (default): any way in may be added once the person has
-         *       signed in; a ticket is only issued while it has none.
+         *       signed in; a ticket is only issued until it first signs in.
          *     - `automation`: a program operates it. It signs in by ticket only —
          *       any other way in is refused — and its tokens say
          *       `account_kind: automation`. The tenant must allow such accounts
@@ -2333,8 +2333,9 @@ export interface paths {
          *     returned once and stored only as a hash. The client is one of the
          *     account's tenant's applications — not the account screen or the
          *     console — and in force. An `automation` account may have one any time
-         *     its tenant allows such accounts; a `person` account only while it has
-         *     no other way to sign in (403 ticket_not_allowed). A suspended account
+         *     its tenant allows such accounts; a `person` account only until it
+         *     first signs in, and while it has no password, passkey or provider
+         *     account (403 ticket_not_allowed). A suspended account
          *     gets none (403 account_suspended). A provider may also accept a
          *     credential scoped to the tenant (scope admin.users:write). Offered
          *     when capabilities.administrator_created_accounts is true.
