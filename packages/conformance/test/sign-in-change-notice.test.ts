@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Authenticator } from '../src/authenticator.js'
 import { loadConfig } from '../src/config.js'
 import { isKorean, waitForMessage } from '../src/mail.js'
+import { PasskeyDevice } from '../src/passkey.js'
 import { Provider, type LoginOutcome, type TestClient, type TestUser } from '../src/provider.js'
 
 const config = loadConfig()
@@ -59,6 +61,75 @@ describe('the owner is told when how the account signs in changes', () => {
     const notice = await waitForMessage(config.mailApi, user.email, (text) => text.includes('Was this not you?'))
     expect(isKorean(notice)).toBe(false)
     expect(notice).toContain('password')
+    expect(notice).not.toMatch(/https?:\/\//)
+  })
+})
+
+// A passkey and a second factor are ways into the account as a password is:
+// adding or removing one, and turning two-step verification on, is told the
+// same way.
+describe('the owner is told of a passkey or a second factor', () => {
+  let app: TestClient
+  let user: TestUser
+  let sub: string | undefined
+  let token: string
+  let passkeys = false
+  let totp = false
+
+  const as = (path: string, method = 'POST', body?: unknown) =>
+    fetch(`${config.api}/api/v1/users${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'en', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+
+  beforeAll(async () => {
+    const caps = (await (await fetch(`${config.api}/api/v1/capabilities`)).json()) as { passkeys?: boolean; mfa?: string[] }
+    passkeys = caps.passkeys === true
+    totp = caps.mfa?.includes('totp') === true
+    // Both are managed on the account screen; a provider that offers neither has no account screen to sign in to.
+    if (!passkeys && !totp) return
+    app = await provider.createPublicClient()
+    user = await provider.inviteAndAccept()
+    const outcome = await provider.login(await provider.accountClient(app), user)
+    if (outcome.kind !== 'code') throw new Error(`Signing in to the account screen failed: ${JSON.stringify(outcome)}`)
+    sub = outcome.sub
+    token = outcome.tokens.access_token
+  })
+
+  afterAll(async () => {
+    if (sub) await provider.deleteUser(sub)
+    if (app) await provider.deleteClient(app)
+  })
+
+  it('tells a passkey added and one removed', async (ctx) => {
+    if (!passkeys) ctx.skip()
+    const origin = new URL(((await (await fetch(`${config.api}/.well-known/authway-config`)).json()) as { auth_ui: string }).auth_ui).origin
+    const device = new PasskeyDevice(origin)
+    const begun = await as('/passkeys/register/begin')
+    expect(begun.status, await begun.clone().text()).toBe(200)
+    const { ceremony_id, options } = (await begun.json()) as { ceremony_id: string; options: { challenge: string; rp: { id: string }; user: { id: string } } }
+    const finished = await as('/passkeys/register/finish', 'POST', { ceremony_id, name: 'Notice device', credential: device.register(options) })
+    expect(finished.status, await finished.clone().text()).toBe(201)
+    const { passkey } = (await finished.json()) as { passkey: { id: string } }
+
+    const added = await waitForMessage(config.mailApi, user.email, (text) => text.includes('A passkey was added'))
+    expect(added).not.toMatch(/https?:\/\//)
+
+    const removed = await as(`/passkeys/${passkey.id}`, 'DELETE')
+    expect(removed.status, await removed.clone().text()).toBe(200)
+    await waitForMessage(config.mailApi, user.email, (text) => text.includes('A passkey was removed'))
+  })
+
+  it('tells two-step verification turned on', async (ctx) => {
+    if (!totp) ctx.skip()
+    const setup = await as('/mfa/setup')
+    expect(setup.status, await setup.clone().text()).toBe(200)
+    const authenticator = new Authenticator(((await setup.json()) as { secret: string }).secret)
+    const verified = await as('/mfa/verify', 'POST', { code: await authenticator.next() })
+    expect(verified.status, await verified.clone().text()).toBe(200)
+
+    const notice = await waitForMessage(config.mailApi, user.email, (text) => text.includes('Two-step verification was turned on'))
     expect(notice).not.toMatch(/https?:\/\//)
   })
 })
