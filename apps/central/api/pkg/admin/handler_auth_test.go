@@ -34,11 +34,11 @@ func (s *stubAuditService) Log(ctx context.Context, entry *audit.AuditEntry) err
 	return nil
 }
 func (s *stubAuditService) LogAsync(entry *audit.AuditEntry) { _ = s.Log(context.Background(), entry) }
-func (s *stubAuditService) Subscribe(func(audit.AuditLog))  {}
+func (s *stubAuditService) Subscribe(func(audit.AuditLog))   {}
 func (s *stubAuditService) Query(q *audit.AuditLogQuery) ([]audit.AuditLog, int64, error) {
 	return nil, 0, nil
 }
-func (s *stubAuditService) GetByID(id uuid.UUID) (*audit.AuditLog, error)       { return nil, nil }
+func (s *stubAuditService) GetByID(id uuid.UUID) (*audit.AuditLog, error) { return nil, nil }
 func (s *stubAuditService) GetUserActivity(tenantID, userID uuid.UUID, limit int) ([]audit.AuditLog, error) {
 	return nil, nil
 }
