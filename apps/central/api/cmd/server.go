@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/mfa"
 	ratelimitmw "authway/apps/central/api/pkg/middleware"
@@ -39,9 +41,9 @@ import (
 	"authway/apps/central/api/pkg/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
-	"github.com/google/uuid"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/recover"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
@@ -206,7 +208,13 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// used is the admitter's to say (set below, once it exists); until then
 	// such a client may not.
 	var documentsVouch func(*client.Client) bool
+	// The hosts tenants register for their login screens; the deployment's
+	// own hosts are never one of them.
+	loginDomains := logindomain.NewStore(db, nil, hostOf(cfg.App.FrontendURL), hostOf(cfg.App.BaseURL), hostOf(cfg.Hydra.PublicURL))
 	clientService := client.NewService(db, zapLogger, hydraClient,
+		client.LoginDomainsOf(func(tenantID uuid.UUID, host string) bool {
+			return loginDomains.Belongs(context.Background(), tenantID, host)
+		}),
 		client.VouchedBy(func(c *client.Client) bool { return documentsVouch != nil && documentsVouch(c) }),
 		client.CallableAddresses(outbound.Policy{AllowPrivate: cfg.Security.AllowPrivateTargets}),
 		client.OnDeleted(func(clientID string) {
@@ -297,7 +305,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// The deployment's own origins come from configuration; an application's
 	// origins come from its client registration, so a new application needs
 	// no redeploy.
-	app.Use(middleware.CORS(cfg.CORS.AllowedOrigins, middleware.RememberOrigins(clientService.AllowsOrigin, time.Minute)))
+	app.Use(middleware.CORS(cfg.CORS.AllowedOrigins,
+		middleware.RememberOrigins(clientService.AllowsOrigin, time.Minute),
+		middleware.RememberOrigins(loginDomains.ProvedOrigin, time.Minute)))
 	app.Use(middleware.RequestLogger(zapLogger))
 	app.Use(telemetry.RequestTracking(telemetryClient, zapLogger))
 
@@ -388,6 +398,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		return len(keys), err
 	}
 	authHandler.AcceptsTickets(signInTickets, tenantService.AutomationAccounts, passkeyCount)
+	authHandler.OpensScreensAt(loginDomains)
 	createdAccounts := handler.NewCreatedAccounts(userService, signInTickets, clientService, tenantService.GetTenantByID, passkeyCount, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
@@ -401,6 +412,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// /flows so the API and the login UI can share one origin: the UI's own
 	// screens are /login, /consent, /logout and /device.
 	flowEntryHandler := handler.NewFlowEntryHandler(cfg.App.FrontendURL, authHandler)
+	flowEntryHandler.OpensScreensWith(authHandler)
 	loginRateLimit := ratelimitmw.LoginRateLimit(signInState)
 	// Neither has a failure to count: every request counts, against a ceiling an
 	// office signing in together behind one address stays far below.
@@ -673,6 +685,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// administrator sets it: the credential it limits never does.
 	m2mHandler := m2m.NewHandler(m2mService, tenantService, auditService, zapLogger)
 	v1.Get("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Get)
+	loginDomainsHandler := logindomain.NewHandler(loginDomains, tenantService, auditService, zapLogger)
+	v1.Get("/tenants/:id/login-domains", adminAuth, tenantscope.RequireOwnerOf("id"), loginDomainsHandler.List)
+	v1.Post("/tenants/:id/login-domains", adminAuth, tenantscope.RequireOwnerOf("id"), loginDomainsHandler.Add)
+	v1.Post("/tenants/:id/login-domains/:host/verify", adminAuth, tenantscope.RequireOwnerOf("id"), loginDomainsHandler.Verify)
+	v1.Delete("/tenants/:id/login-domains/:host", adminAuth, tenantscope.RequireOwnerOf("id"), loginDomainsHandler.Remove)
 	v1.Put("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Put)
 	// The addresses of client metadata documents the tenant trusts, and what
 	// a client registered from one may ask for. Only an administrator sets it.
@@ -758,4 +775,13 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	}
 
 	return &server{app: app, startBackground: startBackground, shutdown: shutdown}, nil
+}
+
+// hostOf is the lower-case host of a configured address, or "".
+func hostOf(address string) string {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
 }

@@ -2000,6 +2000,113 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/v1/tenants/{id}/login-domains:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listTenantLoginDomains
+      summary: The hosts the tenant registered for its login screen
+      description: |
+        Each host, the TXT record that proves the tenant controls it, and
+        whether it was found. Offered when capabilities.login_domains is true.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The tenant's hosts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [login_domains]
+                properties:
+                  login_domains:
+                    type: array
+                    items: { $ref: '#/components/schemas/LoginDomain' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin]
+      operationId: addTenantLoginDomain
+      summary: Register a host for the tenant's login screen
+      description: |
+        Records the host with a new challenge and answers with the TXT
+        record to publish (`record_name`, `record_value`); the host is not
+        used until it is proved (`…/verify`). Registering a host the tenant
+        already holds answers it unchanged. A host belongs to one tenant: one
+        another tenant registered is `409 host_taken`. An IP address, a name
+        with one label, `localhost` and the deployment's own hosts (its login
+        screen's, its API's, its issuer's) are `400 invalid_host`. The console's
+        own tenant has none (`403 not_allowed`).
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host:
+                  description: A DNS name, such as `login.example.com` — no scheme, no port.
+                  type: string
+      responses:
+        '201':
+          description: The host, not yet proved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginDomain' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/tenants/{id}/login-domains/{host}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: host, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [admin]
+      operationId: removeTenantLoginDomain
+      summary: Remove a host from the tenant's login screens
+      description: |
+        The clients that named it open the deployment's own login screen
+        again (their `login_domain` is cleared).
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/tenants/{id}/login-domains/{host}/verify:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: host, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      operationId: verifyTenantLoginDomain
+      summary: Prove the tenant controls a host
+      description: |
+        Reads the TXT record at `record_name` now. When one of its values is
+        `record_value`, the host is proved and the screens of the clients
+        that name it open there; otherwise `409 not_proved` (and a host
+        proved before is no longer). The DNS that cannot be read is `502
+        lookup_failed`. A proved host is read again at most once a day, when
+        a flow is about to use it; when the record is gone the host stops
+        being proved.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The host, proved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginDomain' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/v1/tenants/{id}/m2m-policy:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -2265,6 +2372,16 @@ paths:
                     is refused, `invalid_jwks_uri`). The keys served there
                     are marked for signatures (`use: sig`).
                   type: string
+                login_domain:
+                  description: |
+                    A host the client's tenant registered for its login screen
+                    (/api/v1/tenants/{id}/login-domains). While the tenant's
+                    proof of it holds, the client's sign-in and consent
+                    screens open at `https://<host>` and do not offer
+                    passkeys. A host the tenant has not registered is `400
+                    login_domain_not_registered`; empty is the deployment's
+                    own screen.
+                  type: string
                 initiate_login_uri:
                   description: |
                     Where the application starts a sign-in when a third party
@@ -2445,6 +2562,16 @@ paths:
                     Replaces the keys of a client that authenticates with one
                     by an address to fetch them from; giving `jwks` or
                     `jwks_uri` clears the other.
+                  type: string
+                login_domain:
+                  description: |
+                    A host the client's tenant registered for its login screen
+                    (/api/v1/tenants/{id}/login-domains). While the tenant's
+                    proof of it holds, the client's sign-in and consent
+                    screens open at `https://<host>` and do not offer
+                    passkeys. A host the tenant has not registered is `400
+                    login_domain_not_registered`; empty is the deployment's
+                    own screen.
                   type: string
                 initiate_login_uri:
                   description: |
@@ -4327,6 +4454,31 @@ components:
         revoked_at: { type: [string, 'null'] }
         created_at: { type: string }
 
+    LoginDomain:
+      description: |
+        A host a tenant registered for its login screen
+        (dev-docs/login-domains.md). A client names it as its `login_domain`;
+        while it is proved, that client's sign-in and consent screens open at
+        `https://<host>`.
+      type: object
+      required: [host, proved, record_name, record_type, record_value, created_at]
+      properties:
+        host: { type: string }
+        proved: { type: boolean }
+        proved_at: { type: [string, 'null'], format: date-time }
+        checked_at:
+          description: When the proof was last read.
+          type: [string, 'null']
+          format: date-time
+        record_name:
+          description: Where to publish the proof — `_authway-challenge.<host>`.
+          type: string
+        record_type: { type: string, enum: [TXT] }
+        record_value:
+          description: The value the TXT record must hold.
+          type: string
+        created_at: { type: string, format: date-time }
+
     ClientMetadataPolicy:
       type: object
       required: [prefixes, audience, scopes]
@@ -5224,6 +5376,9 @@ components:
         initiate_login_uri:
           description: Where the application starts a sign-in when asked to (OpenID Connect Core 1.0 section 4). Empty when none is registered.
           type: string
+        login_domain:
+          description: The host whose login screen the client's flows open, while its tenant's proof of it holds. Empty is the deployment's own.
+          type: string
         client_uri:
           description: The application's home page. Empty when none is registered.
           type: string
@@ -5333,6 +5488,13 @@ components:
             (`account_kind`), and asks for single-use sign-in tickets it signs
             in with (POST /api/v1/users/{id}/sign-in-tickets,
             POST /api/v1/login-flows/{flow}/ticket). Absent means false.
+          type: boolean
+        login_domains:
+          description: |
+            A tenant registers hosts for its login screen and proves it
+            controls them with a DNS record (/api/v1/tenants/{id}/login-domains);
+            a client that names one has its sign-in and consent screens open
+            there. Absent means false.
           type: boolean
         client_metadata_documents:
           description: |

@@ -59,6 +59,15 @@ var userTokenPaths = []string{
 	"/api/v1/logout",
 }
 
+// loginScreenPaths are the routes the login UI calls while a sign-in or a
+// consent is on screen, and the reset request the login screen links to. A
+// login screen at a client's own login domain reaches them from that origin.
+var loginScreenPaths = []string{
+	"/api/v1/login-flows/",
+	"/api/v1/consent-flows/",
+	"/api/v1/email/forgot-password",
+}
+
 // CORS decides which pages may call the API from a browser:
 //
 //   - the public documents, from any origin;
@@ -68,10 +77,15 @@ var userTokenPaths = []string{
 //   - the routes a user calls with their own access token, without cookies,
 //     from an origin registered on a client (registered reports whether an
 //     origin is). The caller still has to present a valid token; the origin
-//     only decides whether the browser lets the page read the answer.
+//     only decides whether the browser lets the page read the answer;
+//   - the login and consent flow routes, without cookies, from a login
+//     domain a tenant registered and proved (loginScreen reports whether an
+//     origin is one). The flow id is the credential there, as it is from the
+//     deployment's own screens, which send no cookies either. Such an origin
+//     is never one of the deployment's own: its DNS is the tenant's.
 //
-// registered may be nil, which admits no registered origin.
-func CORS(deploymentOrigins []string, registered func(origin string) bool) fiber.Handler {
+// registered and loginScreen may be nil, which admits no such origin.
+func CORS(deploymentOrigins []string, registered, loginScreen func(origin string) bool) fiber.Handler {
 	deployment := cors.New(cors.Config{
 		AllowOrigins:     strings.Join(deploymentOrigins, ","),
 		AllowMethods:     corsAllowMethods,
@@ -93,6 +107,8 @@ func CORS(deploymentOrigins []string, registered func(origin string) bool) fiber
 		case matchesAny(path, publicDocuments), matchesAny(path, clientAuthenticatedPaths):
 			return admitOrigin(c, "*")
 		case registered != nil && matchesAny(path, userTokenPaths) && registered(origin):
+			return admitOrigin(c, origin)
+		case loginScreen != nil && matchesAny(path, loginScreenPaths) && loginScreen(origin):
 			return admitOrigin(c, origin)
 		}
 		return deployment(c)

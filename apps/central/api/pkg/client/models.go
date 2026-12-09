@@ -18,15 +18,15 @@ type Client struct {
 	// ClientSecretHash is what the secret is checked against (see secret.go).
 	// The authorization server authenticates the client at the token
 	// endpoint with its own copy; this one lets the API recognise the client.
-	ClientSecretHash string `json:"-" gorm:"column:client_secret_hash;not null;default:''"`
-	Name            string         `json:"name" gorm:"not null"`
-	Description     string         `json:"description"`
-	Logo            string         `json:"logo"`
-	RedirectURIs    pq.StringArray `json:"redirect_uris" gorm:"type:text[]"`
-	GrantTypes      pq.StringArray `json:"grant_types" gorm:"type:text[]"`
-	Scopes          pq.StringArray `json:"scopes" gorm:"type:text[]"`
-	Public          bool           `json:"public" gorm:"default:false"`
-	Active          bool           `json:"active"`
+	ClientSecretHash string         `json:"-" gorm:"column:client_secret_hash;not null;default:''"`
+	Name             string         `json:"name" gorm:"not null"`
+	Description      string         `json:"description"`
+	Logo             string         `json:"logo"`
+	RedirectURIs     pq.StringArray `json:"redirect_uris" gorm:"type:text[]"`
+	GrantTypes       pq.StringArray `json:"grant_types" gorm:"type:text[]"`
+	Scopes           pq.StringArray `json:"scopes" gorm:"type:text[]"`
+	Public           bool           `json:"public" gorm:"default:false"`
+	Active           bool           `json:"active"`
 	// System marks an application Authway itself owns — the account screen's
 	// client, and in the system tenant the console's: one of each kind per
 	// tenant (see EnsureAccountClient, EnsureConsoleClient). The
@@ -97,6 +97,11 @@ type Client struct {
 	// page, where such a user goes when there is no InitiateLoginURI.
 	InitiateLoginURI string `json:"initiate_login_uri" gorm:"column:initiate_login_uri;not null;default:''"`
 	ClientURI        string `json:"client_uri" gorm:"column:client_uri;not null;default:''"`
+
+	// LoginDomain is a host its tenant registered for the login screen; the
+	// client's sign-in and consent screens open there while the tenant's
+	// proof of the host holds (pkg/logindomain). "" is the deployment's own.
+	LoginDomain string `json:"login_domain" gorm:"column:login_domain;not null;default:''"`
 
 	// Authentication Provider Settings
 	// Controls which authentication methods are available for this client
@@ -186,6 +191,10 @@ type PublicClient struct {
 	// Where the application starts a sign-in, and its home page.
 	InitiateLoginURI string `json:"initiate_login_uri"`
 	ClientURI        string `json:"client_uri"`
+
+	// The host whose login screen the client's flows open; "" is the
+	// deployment's own.
+	LoginDomain string `json:"login_domain"`
 
 	// Authentication Provider Settings
 	EnabledAuthProviders []string `json:"enabled_auth_providers"`
@@ -285,6 +294,7 @@ func (c *Client) ToPublic() PublicClient {
 
 		InitiateLoginURI: c.InitiateLoginURI,
 		ClientURI:        c.ClientURI,
+		LoginDomain:      c.LoginDomain,
 
 		// Auth provider settings
 		EnabledAuthProviders: c.EnabledAuthProviders,
@@ -385,6 +395,9 @@ type CreateClientRequest struct {
 	// sign-in, and its home page (validateApplicationURI).
 	InitiateLoginURI string `json:"initiate_login_uri"`
 	ClientURI        string `json:"client_uri"`
+
+	// LoginDomain: a host the tenant registered for its login screen, or "".
+	LoginDomain string `json:"login_domain"`
 
 	// Authentication Provider Settings
 	// EnabledAuthProviders: array of provider names (email, google, github, microsoft, apple)
@@ -512,6 +525,8 @@ type UpdateClientRequest struct {
 	// InitiateLoginURI and ClientURI: "" clears, nil leaves as is.
 	InitiateLoginURI *string `json:"initiate_login_uri"`
 	ClientURI        *string `json:"client_uri"`
+	// LoginDomain: a host the tenant registered; "" clears, nil leaves as is.
+	LoginDomain *string `json:"login_domain"`
 
 	// Authentication Provider Settings
 	// EnabledAuthProviders: array of provider names (email, google, github, microsoft, apple)

@@ -18,6 +18,7 @@ how to use it is in `docs/`.
 | [m2m-clients.md](m2m-clients.md) | L3 | How a tenant's backend gives its own services credentials for its own APIs, and what keeps them inside what the tenant allowed |
 | [client-metadata-documents.md](client-metadata-documents.md) | L3 | How a client that was never registered — an MCP client, say — signs people in to a tenant that trusts it, and what keeps that from being an open door |
 | [accounts-without-mail.md](accounts-without-mail.md) | L3 | How an account comes to exist without an invitation mail — one a program operates, or an install's first — and signs in with a single-use ticket without anyone typing a secret they invented |
+| [login-domains.md](login-domains.md) | L3 | How an application shows its login screen on its own domain, and what keeps a tenant from taking a domain it does not hold |
 
 ## Project map
 

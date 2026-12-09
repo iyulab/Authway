@@ -14,8 +14,8 @@ import (
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/mfa"
-	"authway/apps/central/api/pkg/passkey"
 	"authway/apps/central/api/pkg/middleware"
+	"authway/apps/central/api/pkg/passkey"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/user"
 	"github.com/gofiber/fiber/v2"
@@ -30,6 +30,8 @@ type AuthHandler struct {
 	tickets            *user.Tickets
 	automationAccounts func(uuid.UUID) bool
 	passkeyCount       func(uuid.UUID) (int, error)
+	// screenHosts says where a client's screens open (OpensScreensAt).
+	screenHosts ScreenHosts
 
 	userService     user.Service
 	clientService   client.Service

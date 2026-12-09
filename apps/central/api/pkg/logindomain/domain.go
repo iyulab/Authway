@@ -1,0 +1,315 @@
+// Package logindomain keeps the hosts tenants register for their login screen
+// and the proof that a tenant controls each one (dev-docs/login-domains.md).
+package logindomain
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// ChallengePrefix is the label under the host where the proof is published.
+const ChallengePrefix = "_authway-challenge."
+
+// RecheckAfter is how long a proof is taken as read before a flow reads it
+// again.
+const RecheckAfter = 24 * time.Hour
+
+// Domain is a host a tenant registered for its login screen.
+type Domain struct {
+	ID        uuid.UUID  `json:"-" gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	TenantID  uuid.UUID  `json:"tenant_id" gorm:"type:uuid;not null"`
+	Host      string     `json:"host" gorm:"not null"`
+	Challenge string     `json:"-" gorm:"not null"`
+	ProvedAt  *time.Time `json:"proved_at"`
+	CheckedAt *time.Time `json:"checked_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+// TableName pins the table.
+func (Domain) TableName() string { return "login_domains" }
+
+// Proved reports whether the tenant has shown it controls the host.
+func (d *Domain) Proved() bool { return d.ProvedAt != nil }
+
+// View is what an administrator sees of a registered host: where to publish
+// the proof and whether it was found.
+type View struct {
+	Host       string     `json:"host"`
+	Proved     bool       `json:"proved"`
+	ProvedAt   *time.Time `json:"proved_at"`
+	CheckedAt  *time.Time `json:"checked_at"`
+	RecordName string     `json:"record_name"`
+	RecordType string     `json:"record_type"`
+	RecordData string     `json:"record_value"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// ViewOf describes d to its administrator.
+func ViewOf(d *Domain) View {
+	return View{
+		Host: d.Host, Proved: d.Proved(), ProvedAt: d.ProvedAt, CheckedAt: d.CheckedAt,
+		RecordName: ChallengePrefix + d.Host, RecordType: "TXT", RecordData: d.Challenge,
+		CreatedAt: d.CreatedAt,
+	}
+}
+
+var (
+	// ErrTaken: another tenant holds the host.
+	ErrTaken = errors.New("the host is registered to another tenant")
+	// ErrNotFound: the tenant has no such host.
+	ErrNotFound = errors.New("no such login domain")
+	// ErrNotProved: the record was not found with the challenge.
+	ErrNotProved = errors.New("the challenge record was not found")
+)
+
+// InvalidError says why a host cannot be registered.
+type InvalidError struct{ Reason string }
+
+func (e *InvalidError) Error() string { return e.Reason }
+
+// TXTResolver reads TXT records; *net.Resolver is one.
+type TXTResolver interface {
+	LookupTXT(ctx context.Context, name string) ([]string, error)
+}
+
+// Store keeps login domains.
+type Store struct {
+	db       *gorm.DB
+	resolver TXTResolver
+	reserved map[string]bool
+	now      func() time.Time
+}
+
+// NewStore returns a Store. reserved are the deployment's own hosts (its
+// login UI's, its API's, its issuer's), which no tenant may register;
+// resolver nil uses the system's.
+func NewStore(db *gorm.DB, resolver TXTResolver, reserved ...string) *Store {
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	r := map[string]bool{}
+	for _, h := range reserved {
+		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
+			r[h] = true
+		}
+	}
+	return &Store{db: db, resolver: resolver, reserved: r, now: time.Now}
+}
+
+// NormalizeHost checks that host can be a login domain and returns its
+// canonical form: a lower-case DNS name with at least two labels, no port, no
+// scheme, not an IP address, not localhost.
+func NormalizeHost(host string) (string, error) {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	switch {
+	case h == "":
+		return "", &InvalidError{"host is required"}
+	case len(h) > 253:
+		return "", &InvalidError{"host is too long"}
+	case net.ParseIP(h) != nil || net.ParseIP(strings.Trim(h, "[]")) != nil:
+		return "", &InvalidError{"host must be a DNS name, not an IP address"}
+	case h == "localhost" || strings.HasSuffix(h, ".localhost"):
+		return "", &InvalidError{"host must be a public DNS name"}
+	case !strings.Contains(h, "."):
+		return "", &InvalidError{"host must have at least two labels"}
+	}
+	for label := range strings.SplitSeq(h, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return "", &InvalidError{"host is not a valid DNS name"}
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return "", &InvalidError{"host is not a valid DNS name"}
+			}
+		}
+	}
+	return h, nil
+}
+
+func newChallenge() (string, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return "authway-login-domain=" + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// Register records host for tenantID with a new challenge. Registering a host
+// the tenant already holds returns it unchanged.
+func (s *Store) Register(ctx context.Context, tenantID uuid.UUID, host string) (*Domain, error) {
+	h, err := NormalizeHost(host)
+	if err != nil {
+		return nil, err
+	}
+	if s.reserved[h] {
+		return nil, &InvalidError{"host is the deployment's own"}
+	}
+	challenge, err := newChallenge()
+	if err != nil {
+		return nil, err
+	}
+	d := &Domain{TenantID: tenantID, Host: h, Challenge: challenge}
+	res := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "host"}}, DoNothing: true}).Create(d)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 1 {
+		return d, nil
+	}
+	var existing Domain
+	if err := s.db.WithContext(ctx).Where("host = ?", h).First(&existing).Error; err != nil {
+		return nil, err
+	}
+	if existing.TenantID != tenantID {
+		return nil, ErrTaken
+	}
+	return &existing, nil
+}
+
+// List returns the tenant's hosts.
+func (s *Store) List(ctx context.Context, tenantID uuid.UUID) ([]Domain, error) {
+	var out []Domain
+	err := s.db.WithContext(ctx).Where("tenant_id = ?", tenantID).Order("host").Find(&out).Error
+	return out, err
+}
+
+// Get returns the tenant's host.
+func (s *Store) Get(ctx context.Context, tenantID uuid.UUID, host string) (*Domain, error) {
+	h, err := NormalizeHost(host)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	var d Domain
+	err = s.db.WithContext(ctx).Where("tenant_id = ? AND host = ?", tenantID, h).First(&d).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &d, err
+}
+
+// Remove deletes the tenant's host and clears it from the tenant's clients,
+// whose flows then open the deployment's own screen.
+func (s *Store) Remove(ctx context.Context, tenantID uuid.UUID, host string) error {
+	d, err := s.Get(ctx, tenantID, host)
+	if err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`UPDATE clients SET login_domain = '' WHERE tenant_id = ? AND login_domain = ?`, tenantID, d.Host).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&Domain{}, "id = ?", d.ID).Error
+	})
+}
+
+// present reads the proof: whether a TXT record at the challenge name holds
+// the challenge.
+func (s *Store) present(ctx context.Context, d *Domain) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	records, err := s.resolver.LookupTXT(ctx, ChallengePrefix+d.Host)
+	if err != nil {
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+			return false, nil
+		}
+		return false, fmt.Errorf("read %s%s: %w", ChallengePrefix, d.Host, err)
+	}
+	for _, r := range records {
+		if strings.TrimSpace(r) == d.Challenge {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// Verify reads the proof now and records the answer. ErrNotProved when the
+// record is not there.
+func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*Domain, error) {
+	d, err := s.Get(ctx, tenantID, host)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.present(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	d.CheckedAt = &now
+	if ok {
+		if d.ProvedAt == nil {
+			d.ProvedAt = &now
+		}
+	} else {
+		d.ProvedAt = nil
+	}
+	if err := s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", d.ID).
+		Updates(map[string]any{"proved_at": d.ProvedAt, "checked_at": d.CheckedAt}).Error; err != nil {
+		return nil, err
+	}
+	if !ok {
+		return d, ErrNotProved
+	}
+	return d, nil
+}
+
+// ScreenHost answers where a flow of a client of tenantID whose login domain
+// is host shows its screen: host while its proof holds, "" (the deployment's
+// own screen) otherwise. A proof older than RecheckAfter is read again first;
+// when the record is gone the host stops being proved. When the record cannot
+// be read at all the last answer stands, so a resolver outage does not move
+// every flow.
+func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string) string {
+	if host == "" {
+		return ""
+	}
+	d, err := s.Get(ctx, tenantID, host)
+	if err != nil || !d.Proved() {
+		return ""
+	}
+	if d.CheckedAt != nil && s.now().Sub(*d.CheckedAt) < RecheckAfter {
+		return d.Host
+	}
+	ok, err := s.present(ctx, d)
+	if err != nil {
+		return d.Host
+	}
+	now := s.now()
+	updates := map[string]any{"checked_at": now}
+	if !ok {
+		updates["proved_at"] = nil
+	}
+	_ = s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", d.ID).Updates(updates).Error
+	if !ok {
+		return ""
+	}
+	return d.Host
+}
+
+// ProvedOrigin reports whether origin is https://<host> for a proved login
+// domain.
+func (s *Store) ProvedOrigin(origin string) (bool, error) {
+	host, ok := strings.CutPrefix(origin, "https://")
+	if !ok || host == "" || strings.ContainsAny(host, "/:") {
+		return false, nil
+	}
+	var n int64
+	err := s.db.Model(&Domain{}).Where("host = ? AND proved_at IS NOT NULL", host).Count(&n).Error
+	return n > 0, err
+}
+
+// Belongs reports whether host is registered to tenantID (proved or not).
+func (s *Store) Belongs(ctx context.Context, tenantID uuid.UUID, host string) bool {
+	_, err := s.Get(ctx, tenantID, host)
+	return err == nil
+}

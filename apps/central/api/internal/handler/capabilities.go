@@ -83,6 +83,9 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //     without mail, of a person or a program, and asks for single-use
 //     sign-in tickets it signs in with (POST /api/v1/users,
 //     /api/v1/users/{id}/sign-in-tickets, /api/v1/login-flows/{flow}/ticket)
+//   - login_domains: a tenant registers and proves hosts for its login
+//     screen; a client that names one has its sign-in and consent screens
+//     open there (/api/v1/tenants/{id}/login-domains)
 //   - client_metadata_documents: a client may use the address of its
 //     metadata document as its client_id; a tenant that trusts the address
 //     lets it in (/api/v1/tenants/{id}/client-metadata-policy)
@@ -121,6 +124,7 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"m2m_clients":                    true,
 		"client_metadata_documents":      true,
 		"administrator_created_accounts": true,
+		"login_domains":                  true,
 		"token_exchange":                 h.exchanges,
 		"approval_requests":              h.approvals,
 		"passkeys":                       h.passkeys,

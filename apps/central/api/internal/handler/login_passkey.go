@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 
@@ -23,8 +24,16 @@ func (h *AuthHandler) GrantsPasskeys(c *passkey.Ceremonies) {
 // offersPasskey reports whether a login flow of cl can be completed with a
 // passkey here: passkeys are set up on this deployment, and the client offers
 // them - wherever it offers the password form, and where it names "passkey".
+//
+// A client whose screens open at its own login domain is not offered them:
+// passkeys belong to the deployment's login UI host, and a browser refuses one
+// on another host.
 func (h *AuthHandler) offersPasskey(cl *client.Client) bool {
-	return h.passkeys != nil && cl.AllowsPasskey()
+	if h.passkeys == nil || !cl.AllowsPasskey() {
+		return false
+	}
+	return h.screenHosts == nil || cl.LoginDomain == "" ||
+		h.screenHosts.ScreenHost(context.Background(), cl.TenantID, cl.LoginDomain) == ""
 }
 
 // passkeyFlowClient finds the client a login flow is for, once the flow can be

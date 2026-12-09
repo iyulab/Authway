@@ -60,3 +60,36 @@ func TestFlowEntry_SettledFlowsSkipTheScreen(t *testing.T) {
 		}
 	}
 }
+
+// screensStub opens the screens of the flows named in it at a host.
+type screensStub map[string]string
+
+func (s screensStub) LoginScreenHost(_ *fiber.Ctx, flow string) string   { return s["login:"+flow] }
+func (s screensStub) ConsentScreenHost(_ *fiber.Ctx, flow string) string { return s["consent:"+flow] }
+
+// A flow of a client with a proved login domain opens its screen there; any
+// other flow, sign-out and the error screen stay on the deployment's own.
+func TestFlowEntry_OpensAClientsScreenAtItsLoginDomain(t *testing.T) {
+	h := NewFlowEntryHandler(testFrontendURL, nil)
+	h.OpensScreensWith(screensStub{"login:own": "login.example.org", "consent:own": "login.example.org"})
+	app := fiber.New()
+	app.Get("/login", h.Login)
+	app.Get("/consent", h.Consent)
+	app.Get("/logout", h.Logout)
+
+	for path, want := range map[string]string{
+		"/login?login_challenge=own":       "https://login.example.org/login?flow=own",
+		"/login?login_challenge=other":     testFrontendURL + "/login?flow=other",
+		"/consent?consent_challenge=own":   "https://login.example.org/consent?flow=own",
+		"/consent?consent_challenge=other": testFrontendURL + "/consent?flow=other",
+		"/logout?logout_challenge=own":     testFrontendURL + "/logout?flow=own",
+	} {
+		resp := get(t, app, path, "")
+		if resp.StatusCode != fiber.StatusFound || resp.Header.Get("Location") != want {
+			t.Errorf("%s: status %d location %q, want %q", path, resp.StatusCode, resp.Header.Get("Location"), want)
+		}
+	}
+	if loc := get(t, app, "/login", "").Header.Get("Location"); !strings.HasPrefix(loc, testFrontendURL+"/error?") {
+		t.Errorf("no flow: %q, want the deployment's error screen", loc)
+	}
+}

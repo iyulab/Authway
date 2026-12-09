@@ -12,10 +12,11 @@ import (
 
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/invitation"
-	"authway/apps/central/api/pkg/clientdoc"
+	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenant"
@@ -66,6 +67,7 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"PUT /api/v1/tenants/{id}/terms/{kind}", terms.PublishRequest{}},
 		{"PUT /api/v1/tenants/{id}/m2m-policy", m2m.Document{}},
 		{"PUT /api/v1/tenants/{id}/client-metadata-policy", clientdoc.Policy{}},
+		{"POST /api/v1/tenants/{id}/login-domains", logindomain.AddRequest{}},
 		{"POST /api/v1/m2m-clients", m2m.IssueRequest{}},
 		{"POST /api/v1/clients", client.CreateClientRequest{}},
 		{"PUT /api/v1/clients/{id}", client.UpdateClientRequest{}},

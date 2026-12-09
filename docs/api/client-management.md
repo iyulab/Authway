@@ -270,6 +270,41 @@ A language Authway has no email in is `400 invalid_request` (`field: locale`),
 never answered in another language. The language is not stored: a resend that
 names none follows `Accept-Language` again.
 
+### The login screen on the application's own domain: `login_domain`
+
+A tenant can show an application's sign-in and consent screens on a host of its
+own, such as `login.example.com`, instead of the deployment's.
+
+1. Register the host for the tenant:
+
+   ```http
+   POST /api/v1/tenants/{tenant_id}/login-domains
+   { "host": "login.example.com" }
+   ```
+
+   The answer names a TXT record to publish: `record_name`
+   (`_authway-challenge.login.example.com`) holding `record_value`.
+2. Publish the record, then ask for it to be read:
+   `POST /api/v1/tenants/{tenant_id}/login-domains/login.example.com/verify`
+   answers `200` with `proved: true`, or `409 not_proved` while the record is
+   not there yet.
+3. Serve the login UI at the host — the deployment's own static site with the
+   host pointed at it, or your own copy of the build; it calls the API at its
+   absolute address either way.
+4. Name the host on the client: `PUT /api/v1/clients/{id}` with
+   `{ "login_domain": "login.example.com" }`. A host the tenant has not
+   registered is `400 login_domain_not_registered`.
+
+From then on the client's sign-in and consent screens open at
+`https://login.example.com`. That page may call the login and consent flow
+routes without cookies, and passkeys are not offered there (they belong to
+the deployment's login screen host). Sign-out, device codes and pages opened
+from mail stay on the deployment's screen. A proved host is read again at most
+once a day; when its record is gone, flows go back to the deployment's screen.
+A host belongs to one tenant (`409 host_taken`), and IP addresses, single-label
+names and the deployment's own hosts are `400 invalid_host`. Deleting a host
+(`DELETE …/login-domains/{host}`) clears it from the clients that named it.
+
 ### Accepting an invitation with Google
 
 When the invitation's application (the one it names, else the tenant's only

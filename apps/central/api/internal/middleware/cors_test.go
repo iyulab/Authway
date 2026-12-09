@@ -17,13 +17,15 @@ const (
 	consoleOrigin    = "https://admin.example.com"
 	registeredOrigin = "https://app.example.org"
 	strangerOrigin   = "https://stranger.example.net"
+	// loginDomainOrigin is a login domain a tenant registered and proved.
+	loginDomainOrigin = "https://login.example.org"
 )
 
 // newCORSApp serves one route of each kind behind CORS, with the console as
 // the deployment's own origin and registeredOrigin registered on a client.
 func newCORSApp() *fiber.App {
 	app := fiber.New()
-	app.Use(CORS([]string{consoleOrigin}, func(origin string) bool { return origin == registeredOrigin }))
+	app.Use(CORS([]string{consoleOrigin}, func(origin string) bool { return origin == registeredOrigin }, func(origin string) bool { return origin == loginDomainOrigin }))
 	ok := func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) }
 	app.Get("/.well-known/authway-config", ok)
 	app.Get("/.well-known/openid-configuration", ok)
@@ -35,6 +37,9 @@ func newCORSApp() *fiber.App {
 	app.Post("/api/v1/logout-flows/:id/accept", ok)
 	app.Get("/api/v1/webhooks", ok)
 	app.Post("/oauth2/token", ok)
+	app.Get("/api/v1/login-flows/:flow", ok)
+	app.Post("/api/v1/consent-flows/:flow/accept", ok)
+	app.Get("/api/v1/tenants", ok)
 	return app
 }
 
@@ -199,5 +204,29 @@ func TestRememberOrigins(t *testing.T) {
 	registered(flaky)
 	if calls[flaky] != 2 {
 		t.Errorf("a failed lookup was remembered (looked up %d times, want 2)", calls[flaky])
+	}
+}
+
+// A login screen at a tenant's proved login domain reaches the login and
+// consent flow routes, without cookies; nothing else, and no other origin
+// reaches them this way.
+func TestCORS_ALoginDomainReachesTheFlowRoutesOnly(t *testing.T) {
+	app := newCORSApp()
+	for _, path := range []string{"/api/v1/login-flows/f1", "/api/v1/consent-flows/f1/accept"} {
+		resp := preflight(t, app, fiber.MethodPost, path, loginDomainOrigin)
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != loginDomainOrigin {
+			t.Errorf("%s: Access-Control-Allow-Origin = %q, want the login domain", path, got)
+		}
+		if resp.Header.Get("Access-Control-Allow-Credentials") == "true" {
+			t.Errorf("%s: a login domain is admitted with cookies", path)
+		}
+		if got := preflight(t, app, fiber.MethodPost, path, strangerOrigin).Header.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("%s: a stranger is admitted (%q)", path, got)
+		}
+	}
+	for _, path := range []string{"/api/v1/tenants", "/api/v1/webhooks", "/api/v1/profile/me"} {
+		if got := preflight(t, app, fiber.MethodGet, path, loginDomainOrigin).Header.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("%s: a login domain is admitted (%q)", path, got)
+		}
 	}
 }

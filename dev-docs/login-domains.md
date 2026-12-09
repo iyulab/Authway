@@ -1,0 +1,100 @@
+# An application's own sign-in address
+
+**Question:** how does an application show its users the login screen on its own
+domain (`login.example.com`) instead of the deployment's, and what keeps a tenant
+from taking a domain it does not hold?
+**Level:** L3 · **Baseline:** `1e014ea` (`apps/central/api/internal/handler`) ·
+**Source:** this page; behavior is pinned by the conformance scenarios for login
+domains, and the contract is `packages/contract/openapi.yaml`
+
+A tenant registers a host it controls and proves it with a DNS record. A client
+of the tenant then names that host as its login domain. When the authorization
+server sends a browser to sign in or to consent for that client, Authway sends
+it to the login screen at the client's host rather than the deployment's own. The screen is the same login UI, served at the host; it calls the API from
+there.
+
+```mermaid
+flowchart LR
+  admin(["Tenant administrator"]):::actor
+  dns[("DNS of the host<br/>_authway-challenge TXT")]:::ext
+  reg[("Login domains<br/>host · tenant · proved")]:::store
+  client[("Client<br/>login_domain")]:::store
+  entry["Flow entry<br/>(Authway API)"]:::part
+  screen["Login UI<br/>at the client's host"]:::part
+  own["Login UI<br/>at the deployment's host"]:::part
+
+  admin -- "1 · register host → challenge" --> reg
+  admin -- "2 · publish the challenge" --> dns
+  admin -- "3 · verify" --> reg
+  reg -. "reads" .-> dns
+  admin -- "4 · name it on a client" --> client
+  entry -- "flow of that client,<br/>host proved" --> screen
+  entry -- "any other flow,<br/>or proof lapsed" --> own
+
+  classDef actor fill:#fff,stroke:#555
+  classDef part fill:#eef,stroke:#447
+  classDef store fill:#efe,stroke:#474
+  classDef ext fill:#fee,stroke:#744
+```
+
+## Proving a host
+
+- A host is registered under a tenant
+  (`POST /api/v1/tenants/{id}/login-domains`). The answer carries the record to
+  publish: a TXT record at `_authway-challenge.<host>` whose value is a random
+  challenge for this registration.
+- `POST /api/v1/tenants/{id}/login-domains/{host}/verify` reads that record and
+  marks the host proved when the value is there.
+- A host belongs to one tenant across the deployment. Registering one another
+  tenant holds is refused, proved or not, so a tenant cannot queue a claim on a
+  host it is about to lose.
+- Refused outright: an IP address, a host without a dot, `localhost`, and the
+  deployment's own hosts — the login UI's, the API's and the issuer's.
+- Proof lapses. A proved host is read again at most once a day, when a flow is
+  about to use it; when the record is gone the host is no longer proved and
+  flows go to the deployment's own screen. A domain that changed hands therefore
+  stops receiving sign-ins within a day.
+
+## Using it
+
+- A client names a host its tenant has registered: `login_domain` on the client.
+  Several clients of a tenant may share one.
+- Flow entry — the address the authorization server sends a browser to for a
+  login or a consent — looks up the flow's client and sends the browser to
+  `https://<host>/<screen>?flow=<id>` when the host is proved, otherwise to the
+  deployment's screen. The address comes from the client's registration, never
+  from the request.
+- What stays on the deployment's screen: sign-out and device codes, the error
+  screen for a request that names no flow, and every page a mail link opens
+  (verify an address, reset a password, accept an invitation, emailed sign-in),
+  whose address is the deployment's.
+- Removing a host clears it from the clients that named it.
+
+## What the host may do
+
+- On a sign-in or consent screen the login UI calls the flow routes
+  (`/api/v1/login-flows/…`, `/api/v1/consent-flows/…`), the reset request the
+  login screen links to, and the public documents. A proved host is admitted to
+  those, from a browser, without cookies — the flow id is the credential, as it
+  is from the deployment's own screen, which sends none either.
+- It is never one of the deployment's own origins: the admin API, the console's
+  routes and the account screen's stay closed to it. A tenant controls its
+  host's DNS and can point it anywhere, so the host is trusted with no more than
+  its own flows.
+- Passkeys are scoped to the deployment's login UI host, so a passkey made there
+  does not work at another host. A flow whose screen is at a client's host does
+  not offer passkeys.
+
+## Installs
+
+The on-premises bundle runs the same API and offers login domains where its DNS
+reaches the hosts. The single-tenant edition does not offer them; its
+capabilities say so (`login_domains` absent).
+
+## Hosting the screen
+
+The login UI is one static build that calls the API at an absolute address, so
+the same build works at any host. Serving it at a host is the tenant's choice:
+a host pointed at the deployment's own static site (with the certificate that
+site's hosting issues for it), or the tenant's own copy of the build. Authway
+does not issue certificates or serve other hosts itself.

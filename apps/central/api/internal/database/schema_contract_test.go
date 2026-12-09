@@ -19,6 +19,7 @@ import (
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/passwordless"
 	"authway/apps/central/api/pkg/serviceclient"
@@ -285,7 +286,7 @@ func mappedModels() []any {
 		&email.EmailVerification{}, &email.PasswordReset{},
 		&invitation.Invitation{},
 		&passwordless.MagicLink{}, &serviceclient.ServiceClient{},
-		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &user.SignInTicket{}, &claims.UserClaim{},
+		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &user.SignInTicket{}, &logindomain.Domain{}, &claims.UserClaim{},
 		&webhook.Webhook{}, &webhook.WebhookDelivery{},
 		&terms.Document{}, &terms.Acceptance{},
 		&m2m.Resource{}, &m2m.Policy{}, &m2m.Client{}, &clientdoc.StoredPolicy{},

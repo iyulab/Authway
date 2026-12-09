@@ -2,8 +2,8 @@ package client
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"golang.org/x/sync/errgroup"
@@ -72,6 +72,9 @@ type service struct {
 	// vouches says whether a client registered from its metadata document
 	// may still be used (VouchedBy).
 	vouches func(c *Client) bool
+	// loginDomains says whether a host is registered to a tenant
+	// (LoginDomainsOf).
+	loginDomains func(tenantID uuid.UUID, host string) bool
 }
 
 // VouchedBy has the service ask vouches whether a client registered from
@@ -86,6 +89,30 @@ func VouchedBy(vouches func(c *Client) bool) Option {
 
 // Option adjusts a client service.
 type Option func(*service)
+
+// LoginDomainsOf has the service ask registered whether a host is one its
+// tenant registered for the login screen; a client may name only such a host
+// as its login domain. Without it, no client may name one.
+func LoginDomainsOf(registered func(tenantID uuid.UUID, host string) bool) Option {
+	return func(s *service) { s.loginDomains = registered }
+}
+
+// validateLoginDomain refuses a login domain the client's tenant has not
+// registered.
+func (s *service) validateLoginDomain(tenantID uuid.UUID, host string) *apierror.Refusal {
+	if host == "" {
+		return nil
+	}
+	if s.loginDomains == nil || !s.loginDomains(tenantID, host) {
+		return &apierror.Refusal{
+			Code:    "login_domain_not_registered",
+			Field:   "login_domain",
+			Message: "the client's tenant has not registered this host for its login screen",
+			Hint:    "Register it with POST /api/v1/tenants/{id}/login-domains first.",
+		}
+	}
+	return nil
+}
 
 // CallableAddresses sets which addresses a client may have the authorization
 // server call. Without it, only public https addresses.
@@ -167,6 +194,9 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 	tenantID, err := uuid.Parse(req.TenantID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid tenant_id: %w", err)
+	}
+	if cerr := s.validateLoginDomain(tenantID, strings.ToLower(strings.TrimSpace(req.LoginDomain))); cerr != nil {
+		return nil, nil, cerr
 	}
 
 	// Verify tenant exists
@@ -342,6 +372,7 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 	client.BackChannelLogoutURI = req.BackChannelLogoutURI
 	client.InitiateLoginURI = req.InitiateLoginURI
 	client.ClientURI = req.ClientURI
+	client.LoginDomain = strings.ToLower(strings.TrimSpace(req.LoginDomain))
 	if req.TokenEndpointAuthMethod == AuthMethodSecretBasic {
 		client.TokenEndpointAuthMethod = AuthMethodSecretBasic
 	}
@@ -662,6 +693,13 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	}
 	if req.InitiateLoginURI != nil {
 		client.InitiateLoginURI = *req.InitiateLoginURI
+	}
+	if req.LoginDomain != nil {
+		host := strings.ToLower(strings.TrimSpace(*req.LoginDomain))
+		if cerr := s.validateLoginDomain(client.TenantID, host); cerr != nil {
+			return nil, SyncStatus{}, cerr
+		}
+		client.LoginDomain = host
 	}
 	if req.ClientURI != nil {
 		client.ClientURI = *req.ClientURI

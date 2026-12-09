@@ -41,6 +41,9 @@ const (
 	ActionTenantTermsRetired            AuditAction = "tenant.terms_retired"
 	ActionTenantM2MPolicySet            AuditAction = "tenant.m2m_policy_set"
 	ActionTenantClientMetadataPolicySet AuditAction = "tenant.client_metadata_policy_set"
+	ActionTenantLoginDomainAdded        AuditAction = "tenant.login_domain_added"
+	ActionTenantLoginDomainProved       AuditAction = "tenant.login_domain_proved"
+	ActionTenantLoginDomainRemoved      AuditAction = "tenant.login_domain_removed"
 	ActionM2MClientIssued               AuditAction = "m2m_client.issued"
 	ActionM2MClientRevoked              AuditAction = "m2m_client.revoked"
 	ActionConsentGranted                AuditAction = "consent.granted"
@@ -114,6 +117,9 @@ var Actions = []struct {
 	{ActionTenantTermsRetired, "A document the tenant's users accept no longer asked for"},
 	{ActionTenantM2MPolicySet, "What the tenant allows its service credential to issue as machine-to-machine clients was set"},
 	{ActionTenantClientMetadataPolicySet, "The addresses of client metadata documents the tenant trusts were set"},
+	{ActionTenantLoginDomainAdded, "A host was registered for the tenant's login screen"},
+	{ActionTenantLoginDomainProved, "The tenant proved it controls a login screen host"},
+	{ActionTenantLoginDomainRemoved, "A login screen host was removed"},
 	{ActionM2MClientIssued, "A machine-to-machine client was issued"},
 	{ActionM2MClientRevoked, "A machine-to-machine client was revoked"},
 	{ActionConsentGranted, "Consent granted"},

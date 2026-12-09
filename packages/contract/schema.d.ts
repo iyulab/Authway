@@ -1590,6 +1590,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{id}/login-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The hosts the tenant registered for its login screen
+         * @description Each host, the TXT record that proves the tenant controls it, and
+         *     whether it was found. Offered when capabilities.login_domains is true.
+         */
+        get: operations["listTenantLoginDomains"];
+        put?: never;
+        /**
+         * Register a host for the tenant's login screen
+         * @description Records the host with a new challenge and answers with the TXT
+         *     record to publish (`record_name`, `record_value`); the host is not
+         *     used until it is proved (`…/verify`). Registering a host the tenant
+         *     already holds answers it unchanged. A host belongs to one tenant: one
+         *     another tenant registered is `409 host_taken`. An IP address, a name
+         *     with one label, `localhost` and the deployment's own hosts (its login
+         *     screen's, its API's, its issuer's) are `400 invalid_host`. The console's
+         *     own tenant has none (`403 not_allowed`).
+         */
+        post: operations["addTenantLoginDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{id}/login-domains/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                host: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a host from the tenant's login screens
+         * @description The clients that named it open the deployment's own login screen
+         *     again (their `login_domain` is cleared).
+         */
+        delete: operations["removeTenantLoginDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{id}/login-domains/{host}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                host: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prove the tenant controls a host
+         * @description Reads the TXT record at `record_name` now. When one of its values is
+         *     `record_value`, the host is proved and the screens of the clients
+         *     that name it open there; otherwise `409 not_proved` (and a host
+         *     proved before is no longer). The DNS that cannot be read is `502
+         *     lookup_failed`. A proved host is read again at most once a day, when
+         *     a flow is about to use it; when the record is gone the host stops
+         *     being proved.
+         */
+        post: operations["verifyTenantLoginDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{id}/m2m-policy": {
         parameters: {
             query?: never;
@@ -2642,6 +2729,31 @@ export interface components {
             revoked_at: string | null;
             created_at: string;
         };
+        /**
+         * @description A host a tenant registered for its login screen
+         *     (dev-docs/login-domains.md). A client names it as its `login_domain`;
+         *     while it is proved, that client's sign-in and consent screens open at
+         *     `https://<host>`.
+         */
+        LoginDomain: {
+            host: string;
+            proved: boolean;
+            /** Format: date-time */
+            proved_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the proof was last read.
+             */
+            checked_at?: string | null;
+            /** @description Where to publish the proof — `_authway-challenge.<host>`. */
+            record_name: string;
+            /** @enum {string} */
+            record_type: "TXT";
+            /** @description The value the TXT record must hold. */
+            record_value: string;
+            /** Format: date-time */
+            created_at: string;
+        };
         ClientMetadataPolicy: {
             /** @description Address prefixes a client_id may start with, e.g. https://client.example/oauth/. */
             prefixes: string[];
@@ -3424,6 +3536,8 @@ export interface components {
             audience?: string[];
             /** @description Where the application starts a sign-in when asked to (OpenID Connect Core 1.0 section 4). Empty when none is registered. */
             initiate_login_uri?: string;
+            /** @description The host whose login screen the client's flows open, while its tenant's proof of it holds. Empty is the deployment's own. */
+            login_domain?: string;
             /** @description The application's home page. Empty when none is registered. */
             client_uri?: string;
             /** @description The application's logo, shown on the sign-in and consent screens. Empty when none is registered. */
@@ -3522,6 +3636,13 @@ export interface components {
              *     POST /api/v1/login-flows/{flow}/ticket). Absent means false.
              */
             administrator_created_accounts?: boolean;
+            /**
+             * @description A tenant registers hosts for its login screen and proves it
+             *     controls them with a DNS record (/api/v1/tenants/{id}/login-domains);
+             *     a client that names one has its sign-in and consent screens open
+             *     there. Absent means false.
+             */
+            login_domains?: boolean;
             /**
              * @description A client may use the https address of its metadata document as its
              *     client_id (OAuth Client ID Metadata Document); it is let in when a
@@ -5942,6 +6063,119 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listTenantLoginDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's hosts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        login_domains: components["schemas"]["LoginDomain"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addTenantLoginDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A DNS name, such as `login.example.com` — no scheme, no port. */
+                    host: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The host, not yet proved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginDomain"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    removeTenantLoginDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    verifyTenantLoginDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The host, proved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginDomain"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
     getTenantM2MPolicy: {
         parameters: {
             query?: never;
@@ -6233,6 +6467,16 @@ export interface operations {
                      */
                     jwks_uri?: string;
                     /**
+                     * @description A host the client's tenant registered for its login screen
+                     *     (/api/v1/tenants/{id}/login-domains). While the tenant's
+                     *     proof of it holds, the client's sign-in and consent
+                     *     screens open at `https://<host>` and do not offer
+                     *     passkeys. A host the tenant has not registered is `400
+                     *     login_domain_not_registered`; empty is the deployment's
+                     *     own screen.
+                     */
+                    login_domain?: string;
+                    /**
                      * @description Where the application starts a sign-in when a third party
                      *     asks it to (OpenID Connect Core 1.0 section 4): a user who
                      *     accepted an invitation for this application is sent here
@@ -6434,6 +6678,16 @@ export interface operations {
                      *     `jwks_uri` clears the other.
                      */
                     jwks_uri?: string;
+                    /**
+                     * @description A host the client's tenant registered for its login screen
+                     *     (/api/v1/tenants/{id}/login-domains). While the tenant's
+                     *     proof of it holds, the client's sign-in and consent
+                     *     screens open at `https://<host>` and do not offer
+                     *     passkeys. A host the tenant has not registered is `400
+                     *     login_domain_not_registered`; empty is the deployment's
+                     *     own screen.
+                     */
+                    login_domain?: string;
                     /**
                      * @description Where the application starts a sign-in when a third party
                      *     asks it to (OpenID Connect Core 1.0 section 4): a user who

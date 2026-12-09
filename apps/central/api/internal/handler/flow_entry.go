@@ -16,7 +16,22 @@ import (
 type FlowEntryHandler struct {
 	frontendURL string
 	settle      FlowSettler
+	screens     ScreenFinder
 }
+
+// ScreenFinder says at which host a flow's screen opens: a login domain the
+// flow's client named and its tenant proved, or "" for the deployment's own
+// login UI. The host comes from the client's registration, never from the
+// request.
+type ScreenFinder interface {
+	LoginScreenHost(c *fiber.Ctx, flow string) string
+	ConsentScreenHost(c *fiber.Ctx, flow string) string
+}
+
+// OpensScreensWith has login and consent flows open their screens at the host
+// screens names. Device codes, sign-out and the error screen stay on the
+// deployment's own login UI.
+func (h *FlowEntryHandler) OpensScreensWith(screens ScreenFinder) { h.screens = screens }
 
 // FlowSettler settles the flows that need no screen: a login in a browser
 // that already has a session the client can use, a consent that is not to be
@@ -39,7 +54,11 @@ func (h *FlowEntryHandler) Login(c *fiber.Ctx) error {
 	if h.settle != nil {
 		settle = h.settle.LoginWithoutScreen
 	}
-	return h.enter(c, "login_challenge", "/login", settle)
+	var host func(*fiber.Ctx, string) string
+	if h.screens != nil {
+		host = h.screens.LoginScreenHost
+	}
+	return h.enter(c, "login_challenge", "/login", settle, host)
 }
 
 // Consent serves GET /flows/consent?consent_challenge=… (Hydra's URLS_CONSENT).
@@ -48,7 +67,11 @@ func (h *FlowEntryHandler) Consent(c *fiber.Ctx) error {
 	if h.settle != nil {
 		settle = h.settle.ConsentWithoutScreen
 	}
-	return h.enter(c, "consent_challenge", "/consent", settle)
+	var host func(*fiber.Ctx, string) string
+	if h.screens != nil {
+		host = h.screens.ConsentScreenHost
+	}
+	return h.enter(c, "consent_challenge", "/consent", settle, host)
 }
 
 // Device serves GET /flows/device?device_challenge=…[&user_code=…] (Hydra's
@@ -71,10 +94,10 @@ func (h *FlowEntryHandler) Device(c *fiber.Ctx) error {
 
 // Logout serves GET /flows/logout?logout_challenge=… (Hydra's URLS_LOGOUT).
 func (h *FlowEntryHandler) Logout(c *fiber.Ctx) error {
-	return h.enter(c, "logout_challenge", "/logout", nil)
+	return h.enter(c, "logout_challenge", "/logout", nil, nil)
 }
 
-func (h *FlowEntryHandler) enter(c *fiber.Ctx, challengeParam, screen string, settle func(*fiber.Ctx, string) (string, bool)) error {
+func (h *FlowEntryHandler) enter(c *fiber.Ctx, challengeParam, screen string, settle func(*fiber.Ctx, string) (string, bool), screenHost func(*fiber.Ctx, string) string) error {
 	flow := string([]byte(c.Query(challengeParam)))
 	if flow == "" {
 		q := url.Values{"error": {"invalid_request"}, "error_description": {msgInvalidSignIn}}
@@ -85,5 +108,11 @@ func (h *FlowEntryHandler) enter(c *fiber.Ctx, challengeParam, screen string, se
 			return c.Redirect(redirectTo, fiber.StatusFound)
 		}
 	}
-	return c.Redirect(h.frontendURL+screen+"?"+url.Values{"flow": {flow}}.Encode(), fiber.StatusFound)
+	base := h.frontendURL
+	if screenHost != nil {
+		if host := screenHost(c, flow); host != "" {
+			base = "https://" + host
+		}
+	}
+	return c.Redirect(base+screen+"?"+url.Values{"flow": {flow}}.Encode(), fiber.StatusFound)
 }

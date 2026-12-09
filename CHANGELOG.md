@@ -2,6 +2,18 @@
 
 ### Added
 
+- **An application's login screen on its own domain** — a tenant registers a
+  host for its login screen (`POST /api/v1/tenants/{id}/login-domains`) and
+  proves it controls it with a DNS TXT record at `_authway-challenge.<host>`
+  (`…/login-domains/{host}/verify`). A client that names the host
+  (`login_domain`) has its sign-in and consent screens open at
+  `https://<host>`, which may call the login and consent flow routes from a
+  browser without cookies, and is not offered passkeys there. A host belongs to
+  one tenant; IP addresses, single-label names and the deployment's own hosts
+  are refused. A proved host is read again at most once a day, and one whose
+  record is gone stops being used. Sign-out, device codes and pages opened from
+  mail stay on the deployment's own screen. Capabilities say `login_domains`.
+  Not offered by the single-tenant edition.
 - **An administrator can create an account without an invitation mail, and
   sign it in with a single-use ticket** — every account started from an
   invitation, completed from the mail it sent, so neither a program that drives

@@ -1,0 +1,222 @@
+package logindomain
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+
+	"authway/apps/central/api/internal/database"
+	"authway/apps/central/api/pkg/tenant"
+)
+
+func setupPostgres(t *testing.T) *gorm.DB {
+	t.Helper()
+	dsn := os.Getenv("MIGRATE_SMOKE_DSN")
+	if dsn == "" {
+		t.Skip("MIGRATE_SMOKE_DSN not set; skipping live Postgres login domain tests")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	if err := database.RunMigrations(db, zap.NewNop()); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return db
+}
+
+func fixtureTenant(t *testing.T, db *gorm.DB) uuid.UUID {
+	t.Helper()
+	suffix := uuid.New().String()[:8]
+	tn, err := tenant.NewService(db).CreateTenant(tenant.CreateTenantRequest{Name: "logindomain-" + suffix, Slug: "logindomain-" + suffix})
+	if err != nil {
+		t.Fatalf("create tenant: %v", err)
+	}
+	t.Cleanup(func() {
+		db.Exec(`DELETE FROM clients WHERE tenant_id = ?`, tn.ID)
+		db.Exec(`DELETE FROM login_domains WHERE tenant_id = ?`, tn.ID)
+		db.Exec(`DELETE FROM tenants WHERE id = ?`, tn.ID)
+	})
+	return tn.ID
+}
+
+// fakeDNS answers TXT lookups from a table; a name it does not hold is not
+// found, and down makes every lookup fail as an outage would.
+type fakeDNS struct {
+	mu      sync.Mutex
+	records map[string][]string
+	down    bool
+}
+
+func (f *fakeDNS) LookupTXT(_ context.Context, name string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return nil, &net.DNSError{Err: "server misbehaving", Name: name, IsTemporary: true}
+	}
+	if r, ok := f.records[name]; ok {
+		return r, nil
+	}
+	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+}
+
+func (f *fakeDNS) publish(name string, values ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.records[name] = values
+}
+
+func (f *fakeDNS) withdraw(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.records, name)
+}
+
+func uniqueHost() string { return "login-" + uuid.New().String()[:8] + ".example.org" }
+
+func TestNormalizeHost(t *testing.T) {
+	for _, bad := range []string{"", "localhost", "a.localhost", "example", "10.0.0.1", "[::1]", "https://login.example.org", "login.example.org:8443", "-a.example.org", "a_b.example.org", "a..example.org"} {
+		if _, err := NormalizeHost(bad); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if h, err := NormalizeHost("  Login.Example.ORG. "); err != nil || h != "login.example.org" {
+		t.Errorf("got %q, %v; want login.example.org", h, err)
+	}
+}
+
+func TestRegister_AHostBelongsToOneTenantAndNeverTheDeployments(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	s := NewStore(db, &fakeDNS{records: map[string][]string{}}, "auth.example.com", "api.example.com")
+	a, b := fixtureTenant(t, db), fixtureTenant(t, db)
+	host := uniqueHost()
+
+	first, err := s.Register(ctx, a, host)
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	again, err := s.Register(ctx, a, host)
+	if err != nil || again.Challenge != first.Challenge {
+		t.Errorf("registering again: %v, challenge changed %v", err, again.Challenge != first.Challenge)
+	}
+	if _, err := s.Register(ctx, b, host); !errors.Is(err, ErrTaken) {
+		t.Errorf("another tenant registering the host: %v, want ErrTaken", err)
+	}
+	var invalid *InvalidError
+	if _, err := s.Register(ctx, a, "API.example.com"); !errors.As(err, &invalid) {
+		t.Errorf("the deployment's own host: %v, want refused", err)
+	}
+	if !s.Belongs(ctx, a, host) || s.Belongs(ctx, b, host) {
+		t.Error("Belongs does not follow the registration")
+	}
+}
+
+func TestVerify_ProvesOnlyWithTheChallengeAndScreensFollowTheProof(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	dns := &fakeDNS{records: map[string][]string{}}
+	s := NewStore(db, dns)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	tenantID := fixtureTenant(t, db)
+	host := uniqueHost()
+	d, err := s.Register(ctx, tenantID, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := ChallengePrefix + host
+
+	if _, err := s.Verify(ctx, tenantID, host); !errors.Is(err, ErrNotProved) {
+		t.Fatalf("no record: %v, want ErrNotProved", err)
+	}
+	dns.publish(name, "authway-login-domain=someone-elses")
+	if _, err := s.Verify(ctx, tenantID, host); !errors.Is(err, ErrNotProved) {
+		t.Fatalf("another value: %v, want ErrNotProved", err)
+	}
+	if got := s.ScreenHost(ctx, tenantID, host); got != "" {
+		t.Fatalf("an unproved host opens screens: %q", got)
+	}
+	if ok, _ := s.ProvedOrigin("https://" + host); ok {
+		t.Fatal("an unproved host is admitted as an origin")
+	}
+
+	dns.publish(name, "v=spf1 -all", d.Challenge)
+	if _, err := s.Verify(ctx, tenantID, host); err != nil {
+		t.Fatalf("with the challenge: %v", err)
+	}
+	if got := s.ScreenHost(ctx, tenantID, host); got != host {
+		t.Fatalf("a proved host: %q, want it", got)
+	}
+	if got := s.ScreenHost(ctx, fixtureTenant(t, db), host); got != "" {
+		t.Fatalf("another tenant's client naming the host: %q", got)
+	}
+	if ok, _ := s.ProvedOrigin("https://" + host); !ok {
+		t.Fatal("a proved host is not admitted as an origin")
+	}
+	for _, o := range []string{"http://" + host, "https://" + host + ":8443", "https://" + host + "/x"} {
+		if ok, _ := s.ProvedOrigin(o); ok {
+			t.Errorf("%q is admitted", o)
+		}
+	}
+
+	// Within a day the proof is not read again: an outage moves nothing.
+	dns.withdraw(name)
+	if got := s.ScreenHost(ctx, tenantID, host); got != host {
+		t.Fatalf("within a day: %q, want the host", got)
+	}
+	// A day on, a resolver outage keeps the last answer ...
+	now = now.Add(RecheckAfter + time.Minute)
+	dns.down = true
+	if got := s.ScreenHost(ctx, tenantID, host); got != host {
+		t.Fatalf("outage: %q, want the host kept", got)
+	}
+	// ... and a record that is gone ends it: the domain changed hands.
+	dns.down = false
+	if got := s.ScreenHost(ctx, tenantID, host); got != "" {
+		t.Fatalf("record gone: %q, want the deployment's screen", got)
+	}
+	if ok, _ := s.ProvedOrigin("https://" + host); ok {
+		t.Fatal("a lapsed host is still admitted as an origin")
+	}
+}
+
+func TestRemove_ClearsTheHostFromTheTenantsClients(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	s := NewStore(db, &fakeDNS{records: map[string][]string{}})
+	tenantID := fixtureTenant(t, db)
+	host := uniqueHost()
+	if _, err := s.Register(ctx, tenantID, host); err != nil {
+		t.Fatal(err)
+	}
+	clientID := "ld-" + uuid.New().String()[:8]
+	if err := db.Exec(`INSERT INTO clients (id, tenant_id, client_id, name, login_domain) VALUES (gen_random_uuid(), ?, ?, 'ld', ?)`, tenantID, clientID, host).Error; err != nil {
+		t.Fatalf("insert client: %v", err)
+	}
+	if err := s.Remove(ctx, tenantID, host); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	var left string
+	db.Raw(`SELECT login_domain FROM clients WHERE client_id = ?`, clientID).Scan(&left)
+	if left != "" {
+		t.Errorf("the client still names %q", left)
+	}
+	if s.Belongs(ctx, tenantID, host) {
+		t.Error("the host is still registered")
+	}
+}
