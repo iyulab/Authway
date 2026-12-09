@@ -103,7 +103,7 @@ func NewService(db *gorm.DB, logger *zap.Logger, opts ...Option) Service {
 	return &service{
 		db:         db,
 		logger:     logger,
-		httpClient: deliveryClient(o.policy),
+		httpClient: o.policy.Client(),
 		policy:     o.policy,
 		names:      o.names,
 		queue:      workqueue.New(deliveryWorkers, deliveryQueue),
