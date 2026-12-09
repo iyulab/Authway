@@ -19,6 +19,7 @@ import (
 
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/claims"
+	"authway/apps/central/api/pkg/client"
 )
 
 // Metadata is what an issued client's tokens carry under ext: a flat object of
@@ -71,10 +72,12 @@ type Client struct {
 	Audience      pq.StringArray `gorm:"type:text[];not null"`
 	Scopes        pq.StringArray `gorm:"type:text[];not null"`
 	Metadata      Metadata       `gorm:"type:jsonb;not null"`
-	IssuedBy      *uuid.UUID     `gorm:"type:uuid"`
-	ExpiresAt     *time.Time     `gorm:""`
-	RevokedAt     *time.Time     `gorm:""`
-	CreatedAt     time.Time      `gorm:"not null"`
+	// AuthMethod is how the client sends its secret at the token endpoint.
+	AuthMethod string     `gorm:"column:token_endpoint_auth_method;not null"`
+	IssuedBy   *uuid.UUID `gorm:"type:uuid"`
+	ExpiresAt  *time.Time `gorm:""`
+	RevokedAt  *time.Time `gorm:""`
+	CreatedAt  time.Time  `gorm:"not null"`
 }
 
 // TableName names Client's table.
@@ -92,16 +95,19 @@ func (c *Client) Usable(now time.Time) bool {
 // ClientView is a client as the API shows it (M2MClient in the contract). It
 // never carries the secret.
 type ClientView struct {
-	ID        uuid.UUID      `json:"id"`
-	ClientID  string         `json:"client_id"`
-	Name      string         `json:"name"`
-	Audience  []string       `json:"audience"`
-	Scopes    []string       `json:"scopes"`
-	Metadata  map[string]any `json:"metadata"`
-	IssuedBy  *uuid.UUID     `json:"issued_by"`
-	ExpiresAt *time.Time     `json:"expires_at"`
-	RevokedAt *time.Time     `json:"revoked_at"`
-	CreatedAt time.Time      `json:"created_at"`
+	ID       uuid.UUID      `json:"id"`
+	ClientID string         `json:"client_id"`
+	Name     string         `json:"name"`
+	Audience []string       `json:"audience"`
+	Scopes   []string       `json:"scopes"`
+	Metadata map[string]any `json:"metadata"`
+	// TokenEndpointAuthMethod is how the client sends its secret:
+	// client_secret_post or client_secret_basic.
+	TokenEndpointAuthMethod string     `json:"token_endpoint_auth_method"`
+	IssuedBy                *uuid.UUID `json:"issued_by"`
+	ExpiresAt               *time.Time `json:"expires_at"`
+	RevokedAt               *time.Time `json:"revoked_at"`
+	CreatedAt               time.Time  `json:"created_at"`
 }
 
 // View is c as the API shows it.
@@ -113,7 +119,8 @@ func (c *Client) View() ClientView {
 	return ClientView{
 		ID: c.ID, ClientID: c.HydraClientID, Name: c.Name,
 		Audience: nonNil(c.Audience), Scopes: nonNil(c.Scopes), Metadata: md,
-		IssuedBy: c.IssuedBy, ExpiresAt: c.ExpiresAt, RevokedAt: c.RevokedAt, CreatedAt: c.CreatedAt,
+		TokenEndpointAuthMethod: c.AuthMethod,
+		IssuedBy:                c.IssuedBy, ExpiresAt: c.ExpiresAt, RevokedAt: c.RevokedAt, CreatedAt: c.CreatedAt,
 	}
 }
 
@@ -131,6 +138,9 @@ type IssueRequest struct {
 	Scopes    []string       `json:"scopes"`
 	Metadata  map[string]any `json:"metadata"`
 	ExpiresIn *int           `json:"expires_in"`
+	// TokenEndpointAuthMethod is how the client will send its secret:
+	// client_secret_post (the default) or client_secret_basic.
+	TokenEndpointAuthMethod string `json:"token_endpoint_auth_method"`
 }
 
 // Credentials are what an issued client authenticates with. The secret is
@@ -247,6 +257,14 @@ func (i *issuer) Issue(ctx context.Context, tenantID uuid.UUID, issuedBy *uuid.U
 	if err := checkMetadata(req.Metadata); err != nil {
 		return nil, nil, err
 	}
+	authMethod := req.TokenEndpointAuthMethod
+	switch authMethod {
+	case "":
+		authMethod = client.AuthMethodSecret
+	case client.AuthMethodSecret, client.AuthMethodSecretBasic:
+	default:
+		return nil, nil, &InvalidError{Reason: "token_endpoint_auth_method must be client_secret_post or client_secret_basic"}
+	}
 
 	doc, err := i.policy.Get(ctx, tenantID)
 	if err != nil {
@@ -275,7 +293,7 @@ func (i *issuer) Issue(ctx context.Context, tenantID uuid.UUID, issuedBy *uuid.U
 	}
 	row := &Client{
 		ID: uuid.New(), TenantID: tenantID, HydraClientID: clientID, Name: req.Name,
-		Audience: req.Audience, Scopes: scopes, Metadata: md, IssuedBy: issuedBy,
+		Audience: req.Audience, Scopes: scopes, Metadata: md, AuthMethod: authMethod, IssuedBy: issuedBy,
 		ExpiresAt: expires, CreatedAt: i.now(),
 	}
 	// The count and the insert are one step: two requests that both see room
@@ -310,7 +328,7 @@ func (i *issuer) Issue(ctx context.Context, tenantID uuid.UUID, issuedBy *uuid.U
 		GrantTypes:              []string{"client_credentials"},
 		ResponseTypes:           []string{},
 		Scope:                   strings.Join(scopes, " "),
-		TokenEndpointAuthMethod: "client_secret_post",
+		TokenEndpointAuthMethod: authMethod,
 	}); err != nil {
 		// A row without a client in the authorization server would count against
 		// the tenant's limit and name a credential that does not exist.

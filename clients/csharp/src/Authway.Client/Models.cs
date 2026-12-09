@@ -191,6 +191,7 @@ public sealed record WebhookDelivery(
 /// <param name="Id">What to revoke or read it by.</param>
 /// <param name="ClientId">What the client authenticates with; the <c>sub</c> and <c>client_id</c> of its tokens.</param>
 /// <param name="Metadata">Carried in every token the client gets, under <c>ext</c>.</param>
+/// <param name="TokenEndpointAuthMethod">How it sends its secret: <c>client_secret_post</c> or <c>client_secret_basic</c>.</param>
 /// <param name="IssuedBy">The service credential that issued it; null when an administrator did.</param>
 /// <param name="ExpiresAt">When the client ends; null when it does not.</param>
 public sealed record M2MClient(
@@ -200,6 +201,7 @@ public sealed record M2MClient(
     IReadOnlyList<string> Audience,
     IReadOnlyList<string> Scopes,
     IReadOnlyDictionary<string, JsonElement> Metadata,
+    string TokenEndpointAuthMethod,
     string? IssuedBy,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? RevokedAt,
@@ -213,9 +215,11 @@ public sealed record IssuedM2MClient(M2MClient Client, ClientCredentials Credent
 /// <param name="Scopes">What it may ask for — each one every audience named allows.</param>
 /// <param name="Metadata">A flat object of strings, numbers and booleans carried in its tokens under <c>ext</c>.</param>
 /// <param name="ExpiresIn">Seconds it lives, at most the tenant's limit; null for the limit, or no end when there is none.</param>
+/// <param name="TokenEndpointAuthMethod">How it will send its secret: <c>client_secret_post</c> (null, the default) or <c>client_secret_basic</c>.</param>
 public sealed record NewM2MClient(
     string Name,
     IReadOnlyList<string> Audience,
     IReadOnlyList<string>? Scopes = null,
     IReadOnlyDictionary<string, JsonElement>? Metadata = null,
-    int? ExpiresIn = null);
+    int? ExpiresIn = null,
+    string? TokenEndpointAuthMethod = null);

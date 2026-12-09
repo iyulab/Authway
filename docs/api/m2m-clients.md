@@ -113,7 +113,11 @@ insufficient_scope`.
 ## Getting a token
 
 The client uses the standard `client_credentials` grant at the token endpoint
-that discovery names, authenticating with `client_secret_post`:
+that discovery names, sending its secret the way it was issued for —
+`token_endpoint_auth_method` in the issue request: in the body
+(`client_secret_post`, the default) or as HTTP Basic credentials
+(`client_secret_basic`, each half form-urlencoded); the other way is refused.
+In the body:
 
 ```http
 POST {token_endpoint}

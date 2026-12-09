@@ -11,6 +11,7 @@ type M2MClient = {
   id: string
   client_id: string
   name: string
+  token_endpoint_auth_method: string
   audience: string[]
   scopes: string[]
   metadata: Record<string, unknown>
@@ -80,12 +81,18 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
   const issue = (token: string, body: unknown) => as(token, '/api/v1/m2m-clients', { method: 'POST', body: JSON.stringify(body) })
   const listAll = async (token: string) => (await (await as(token, '/api/v1/m2m-clients?limit=100')).json()) as { clients: M2MClient[]; total: number }
 
-  async function clientToken(c: Credentials): Promise<Response> {
+  async function clientToken(c: Credentials, how: 'body' | 'basic' = 'body'): Promise<Response> {
     const { token_endpoint } = await provider.discovery()
+    const encoded = (v: string) => new URLSearchParams({ v }).toString().slice(2)
     return fetch(token_endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: c.client_id, client_secret: c.client_secret }),
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        ...(how === 'basic' ? { Authorization: `Basic ${btoa(`${encoded(c.client_id)}:${encoded(c.client_secret)}`)}` } : {}),
+      },
+      body: new URLSearchParams(
+        how === 'basic' ? { grant_type: 'client_credentials' } : { grant_type: 'client_credentials', client_id: c.client_id, client_secret: c.client_secret },
+      ),
     })
   }
 
@@ -285,5 +292,22 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
     expect(revoked.status).toBe(204)
     expect((await provider.admin(`/api/v1/tenants/${guarded}`, { method: 'DELETE' })).status).toBe(204)
     tenants.splice(tenants.indexOf(guarded), 1)
+  })
+
+  it('issues a client that sends its secret as HTTP Basic, and refuses it the body', async () => {
+    const res = await issue(credential, { name: 'basic key', audience: [API_A], scopes: ['a.read'], token_endpoint_auth_method: 'client_secret_basic' })
+    await conform('POST', '/api/v1/m2m-clients', res.clone())
+    expect(res.status, await res.clone().text()).toBe(201)
+    const issued = (await res.json()) as Issued
+    created.push(issued.client.id)
+    expect(issued.client.token_endpoint_auth_method).toBe('client_secret_basic')
+
+    const basic = await clientToken(issued.credentials, 'basic')
+    expect(basic.status, await basic.clone().text()).toBe(200)
+    expect((await introspect(((await basic.json()) as { access_token: string }).access_token)).active).toBe(true)
+    expect((await clientToken(issued.credentials)).status).toBe(401)
+
+    const refused = await issue(credential, { name: 'jwt key', audience: [API_A], token_endpoint_auth_method: 'private_key_jwt' })
+    expect(refused.status).toBe(400)
   })
 })

@@ -70,6 +70,9 @@ CREATE TABLE IF NOT EXISTS m2m_clients (
     audience        TEXT[] NOT NULL,
     scopes          TEXT[] NOT NULL DEFAULT '{}',
     metadata        JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- How the client sends its secret at the token endpoint: in the body
+    -- (client_secret_post) or as HTTP Basic (client_secret_basic).
+    token_endpoint_auth_method TEXT NOT NULL DEFAULT 'client_secret_post',
     issued_by       UUID REFERENCES service_clients(id) ON DELETE SET NULL,
     expires_at      TIMESTAMPTZ,
     revoked_at      TIMESTAMPTZ,

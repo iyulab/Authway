@@ -4107,10 +4107,18 @@ components:
           type: [integer, 'null']
           minimum: 60
           description: Seconds the client lives; at most the tenant's limit, which is also the default when there is one.
+        token_endpoint_auth_method:
+          type: string
+          enum: [client_secret_post, client_secret_basic]
+          default: client_secret_post
+          description: |
+            How the client will send its secret at the token endpoint: in the
+            body, or as HTTP Basic credentials (RFC 6749 §2.3.1). The other way
+            is refused.
 
     M2MClient:
       type: object
-      required: [id, client_id, name, audience, scopes, metadata, issued_by, expires_at, revoked_at, created_at]
+      required: [id, client_id, name, audience, scopes, metadata, token_endpoint_auth_method, issued_by, expires_at, revoked_at, created_at]
       properties:
         id: { type: string }
         client_id: { type: string, description: 'What the client authenticates with; the `sub` and `client_id` of its tokens.' }
@@ -4118,6 +4126,7 @@ components:
         audience: { type: array, items: { type: string } }
         scopes: { type: array, items: { type: string } }
         metadata: { type: object, additionalProperties: true }
+        token_endpoint_auth_method: { type: string, enum: [client_secret_post, client_secret_basic], description: How the client sends its secret at the token endpoint. }
         issued_by: { type: [string, 'null'], description: 'The service credential that issued it; null when an administrator did.' }
         expires_at: { type: [string, 'null'] }
         revoked_at: { type: [string, 'null'] }

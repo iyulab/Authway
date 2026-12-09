@@ -179,28 +179,30 @@ public class ClientTests
     {
         var (client, handler) = Answering(HttpStatusCode.Created, """
             {"client":{"id":"m1","client_id":"authway_m2m_x","name":"workspace 42","audience":["https://api.example/law"],"scopes":["law.read"],
-                       "metadata":{"workspace_id":"w-42","layer":2},"issued_by":"s1","expires_at":null,"revoked_at":null,"created_at":"2026-11-18T00:00:00Z"},
+                       "metadata":{"workspace_id":"w-42","layer":2},"token_endpoint_auth_method":"client_secret_basic","issued_by":"s1","expires_at":null,"revoked_at":null,"created_at":"2026-11-18T00:00:00Z"},
              "credentials":{"client_id":"authway_m2m_x","client_secret":"s3cret"}}
             """);
 
         var issued = await client.M2MClients.IssueAsync(
             new NewM2MClient("workspace 42", ["https://api.example/law"], ["law.read"],
-                new Dictionary<string, JsonElement> { ["workspace_id"] = JsonSerializer.SerializeToElement("w-42") }, ExpiresIn: 3600),
+                new Dictionary<string, JsonElement> { ["workspace_id"] = JsonSerializer.SerializeToElement("w-42") }, ExpiresIn: 3600,
+                TokenEndpointAuthMethod: "client_secret_basic"),
             TestContext.Current.CancellationToken);
 
         issued.Credentials.ClientSecret.Should().Be("s3cret");
         issued.Client.Metadata["layer"].GetInt32().Should().Be(2);
         issued.Client.IssuedBy.Should().Be("s1");
+        issued.Client.TokenEndpointAuthMethod.Should().Be("client_secret_basic");
         var seen = handler.Seen.Single();
         seen.Request.Method.Should().Be(HttpMethod.Post);
         seen.Request.RequestUri.Should().Be(new Uri("https://authway.example/api/v1/m2m-clients"));
-        seen.Body.Should().Be("""{"name":"workspace 42","audience":["https://api.example/law"],"scopes":["law.read"],"metadata":{"workspace_id":"w-42"},"expires_in":3600}""");
+        seen.Body.Should().Be("""{"name":"workspace 42","audience":["https://api.example/law"],"scopes":["law.read"],"metadata":{"workspace_id":"w-42"},"expires_in":3600,"token_endpoint_auth_method":"client_secret_basic"}""");
     }
 
     [Fact]
     public async Task Lists_reads_and_revokes_machine_clients_by_their_id()
     {
-        var one = """{"id":"m 1","client_id":"authway_m2m_x","name":"k","audience":["a"],"scopes":[],"metadata":{},"issued_by":null,"expires_at":null,"revoked_at":null,"created_at":"2026-11-18T00:00:00Z"}""";
+        var one = """{"id":"m 1","client_id":"authway_m2m_x","name":"k","audience":["a"],"scopes":[],"metadata":{},"token_endpoint_auth_method":"client_secret_post","issued_by":null,"expires_at":null,"revoked_at":null,"created_at":"2026-11-18T00:00:00Z"}""";
         var (client, handler) = Answering(HttpStatusCode.OK, $$"""{"clients":[{{one}}],"total":1,"limit":20,"offset":0}""");
 
         var page = await client.M2MClients.ListAsync(limit: 5, cancellationToken: TestContext.Current.CancellationToken);

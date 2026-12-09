@@ -2489,6 +2489,14 @@ export interface components {
             };
             /** @description Seconds the client lives; at most the tenant's limit, which is also the default when there is one. */
             expires_in?: number | null;
+            /**
+             * @description How the client will send its secret at the token endpoint: in the
+             *     body, or as HTTP Basic credentials (RFC 6749 §2.3.1). The other way
+             *     is refused.
+             * @default client_secret_post
+             * @enum {string}
+             */
+            token_endpoint_auth_method: "client_secret_post" | "client_secret_basic";
         };
         M2MClient: {
             id: string;
@@ -2500,6 +2508,11 @@ export interface components {
             metadata: {
                 [key: string]: unknown;
             };
+            /**
+             * @description How the client sends its secret at the token endpoint.
+             * @enum {string}
+             */
+            token_endpoint_auth_method: "client_secret_post" | "client_secret_basic";
             /** @description The service credential that issued it; null when an administrator did. */
             issued_by: string | null;
             expires_at: string | null;
