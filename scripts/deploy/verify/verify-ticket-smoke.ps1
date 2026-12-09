@@ -106,9 +106,16 @@ try {
     $tenantId = $t.Json.id
     Write-Host "   ✅ tenant=$tenantId (automation_accounts)" -ForegroundColor Green
 
-    $c = Invoke-Admin -Method POST -Path "/api/v1/clients" -Body @{
-        tenant_id = $tenantId; name = "verify-ticket-$suffix"; public = $true; skip_consent = $true
-        redirect_uris = @($redirectUri); allowed_origins = @("http://localhost:9999"); grant_types = @("authorization_code"); scopes = @("openid"); access_token_strategy = "jwt"
+    # The first call after idle can reach an authorization server that scaled to
+    # zero (staging) and answers 500 once; one retry, said out loud.
+    foreach ($attempt in 1..2) {
+        $c = Invoke-Admin -Method POST -Path "/api/v1/clients" -Body @{
+            tenant_id = $tenantId; name = "verify-ticket-$suffix"; public = $true; skip_consent = $true
+            redirect_uris = @($redirectUri); allowed_origins = @("http://localhost:9999"); grant_types = @("authorization_code"); scopes = @("openid"); access_token_strategy = "jwt"
+        }
+        if ($c.Status -eq '201' -or $attempt -eq 2) { break }
+        Write-Host "   ⚠️ client 생성 HTTP $($c.Status) — 15 초 뒤 한 번 더(스케일 0 에서 깨어나는 중일 수 있음)" -ForegroundColor Yellow
+        Start-Sleep -Seconds 15
     }
     if ($c.Status -ne '201') { throw "client 생성 실패(HTTP $($c.Status)): $($c.Text)" }
     $clientDbId = $c.Json.client.id
