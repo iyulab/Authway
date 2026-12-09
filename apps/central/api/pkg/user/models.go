@@ -20,6 +20,10 @@ type User struct {
 	// Active is false while an administrator has suspended the account: it
 	// cannot sign in (see the sign-in steps) and its sessions were ended.
 	Active bool `json:"active"`
+	// Kind says who operates the account: a person (KindPerson), or a program
+	// (KindAutomation) that signs in by ticket only. It is set when the
+	// account is created and never changes.
+	Kind string `json:"account_kind" gorm:"column:account_kind;not null;default:person"`
 
 	// Identities are the provider accounts the account signs in with, filled
 	// in by the user service whenever it returns an account. Within a tenant a
@@ -41,10 +45,30 @@ type User struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
+// The kinds of account. Every account an invitation or a sign-in creates is a
+// person's; an administrator may create either.
+const (
+	KindPerson     = "person"
+	KindAutomation = "automation"
+)
+
+// IsAutomation reports whether a program operates the account.
+func (u *User) IsAutomation() bool { return u.Kind == KindAutomation }
+
+// HasAWayIn reports whether the account can sign in by anything but a ticket:
+// a password, a passkey or a provider account. Passkeys are not loaded with
+// the account, so the caller says whether it has any.
+func (u *User) HasAWayIn(passkeys int) bool {
+	return u.PasswordHash != "" || passkeys > 0 || len(u.Identities) > 0
+}
+
 // BeforeCreate sets UUID if not provided
 func (u *User) BeforeCreate(tx *gorm.DB) error {
 	if u.ID == uuid.Nil {
 		u.ID = uuid.New()
+	}
+	if u.Kind == "" {
+		u.Kind = KindPerson
 	}
 	return nil
 }
@@ -58,6 +82,7 @@ type PublicUser struct {
 	AvatarURL     string    `json:"avatar_url"`
 	EmailVerified bool      `json:"email_verified"`
 	Active        bool      `json:"active"`
+	AccountKind   string    `json:"account_kind"`
 	// Connections are the sign-in providers the account is linked to. (The
 	// stored provider column said "local" for every account — nothing set it.)
 	Connections []string   `json:"connections"`
@@ -85,6 +110,7 @@ func (u *User) ToPublic() PublicUser {
 		AvatarURL:     avatarURL,
 		EmailVerified: u.EmailVerified,
 		Active:        u.Active,
+		AccountKind:   u.kindOrPerson(),
 		Connections:   append([]string{}, u.LinkedProviders()...),
 		TOTPEnabled:   u.TOTPEnabled,
 		LastLoginAt:   u.LastLoginAt,
@@ -93,12 +119,35 @@ func (u *User) ToPublic() PublicUser {
 	}
 }
 
+func (u *User) kindOrPerson() string {
+	if u.Kind == "" {
+		return KindPerson
+	}
+	return u.Kind
+}
+
 // CreateUserRequest represents the request to create a new user
 type CreateUserRequest struct {
 	Email    string `json:"email" validate:"required,email"`
 	Password string `json:"password" validate:"omitempty,min=8"` // Optional for social login
 	Name     string `json:"name" validate:"required"`
+	// Kind is KindPerson when left empty.
+	Kind string `json:"account_kind"`
 }
+
+// SignInTicket is a single-use, short-lived secret that signs one account in
+// to one client (see the sign-in ticket service). Only its hash is stored.
+type SignInTicket struct {
+	ID        uuid.UUID  `gorm:"type:uuid;primaryKey"`
+	UserID    uuid.UUID  `gorm:"type:uuid;not null"`
+	ClientID  string     `gorm:"not null"`
+	TokenHash string     `gorm:"not null"`
+	ExpiresAt time.Time  `gorm:"not null"`
+	UsedAt    *time.Time
+	CreatedAt time.Time
+}
+
+func (SignInTicket) TableName() string { return "sign_in_tickets" }
 
 // UpdateUserRequest changes a user's profile: a field left out stays as it
 // is, and an empty one is cleared.

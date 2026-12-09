@@ -2,6 +2,27 @@
 
 ### Added
 
+- **An administrator can create an account without an invitation mail, and
+  sign it in with a single-use ticket** — every account started from an
+  invitation, completed from the mail it sent, so neither a program that drives
+  a real browser nor the first person of an install without mail could have
+  one. `POST /api/v1/users` (administration key, console, or a tenant service
+  credential with `admin.users:write`) creates an account of kind `person` or
+  `automation`; `POST /api/v1/users/{id}/sign-in-tickets` returns a ticket good
+  once, for two minutes, at one of the tenant's applications; and
+  `POST /api/v1/login-flows/{flow}/ticket` signs it in to that application's
+  ordinary authorization request — the ticket travels in the body, never in a
+  URL. An `automation` account signs in by ticket only (every other way in,
+  a password set through its mailbox included, is refused as a wrong password
+  is), gets no session, owes no documents, and its tokens say
+  `account_kind: automation`; a tenant allows such accounts with
+  `settings.automation_accounts` (off by default). A `person` account gets a
+  ticket only while it has no other way in, and the login screen takes it under
+  «Have a one-time sign-in code?»; from that session the account screen adds a
+  passkey or a password. `amr` is `ticket`. Offered when
+  `capabilities.administrator_created_accounts` is true; not by the
+  single-tenant edition. See `docs/api/login-flows.md`.
+
 - **A client can bring its own registration (OAuth Client ID Metadata
   Document)** — a client such as an MCP client on someone's machine could only
   sign people in after an administrator registered it. A client may now use the

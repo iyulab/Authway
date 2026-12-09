@@ -1,0 +1,122 @@
+# Accounts an administrator creates, and sign-in tickets
+
+**Question:** how does an account come to exist without an invitation mail — an
+account a program operates, or the first account of an install with no mail —
+and how does it sign in through an application's ordinary authorization-code
+flow without anyone typing a secret someone had to invent?
+**Level:** L3 · **Baseline:** `fe441df` (`apps/central/api/internal/handler`) · **Source:** this page;
+behavior is pinned by the conformance scenarios for created accounts and sign-in
+tickets, and the contract is `packages/contract/openapi.yaml`
+
+Accounts start from an invitation (see accounts.md, rule 5). Two kinds of
+account cannot: one that a program operates — a coding agent driving a real
+browser, a scheduled probe — which has no mailbox to read; and the first account
+of an install that has no mail relay. Both are created by an administrator
+directly, and both sign in once with a **sign-in ticket**: a single-use,
+short-lived secret an administrator (or the tenant's service credential) asks
+for, presented to the login screen in a request body.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Op as Program / installer
+  participant API as Authway API
+  participant B as Browser
+  participant App as Application
+  participant AS as Authorization server
+  Op->>API: POST /users (kind automation, or person)<br/>admin key or service credential
+  Op->>API: POST /users/{id}/sign-in-tickets {client_id}
+  API-->>Op: ticket (once; stored as a hash)
+  B->>App: sign in
+  App->>AS: /oauth2/authorize (ordinary request)
+  AS-->>B: login screen ?flow=…
+  Op->>API: POST /login-flows/{flow}/ticket {ticket}
+  API->>AS: accept login (amr: ticket)
+  API-->>Op: next: redirect, redirect_to
+  B->>AS: follows redirect_to (its own cookies)
+  AS-->>App: code → tokens (automation claim)
+```
+
+## Creating an account without mail
+
+`POST /api/v1/users` creates an account in a tenant. It is an administrator's
+act, of the same weight as an invitation: the platform's administration key, a
+console owner or admin of the tenant, or a tenant service credential with
+`admin.users:write`. The body names the address, a name, and the kind:
+
+| Kind | For | What it can have |
+|---|---|---|
+| `automation` | A program operates it | Sign-in tickets only; every other way in is refused (below). Tickets are not issued for the account screen or the console, so it cannot add a way in or take a console role. |
+| `person` | A person, when there is no mail to invite them | Everything any account has. Its first way in is a ticket the person pastes into the login screen; from that session the account screen adds a passkey or a password. |
+
+The address is the administrator's assertion, so it is stored unverified
+(`email_verified: false`); an invitation later sent to the same address is
+refused as for any existing account. The kind is set at creation and never
+changes: an `automation` account cannot become a person's account, so a ticket
+can never become a way into a person's account.
+
+A tenant turns automation accounts on (`automation_accounts` in its settings,
+off by default). While it is off, creating one and asking for its tickets are
+refused, and an existing one cannot sign in.
+
+## Sign-in tickets
+
+`POST /api/v1/users/{id}/sign-in-tickets` with `{ "client_id": … }` returns a
+ticket. The same callers may ask as may create the account.
+
+- A ticket is 32 random bytes, returned once, stored only as a hash.
+- It lives two minutes and is used once: it is consumed in the same statement
+  that checks it, so two presentations race to one winner.
+- It is bound to the account and to one client: it is refused in a login flow
+  for another client.
+- An `automation` account may ask for one any time; a `person` account only
+  while it has no other way to sign in (its first way in).
+- Asking for one and using one are each audited; the ticket itself is never
+  logged.
+
+The ticket is presented to `POST /api/v1/login-flows/{flow}/ticket` in a JSON
+body — never in a URL, so it is not in browser history or access logs. The
+answer is the same as for a password: `next: redirect` with `redirect_to`, which
+the browser that started the flow follows (the authorization server's cookies
+tie the flow to that browser). Whoever posts the ticket, the session is the
+browser's.
+
+## Signing in by ticket, and only by ticket
+
+- An `automation` account signs in by ticket only. Every other way in — a
+  password set later, an emailed link or code, a provider account with the same
+  address, a passkey — is refused at the step where any sign-in completes, with
+  the answer a wrong password gets. Its address being the administrator's
+  assertion, nobody who reads that mailbox gets in.
+- An `automation` sign-in leaves no session at the authorization server: the
+  next authorization request, from any client, asks for a sign-in again, so a
+  ticket opens one client once and never becomes single sign-on to the others.
+- A tenant's documents are not asked of an `automation` account (it cannot
+  agree to anything).
+- A `person` ticket is refused once the account has another way in.
+
+## What the application sees
+
+- `amr` is `["ticket"]`.
+- An `automation` account's tokens carry `account_kind: "automation"`, so an
+  application can refuse or label it. A `person` account's tokens carry nothing
+  new.
+- Suspending and deleting it are the same as for any account; a suspended
+  account's tickets are refused.
+
+## What it does not do
+
+- No long-lived secret of the account: there is nothing to type into a form, and
+  nothing to steal from the program but the credential that asks for tickets.
+- No ticket in a URL, and no sign-in outside the ordinary authorization-code
+  flow.
+- No ticket for a person who already has a way to sign in: tickets are not a
+  recovery path that bypasses the person.
+
+## Installs
+
+The on-premises bundle creates its first account the same way: the installer
+holds the deployment's administration key, creates a `person` account and asks
+for a ticket, and shows it on its own console. Nothing needs mail or the
+internet. The single-tenant edition does not offer this yet; its capabilities
+say so (`administrator_created_accounts: false`).

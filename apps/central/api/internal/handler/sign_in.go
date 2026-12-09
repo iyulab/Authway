@@ -78,6 +78,24 @@ type signInStep struct {
 // anyone who has not), and again where a flow is accepted.
 var errAccountSuspended = errors.New("the account is suspended")
 
+// errNotThisWay refuses a sign-in to an account a program operates by any
+// means but a ticket. The account's address is its administrator's assertion,
+// so whoever reads that mailbox — or holds a provider account with the same
+// address — must not get in. It is answered as a wrong credential is.
+var errNotThisWay = errors.New("the account signs in by ticket only")
+
+// admits refuses u at a step of a sign-in by method: a suspended account, and
+// an account a program operates signing in by anything but a ticket.
+func admits(u *user.User, method signInMethod) error {
+	if !u.Active {
+		return errAccountSuspended
+	}
+	if u.IsAutomation() && !method.isTicket() {
+		return errNotThisWay
+	}
+	return nil
+}
+
 // errSecondFactorNotStarted is a failure to park a sign-in for its second
 // factor, as opposed to the authorization server refusing the flow.
 var errSecondFactorNotStarted = errors.New("could not start the second factor step")
@@ -87,8 +105,8 @@ var errSecondFactorNotStarted = errors.New("could not start the second factor st
 // else is signed in. keepSignedIn is the user's choice to stay signed in on
 // this browser (see SessionPolicy).
 func (s *signIn) afterFirstFactor(flow string, u *user.User, first signInMethod, keepSignedIn bool) (signInStep, error) {
-	if !u.Active {
-		return signInStep{}, errAccountSuspended
+	if err := admits(u, first); err != nil {
+		return signInStep{}, err
 	}
 	if !u.TOTPEnabled {
 		return s.proved(flow, u, first, keepSignedIn)
@@ -129,9 +147,13 @@ func replay(owner uuid.UUID, to string, u *user.User) (string, bool, error) {
 // browser follows the redirect — the user it was accepted for gets the same
 // redirect, replayed set, and nothing is signed in a second time; anyone else
 // is told the flow is over.
+//
+// An account a program operates gets no session: its next authorization
+// request, from any client, asks for a sign-in again, so a ticket opens one
+// client once and never single sign-on to the tenant's others.
 func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSignedIn bool) (redirectTo string, replayed bool, err error) {
-	if !u.Active {
-		return "", false, errAccountSuspended
+	if err := admits(u, method); err != nil {
+		return "", false, err
 	}
 	if owner, to, ok := s.accepted.Recall(flow); ok {
 		return replay(owner, to, u)
@@ -147,7 +169,7 @@ func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSign
 	defer s.accepted.End(flow)
 	resp, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, &hydra.AcceptLoginRequest{
 		Subject:     u.ID.String(),
-		Remember:    true,
+		Remember:    !u.IsAutomation(),
 		RememberFor: int(s.sessions.lifetime(u.TenantID, keepSignedIn).Seconds()),
 		AMR:         method.amr,
 		Context: map[string]any{

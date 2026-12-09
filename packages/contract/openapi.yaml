@@ -309,6 +309,46 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
 
+  /api/v1/login-flows/{flow}/ticket:
+    parameters: [{ $ref: '#/components/parameters/Flow' }]
+    post:
+      operationId: submitSignInTicket
+      description: |
+        Signs in the account a sign-in ticket was issued for
+        (POST /api/v1/users/{id}/sign-in-tickets). The ticket is used once,
+        only in a flow of the client it was issued for, within its lifetime.
+        It travels in this body, never in a URL. Whoever posts it, the session
+        is the browser's that follows `redirect_to`. An account a program
+        operates (`account_kind: automation`) gets no session: its next
+        authorization request asks for a sign-in again. Every refusal is the
+        answer a wrong password gets (401 invalid_credentials). Offered when
+        capabilities.administrator_created_accounts is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket]
+              properties:
+                ticket: { type: string }
+      responses:
+        '200':
+          description: Signed in, or a second factor or the tenant's terms are owed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Redirect'
+                  - $ref: '#/components/schemas/MFARequired'
+                  - $ref: '#/components/schemas/TermsRequired'
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+
   /api/v1/login-flows/{flow}/passkey/begin:
     parameters: [{ $ref: '#/components/parameters/Flow' }]
     post:
@@ -3630,6 +3670,101 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin]
+      operationId: createUser
+      description: |
+        Creates an account in the tenant the call names, without an
+        invitation and without mail: an administrator's act, of the weight of
+        an invitation. A provider may also accept a credential scoped to the
+        tenant (scope admin.users:write). The address is the administrator's
+        assertion and is stored unverified. The account has no password; it
+        signs in first by a sign-in ticket. `account_kind` is set here and
+        never changes:
+        - `person` (default): any way in may be added once the person has
+          signed in; a ticket is only issued while it has none.
+        - `automation`: a program operates it. It signs in by ticket only —
+          any other way in is refused — and its tokens say
+          `account_kind: automation`. The tenant must allow such accounts
+          (settings.automation_accounts), or 403 automation_accounts_off.
+        An address outside the tenant's allowed_domains is refused
+        (domain_not_allowed); an existing one is 409 user_exists. Accounts of
+        the console's own tenant are not created here (403 not_allowed).
+        Offered when capabilities.administrator_created_accounts is true.
+      security: [{ adminKey: [] }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string }
+                account_kind: { type: string, enum: [person, automation] }
+      responses:
+        '201':
+          description: The account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/{id}/sign-in-tickets:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      operationId: issueSignInTicket
+      description: |
+        A single-use ticket that signs the account in to one client
+        (POST /api/v1/login-flows/{flow}/ticket), good for two minutes. It is
+        returned once and stored only as a hash. The client is one of the
+        account's tenant's applications — not the account screen or the
+        console — and in force. An `automation` account may have one any time
+        its tenant allows such accounts; a `person` account only while it has
+        no other way to sign in (403 ticket_not_allowed). A suspended account
+        gets none (403 account_suspended). A provider may also accept a
+        credential scoped to the tenant (scope admin.users:write). Offered
+        when capabilities.administrator_created_accounts is true.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_id]
+              properties:
+                client_id: { type: string }
+      responses:
+        '201':
+          description: The ticket — shown this once
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, expires_at, client_id]
+                properties:
+                  ticket: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  client_id: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/search:
     post:
@@ -4588,10 +4723,16 @@ components:
             `otp` for a one-time code from an authenticator, `mfa` when more
             than one factor was used — the values of RFC 8176 — and, where it
             registers none, `email` for an emailed link and `fed` for another
-            identity provider. Like auth_time it describes the sign-in, not
-            the token: a reused session keeps it. Absent when the provider
-            does not know how the session was authenticated. The provider
-            issues no `acr`.
+            identity provider, `ticket` for a sign-in ticket. Like auth_time
+            it describes the sign-in, not the token: a reused session keeps
+            it. Absent when the provider does not know how the session was
+            authenticated. The provider issues no `acr`.
+        account_kind:
+          type: string
+          const: automation
+          description: |
+            Present only on the tokens of an account a program operates: an
+            application may refuse or label such a user. Absent for a person.
 
     JwtAccessToken:
       description: |
@@ -4981,6 +5122,13 @@ components:
           anyOf:
             - const: 0
             - { minimum: 30, maximum: 36500 }
+        automation_accounts:
+          description: |
+            Administrators may create accounts a program operates
+            (`account_kind: automation`), which sign in by ticket only. Off or
+            absent, creating one and issuing its tickets are refused, and one
+            that exists cannot sign in.
+          type: boolean
 
     User:
       type: object
@@ -4993,6 +5141,10 @@ components:
         avatar_url: { type: string }
         email_verified: { type: boolean }
         active: { type: boolean, description: false while an administrator has suspended the account. }
+        account_kind:
+          description: Who operates the account — a person, or a program (automation) that signs in by ticket only. Set when the account is created.
+          type: string
+          enum: [person, automation]
         connections:
           description: The sign-in providers the account is linked to (google, github, microsoft, apple) — empty for one that signs in only by password or emailed link.
           type: array
@@ -5172,6 +5324,14 @@ components:
             version (/api/v1/tenants/{id}/terms); a login flow then owes the
             terms step (TermsRequired) until the user has accepted the current
             versions.
+          type: boolean
+        administrator_created_accounts:
+          description: |
+            An administrator creates an account without an invitation mail
+            (POST /api/v1/users), of a person or of a program
+            (`account_kind`), and asks for single-use sign-in tickets it signs
+            in with (POST /api/v1/users/{id}/sign-in-tickets,
+            POST /api/v1/login-flows/{flow}/ticket). Absent means false.
           type: boolean
         client_metadata_documents:
           description: |

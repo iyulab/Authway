@@ -25,6 +25,12 @@ import (
 )
 
 type AuthHandler struct {
+	// tickets, automationAccounts and passkeyCount take sign-in tickets
+	// (AcceptsTickets); nil tickets means the login flow takes none.
+	tickets            *user.Tickets
+	automationAccounts func(uuid.UUID) bool
+	passkeyCount       func(uuid.UUID) (int, error)
+
 	userService     user.Service
 	clientService   client.Service
 	claimsService   claims.Service
@@ -217,6 +223,11 @@ func (h *AuthHandler) SubmitPassword(c *fiber.Ctx) error {
 // emailed link does not otherwise know.
 func (h *AuthHandler) firstFactorPassed(c *fiber.Ctx, flow string, u *user.User, first signInMethod, keepSignedIn bool) error {
 	step, err := h.flows.afterFirstFactor(flow, u, first, keepSignedIn)
+	if errors.Is(err, errNotThisWay) {
+		h.logAuthFailure(c, u.TenantID, audit.ActionUserLoginFailed, u.Email, "ticket_only", map[string]any{"user_id": u.ID.String(), "method": first.audit})
+		middleware.IncrementRateLimitOnFailure(c)
+		return respondInvalidCredentials(c)
+	}
 	if errors.Is(err, errAccountSuspended) {
 		h.logAuthFailure(c, u.TenantID, audit.ActionUserLoginFailed, u.Email, "account_suspended", map[string]any{"user_id": u.ID.String()})
 		return respondFlowLookupError(c, err)
@@ -357,6 +368,7 @@ func issuedFor(u *user.User) claims.Issued {
 		Email:         u.Email,
 		Name:          u.Name,
 		EmailVerified: u.EmailVerified,
+		Automation:    u.IsAutomation(),
 	}
 }
 

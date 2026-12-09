@@ -1,6 +1,9 @@
 package handler
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // signInMethod is a way a user proves who they are: the name the audit log
 // records it under, and the Authentication Method Reference values (the amr
@@ -23,7 +26,16 @@ var (
 	// verified the user - a PIN, a fingerprint - before it signed (mfa): the
 	// ceremony requires both, so the sign-in is multi-factor in itself.
 	byPasskey = signInMethod{audit: "passkey", amr: []string{"hwk", "mfa"}}
+	// byTicket: a single-use ticket an administrator or the tenant's service
+	// credential asked for (see accounts-without-mail in dev-docs).
+	byTicket = signInMethod{audit: "ticket", amr: []string{"ticket"}}
 )
+
+// isTicket reports whether m began with a sign-in ticket, a second factor
+// after it included.
+func (m signInMethod) isTicket() bool {
+	return m.audit == byTicket.audit || strings.HasPrefix(m.audit, byTicket.audit+"+")
+}
 
 // byProvider is a sign-in through another identity provider.
 func byProvider(provider string) signInMethod {

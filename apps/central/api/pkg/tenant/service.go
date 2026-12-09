@@ -114,6 +114,13 @@ func (s *Service) SignupMode(id uuid.UUID) string {
 	return SignupModeOpen
 }
 
+// AutomationAccounts reports whether the tenant allows accounts a program
+// operates (its automation_accounts setting); false when it cannot be read.
+func (s *Service) AutomationAccounts(id uuid.UUID) bool {
+	t, err := s.GetTenantByID(id)
+	return err == nil && t.Settings.AutomationAccounts
+}
+
 // SessionTimeout is how long a sign-in session of the tenant's users lasts
 // (its session_timeout setting), or zero when the tenant has none or cannot
 // be read — the caller then applies its default.

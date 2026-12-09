@@ -124,7 +124,14 @@ func (s *signIn) owed(u *user.User) ([]terms.Document, error) {
 
 // proved continues a flow whose user has proved who they are, every factor
 // included: to the documents they owe, or signed in.
+//
+// An account a program operates is not asked for its tenant's documents: no
+// one could agree to them.
 func (s *signIn) proved(flow string, u *user.User, method signInMethod, keepSignedIn bool) (signInStep, error) {
+	if u.IsAutomation() {
+		redirectTo, replayed, err := s.accept(flow, u, method, keepSignedIn)
+		return signInStep{RedirectTo: redirectTo, Replayed: replayed}, err
+	}
 	due, err := s.owed(u)
 	if err != nil {
 		return signInStep{}, err

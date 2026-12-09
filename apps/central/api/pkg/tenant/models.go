@@ -57,6 +57,10 @@ type TenantSettings struct {
 	// entry before it is removed. Zero means DefaultAuditRetentionDays; less
 	// than MinAuditRetentionDays is refused.
 	AuditRetentionDays int `json:"audit_retention_days" validate:"omitempty,min=30,max=36500"`
+	// AutomationAccounts lets administrators create accounts a program
+	// operates, which sign in by ticket only. Off, creating one and issuing
+	// its tickets are refused, and one that exists cannot sign in.
+	AutomationAccounts bool `json:"automation_accounts"`
 }
 
 const (

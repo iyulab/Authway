@@ -35,6 +35,9 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		body any
 	}{
 		{"POST /api/v1/login-flows/{flow}/password", PasswordLoginRequest{}},
+		{"POST /api/v1/login-flows/{flow}/ticket", TicketLoginRequest{}},
+		{"POST /api/v1/users", CreateAccountRequest{}},
+		{"POST /api/v1/users/{id}/sign-in-tickets", IssueTicketRequest{}},
 		{"POST /api/v1/login-flows/{flow}/mfa", VerifyMFALoginRequest{}},
 		{"POST /api/v1/login-flows/{flow}/mfa/recovery", VerifyMFALoginRequest{}},
 		{"POST /api/v1/login-flows/{flow}/terms", AcceptTermsRequest{}},

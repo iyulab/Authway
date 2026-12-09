@@ -285,7 +285,7 @@ func mappedModels() []any {
 		&email.EmailVerification{}, &email.PasswordReset{},
 		&invitation.Invitation{},
 		&passwordless.MagicLink{}, &serviceclient.ServiceClient{},
-		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &claims.UserClaim{},
+		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &user.SignInTicket{}, &claims.UserClaim{},
 		&webhook.Webhook{}, &webhook.WebhookDelivery{},
 		&terms.Document{}, &terms.Acceptance{},
 		&m2m.Resource{}, &m2m.Policy{}, &m2m.Client{}, &clientdoc.StoredPolicy{},

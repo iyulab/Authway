@@ -39,6 +39,7 @@ import (
 	"authway/apps/central/api/pkg/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 	"go.uber.org/zap"
@@ -379,6 +380,15 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		passkeyCeremonies = ceremonies
 	}
 	authHandler.GrantsPasskeys(passkeyCeremonies)
+	// Accounts an administrator creates without mail sign in first — or, if a
+	// program operates them, only — by single-use tickets.
+	signInTickets := user.NewTickets(db)
+	passkeyCount := func(id uuid.UUID) (int, error) {
+		keys, err := passkeyService.List(id)
+		return len(keys), err
+	}
+	authHandler.AcceptsTickets(signInTickets, tenantService.AutomationAccounts, passkeyCount)
+	createdAccounts := handler.NewCreatedAccounts(userService, signInTickets, clientService, tenantService.GetTenantByID, passkeyCount, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
 	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode)
@@ -503,6 +513,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// which sign-in methods the client allows) or redirect.
 	v1.Get("/login-flows/:flow", authHandler.GetLoginFlow)
 	v1.Post("/login-flows/:flow/password", loginRateLimit, authHandler.SubmitPassword)
+	v1.Post("/login-flows/:flow/ticket", loginRateLimit, authHandler.SubmitTicket)
 	v1.Post("/login-flows/:flow/passkey/begin", flowStartLimit, authHandler.BeginPasskeyLogin)
 	v1.Post("/login-flows/:flow/passkey/finish", loginRateLimit, authHandler.FinishPasskeyLogin)
 	v1.Post("/login-flows/:flow/mfa", loginRateLimit, authHandler.VerifyMFALogin)
@@ -637,6 +648,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Get("/delegations", adminAuth, delegationHandler.List)
 	v1.Delete("/delegations/:id", adminAuth, delegationHandler.Revoke)
 	v1.Get("/users", usersReadAuth, userHandler.List)
+	v1.Post("/users", usersWriteAuth, createdAccounts.Create)
+	v1.Post("/users/:id/sign-in-tickets", usersWriteAuth, createdAccounts.IssueTicket)
 	v1.Post("/users/search", usersReadAuth, userHandler.Search)
 	v1.Get("/users/:id", usersReadAuth, userHandler.Get)
 	v1.Put("/users/:id", usersWriteAuth, userHandler.Update)

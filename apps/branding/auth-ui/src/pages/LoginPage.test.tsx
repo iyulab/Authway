@@ -115,6 +115,28 @@ describe('LoginPage', () => {
       )
     })
 
+    it('sends a one-time sign-in code in the body, apart from the password form, and says when it is refused', async () => {
+      let sent: unknown
+      let path = ''
+      server.use(
+        http.post('http://localhost:8080/api/v1/login-flows/:flow/ticket', async ({ request }) => {
+          sent = await request.json()
+          path = new URL(request.url).pathname + new URL(request.url).search
+          return HttpResponse.json({ code: 'invalid_credentials', detail: 'Invalid email or password' }, { status: 401 })
+        })
+      )
+      render(<LoginPage />)
+      await user.click(await screen.findByText(i18n.t('auth:login.ticket.toggle')))
+      await user.type(screen.getByLabelText(i18n.t('auth:login.ticket.label')), '  one-time-code  ')
+      await user.click(screen.getByRole('button', { name: i18n.t('auth:login.ticket.submit') }))
+
+      await waitFor(() => {
+        expect(screen.getByText(i18n.t('auth:errors.ticketFailed'))).toBeInTheDocument()
+      })
+      expect(sent).toEqual({ ticket: 'one-time-code' })
+      expect(path).toBe('/api/v1/login-flows/test-challenge/ticket')
+    })
+
     it("marks the address as the account's username and the password as the current one, so a browser can save and fill them", async () => {
       render(<LoginPage />)
 

@@ -217,6 +217,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/login-flows/{flow}/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Signs in the account a sign-in ticket was issued for
+         *     (POST /api/v1/users/{id}/sign-in-tickets). The ticket is used once,
+         *     only in a flow of the client it was issued for, within its lifetime.
+         *     It travels in this body, never in a URL. Whoever posts it, the session
+         *     is the browser's that follows `redirect_to`. An account a program
+         *     operates (`account_kind: automation`) gets no session: its next
+         *     authorization request asks for a sign-in again. Every refusal is the
+         *     answer a wrong password gets (401 invalid_credentials). Offered when
+         *     capabilities.administrator_created_accounts is true.
+         */
+        post: operations["submitSignInTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/login-flows/{flow}/passkey/begin": {
         parameters: {
             query?: never;
@@ -2260,7 +2290,56 @@ export interface paths {
          */
         get: operations["listUsers"];
         put?: never;
-        post?: never;
+        /**
+         * @description Creates an account in the tenant the call names, without an
+         *     invitation and without mail: an administrator's act, of the weight of
+         *     an invitation. A provider may also accept a credential scoped to the
+         *     tenant (scope admin.users:write). The address is the administrator's
+         *     assertion and is stored unverified. The account has no password; it
+         *     signs in first by a sign-in ticket. `account_kind` is set here and
+         *     never changes:
+         *     - `person` (default): any way in may be added once the person has
+         *       signed in; a ticket is only issued while it has none.
+         *     - `automation`: a program operates it. It signs in by ticket only —
+         *       any other way in is refused — and its tokens say
+         *       `account_kind: automation`. The tenant must allow such accounts
+         *       (settings.automation_accounts), or 403 automation_accounts_off.
+         *     An address outside the tenant's allowed_domains is refused
+         *     (domain_not_allowed); an existing one is 409 user_exists. Accounts of
+         *     the console's own tenant are not created here (403 not_allowed).
+         *     Offered when capabilities.administrator_created_accounts is true.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/sign-in-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A single-use ticket that signs the account in to one client
+         *     (POST /api/v1/login-flows/{flow}/ticket), good for two minutes. It is
+         *     returned once and stored only as a hash. The client is one of the
+         *     account's tenant's applications — not the account screen or the
+         *     console — and in force. An `automation` account may have one any time
+         *     its tenant allows such accounts; a `person` account only while it has
+         *     no other way to sign in (403 ticket_not_allowed). A suspended account
+         *     gets none (403 account_suspended). A provider may also accept a
+         *     credential scoped to the tenant (scope admin.users:write). Offered
+         *     when capabilities.administrator_created_accounts is true.
+         */
+        post: operations["issueSignInTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2883,12 +2962,18 @@ export interface components {
              *     `otp` for a one-time code from an authenticator, `mfa` when more
              *     than one factor was used — the values of RFC 8176 — and, where it
              *     registers none, `email` for an emailed link and `fed` for another
-             *     identity provider. Like auth_time it describes the sign-in, not
-             *     the token: a reused session keeps it. Absent when the provider
-             *     does not know how the session was authenticated. The provider
-             *     issues no `acr`.
+             *     identity provider, `ticket` for a sign-in ticket. Like auth_time
+             *     it describes the sign-in, not the token: a reused session keeps
+             *     it. Absent when the provider does not know how the session was
+             *     authenticated. The provider issues no `acr`.
              */
             amr?: string[];
+            /**
+             * @description Present only on the tokens of an account a program operates: an
+             *     application may refuse or label such a user. Absent for a person.
+             * @constant
+             */
+            account_kind?: "automation";
         };
         /**
          * @description **The resource server profile.** How an API that receives access
@@ -3247,6 +3332,13 @@ export interface components {
              *     365 when absent or zero; at least 30.
              */
             audit_retention_days?: number | 0 | unknown;
+            /**
+             * @description Administrators may create accounts a program operates
+             *     (`account_kind: automation`), which sign in by ticket only. Off or
+             *     absent, creating one and issuing its tickets are refused, and one
+             *     that exists cannot sign in.
+             */
+            automation_accounts?: boolean;
         };
         User: {
             id: string;
@@ -3257,6 +3349,11 @@ export interface components {
             email_verified: boolean;
             /** @description false while an administrator has suspended the account. */
             active: boolean;
+            /**
+             * @description Who operates the account — a person, or a program (automation) that signs in by ticket only. Set when the account is created.
+             * @enum {string}
+             */
+            account_kind?: "person" | "automation";
             /** @description The sign-in providers the account is linked to (google, github, microsoft, apple) — empty for one that signs in only by password or emailed link. */
             connections?: string[];
             totp_enabled?: boolean;
@@ -3416,6 +3513,14 @@ export interface components {
              *     versions.
              */
             terms_acceptance: boolean;
+            /**
+             * @description An administrator creates an account without an invitation mail
+             *     (POST /api/v1/users), of a person or of a program
+             *     (`account_kind`), and asks for single-use sign-in tickets it signs
+             *     in with (POST /api/v1/users/{id}/sign-in-tickets,
+             *     POST /api/v1/login-flows/{flow}/ticket). Absent means false.
+             */
+            administrator_created_accounts?: boolean;
             /**
              * @description A client may use the https address of its metadata document as its
              *     client_id (OAuth Client ID Metadata Document); it is let in when a
@@ -4017,6 +4122,41 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    submitSignInTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ticket: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in, or a second factor or the tenant's terms are owed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             410: components["responses"]["Error"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -7715,6 +7855,84 @@ export interface operations {
                         total: number;
                         limit: number;
                         offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    name: string;
+                    /** @enum {string} */
+                    account_kind?: "person" | "automation";
+                };
+            };
+        };
+        responses: {
+            /** @description The account */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["User"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    issueSignInTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    client_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The ticket — shown this once */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ticket: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                        client_id: string;
                     };
                 };
             };

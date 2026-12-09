@@ -21,6 +21,7 @@ const (
 	ActionUserConnectionAdded           AuditAction = "user.connection_added"
 	ActionUserConnectionRemoved         AuditAction = "user.connection_removed"
 	ActionUserPasskeyAdded              AuditAction = "user.passkey_added"
+	ActionUserSignInTicketIssued        AuditAction = "user.sign_in_ticket_issued"
 	ActionUserPasskeyRemoved            AuditAction = "user.passkey_removed"
 	ActionUserMFAEnabled                AuditAction = "user.mfa_enabled"
 	ActionUserMFADisabled               AuditAction = "user.mfa_disabled"
@@ -93,6 +94,7 @@ var Actions = []struct {
 	{ActionUserConnectionAdded, "Sign-in provider account added by its owner"},
 	{ActionUserConnectionRemoved, "Sign-in provider unlinked by its owner"},
 	{ActionUserPasskeyAdded, "Passkey registered by its owner"},
+	{ActionUserSignInTicketIssued, "Sign-in ticket issued by an administrator"},
 	{ActionUserPasskeyRemoved, "Passkey removed by its owner"},
 	{ActionUserMFAEnabled, "MFA enabled"},
 	{ActionUserMFADisabled, "MFA disabled"},

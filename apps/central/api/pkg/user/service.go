@@ -135,6 +135,17 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateUserRequest) (*User, err
 		Name:          &req.Name,
 		EmailVerified: false,
 		Active:        true,
+		Kind:          KindPerson,
+	}
+	switch req.Kind {
+	case "", KindPerson:
+	case KindAutomation:
+		if req.Password != "" {
+			return nil, fmt.Errorf("an automation account signs in by ticket only")
+		}
+		user.Kind = KindAutomation
+	default:
+		return nil, fmt.Errorf("unknown account kind %q", req.Kind)
 	}
 
 	// Hash password if provided (not required for social login)

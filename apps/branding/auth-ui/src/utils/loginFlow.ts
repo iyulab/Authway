@@ -65,6 +65,14 @@ export function submitPassword(flow: string, email: string, password: string, re
   return answer(contract().POST('/api/v1/login-flows/{flow}/password', { ...flowParams(flow), body: { email, password, remember } }))
 }
 
+/**
+ * A one-time sign-in code an administrator gave an account that has no other
+ * way in yet. It is sent in the body, never in the address.
+ */
+export function submitSignInTicket(flow: string, ticket: string): Promise<FlowAnswer> {
+  return answer(contract().POST('/api/v1/login-flows/{flow}/ticket', { ...flowParams(flow), body: { ticket } }))
+}
+
 /** The second factor: a code from the authenticator, or a recovery code. */
 export function submitSecondFactor(flow: string, mfaChallenge: string, code: string, recovery: boolean): Promise<FlowAnswer> {
   const body = { mfa_challenge: mfaChallenge, code }

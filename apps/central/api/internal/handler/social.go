@@ -423,6 +423,11 @@ func (s *SocialHandler) AppleCallback(c *fiber.Ctx) error {
 func (s *SocialHandler) finishSignIn(c *fiber.Ctx, provider, clientID, flow string, u *user.User) error {
 	method := byProvider(provider)
 	step, err := s.flows.afterFirstFactor(flow, u, method, false)
+	if errors.Is(err, errNotThisWay) {
+		s.logger.Info("Social sign-in refused: the account signs in by ticket only",
+			zap.String("provider", provider), zap.String("user_id", u.ID.String()))
+		return s.endSignIn(c, flow, "access_denied", msgSignInFailed)
+	}
 	if errors.Is(err, errAccountSuspended) {
 		s.logger.Info("Social sign-in refused: the account is suspended",
 			zap.String("provider", provider), zap.String("user_id", u.ID.String()))

@@ -209,6 +209,31 @@ is `400 invalid_code`. A code works once and uses its link up; after five
 wrong codes for a sign-in its codes stop working, while its links still
 work.
 
+### `POST /api/v1/login-flows/{flow}/ticket`
+
+Body `{ "ticket": "…" }`. Signs in the account an administrator created without
+mail (`POST /api/v1/users`) with a ticket it asked for
+(`POST /api/v1/users/{id}/sign-in-tickets` with `{ "client_id": … }`, admin key
+or a tenant service credential with `admin.users:write`).
+
+- A ticket is good once, for two minutes, and only in a flow of the client it
+  was issued for. It is returned once and stored only as a hash.
+- It goes in this body, never in a URL. Whoever posts it — a program driving a
+  browser posts it from outside that browser — the session is the browser's
+  that follows `redirect_to`.
+- An `automation` account signs in by ticket only and gets no session: its next
+  authorization request, from any client, asks for a sign-in again. Its tokens
+  carry `account_kind: "automation"`; `amr` is `["ticket"]`. Its tenant must
+  allow such accounts (`settings.automation_accounts`).
+- A `person` account gets a ticket only while it has no other way in; the login
+  screen takes it under «Have a one-time sign-in code?». From that session the
+  account screen adds a passkey or a password.
+- Every refusal is `401 invalid_credentials`, as for a wrong password.
+
+An install with no mail relay makes its first account this way: the installer
+holds the administration key, creates a `person` account, asks for a ticket and
+shows it on its own console.
+
 ### Terms
 
 A tenant can name documents its users accept at sign-in — terms of service, a

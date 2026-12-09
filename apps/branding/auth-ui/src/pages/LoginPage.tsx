@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation, Trans } from 'react-i18next'
 import { SocialLoginButton, SOCIAL_PROVIDERS } from '../components/SocialLoginButtons'
-import { followRedirect, getLoginFlow, nextScreen, startSocialSignIn, submitPassword, type FlowStep, type SocialProvider } from '../utils/loginFlow'
+import { followRedirect, getLoginFlow, nextScreen, startSocialSignIn, submitPassword, submitSignInTicket, type FlowStep, type SocialProvider } from '../utils/loginFlow'
 import i18n from '../i18n'
 import ClientLogo from '../components/ClientLogo'
 import { passkeysSupported } from '../utils/passkey'
@@ -226,6 +226,23 @@ const LoginPage: React.FC = () => {
       setError(t('auth:errors.loginFailed'))
     },
   })
+
+  // A one-time sign-in code: the first way in of an account an administrator
+  // created without mail. Kept out of the password form, which it is not.
+  const [ticket, setTicket] = useState('')
+  const ticketMutation = useMutation({
+    mutationFn: (code: string): Promise<FlowStep> => submitSignInTicket(flow ?? '', code),
+    // A refused code is answered as a wrong password is; this screen says
+    // what a code needs instead.
+    onSuccess: (step: FlowStep) => (step.next ? continueWith(step) : setError(t('auth:errors.ticketFailed'))),
+    onError: () => setError(t('auth:errors.ticketFailed')),
+  })
+  const onTicket = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (leaving || !ticket.trim()) return
+    setError(null)
+    ticketMutation.mutate(ticket.trim())
+  }
 
   const onSubmit = (data: LoginFormData) => {
     if (leaving) return
@@ -466,6 +483,31 @@ const LoginPage: React.FC = () => {
             </p>
           )}
         </form>
+
+        <details className="text-sm text-gray-600" data-testid="ticket-sign-in">
+          <summary className="cursor-pointer text-center">{t('auth:login.ticket.toggle')}</summary>
+          <form className="mt-3 space-y-3" onSubmit={onTicket}>
+            <label htmlFor="ticket" className="block text-sm font-medium text-gray-700">
+              {t('auth:login.ticket.label')}
+            </label>
+            <input
+              id="ticket"
+              name="ticket"
+              type="password"
+              autoComplete="one-time-code"
+              value={ticket}
+              onChange={(e) => setTicket(e.target.value)}
+              className="block w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+            />
+            <button
+              type="submit"
+              disabled={busy || ticketMutation.isPending || !ticket.trim()}
+              className="w-full flex justify-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {t('auth:login.ticket.submit')}
+            </button>
+          </form>
+        </details>
       </div>
     </div>
   )

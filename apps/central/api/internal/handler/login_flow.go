@@ -213,6 +213,11 @@ func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *
 	if err != nil {
 		return clearSession("user not found")
 	}
+	// An account a program operates signs in by ticket, once per client; it
+	// is given no session, and one it has anyway is not reused.
+	if sessionUser.IsAutomation() {
+		return clearSession("an automation account has no session")
+	}
 	if sessionUser.TenantID != clientTenantID {
 		h.logger.Info("Session belongs to another tenant — showing the sign-in form",
 			zap.String("user_tenant_id", sessionUser.TenantID.String()),

@@ -665,6 +665,22 @@ export class Provider {
   private readonly usedLinks = new Set<string>()
 
   /** Types `code` — from a mail sendMagicLink fetched — into the sign-in that asked for it. */
+  /**
+   * Presents a sign-in ticket to an open login screen, as the program that
+   * asked for it does: from outside the browser, with none of its cookies.
+   * The browser of the attempt then follows the answer, as the program would
+   * have it do.
+   */
+  async continueWithTicket(attempt: LoginAttempt, ticket: string): Promise<LoginOutcome> {
+    const res = await fetch(this.loginFlowUrl(attempt.flow, '/ticket'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket }),
+    })
+    await conform('POST', '/api/v1/login-flows/{flow}/ticket', res.clone())
+    return this.afterFirstFactor(attempt, res.status, await res.text())
+  }
+
   async continueWithMagicLinkCode(attempt: LoginAttempt, code: string): Promise<LoginOutcome> {
     const res = await attempt.browser.fetch(this.loginFlowUrl(attempt.flow, '/magic-link/code'), {
       method: 'POST',

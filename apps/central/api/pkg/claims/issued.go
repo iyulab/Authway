@@ -23,7 +23,7 @@ var reserved = map[string]struct{}{
 	// Where the authorization server nests session claims.
 	"ext": {},
 	// What Authway asserts about the user.
-	"tenant_id": {}, "email": {}, "email_verified": {}, "name": {},
+	"tenant_id": {}, "email": {}, "email_verified": {}, "name": {}, "account_kind": {},
 	// The handle of a delegation the user granted the client (ID token).
 	"delegation_grant": {},
 }
@@ -125,6 +125,9 @@ type Issued struct {
 	Email         string
 	Name          *string
 	EmailVerified bool
+	// Automation marks an account a program operates: its tokens say
+	// account_kind "automation", so an application can refuse or label it.
+	Automation bool
 }
 
 // AccessToken returns the claims for an access token: the stored claims, with
@@ -137,6 +140,9 @@ func (i Issued) AccessToken(stored ClaimMap) map[string]any {
 	out["tenant_id"] = i.TenantID.String()
 	out["email"] = i.Email
 	out["name"] = i.Name
+	if i.Automation {
+		out["account_kind"] = "automation"
+	}
 	return out
 }
 
