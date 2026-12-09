@@ -160,7 +160,9 @@ export interface paths {
          *     The caller authenticates as a confidential client, with its id and
          *     secret as HTTP Basic or in the form. It learns about tokens issued to
          *     the clients of its own tenant; every other token — unknown, expired,
-         *     revoked or another tenant's — is answered `{"active": false}`.
+         *     revoked or another tenant's — is answered `{"active": false}`. The
+         *     answer carries `Cache-Control: no-store`: how long to trust it is the
+         *     caller's choice, not a cache's on the way.
          */
         post: operations["introspectToken"];
         delete?: never;

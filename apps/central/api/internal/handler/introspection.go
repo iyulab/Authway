@@ -46,6 +46,10 @@ var contractClaims = []string{"tenant_id", "email", "name", "auth_time", "act"}
 // expired, revoked, or another tenant's — is answered {"active": false},
 // which does not tell them apart.
 func (h *IntrospectionHandler) Introspect(c *fiber.Ctx) error {
+	// An answer about a token is not to be kept by a cache on the way (the
+	// same reason RFC 6749 section 5.1 gives for token responses): the
+	// caller decides how long it trusts one.
+	c.Set(fiber.HeaderCacheControl, "no-store")
 	// Only the form body is read (RFC 7662 section 2.1): a token in the query
 	// string would sit in every log the request passes.
 	var form IntrospectionRequest

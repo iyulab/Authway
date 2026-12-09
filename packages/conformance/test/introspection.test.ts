@@ -88,6 +88,8 @@ describe.skipIf(!(await provider.offers('token_introspection')))('token introspe
     const res = await introspect(accessToken)
     await conform('POST', PATH, res.clone())
     expect(res.status).toBe(200)
+    // An answer about a token is not for a cache on the way.
+    expect(res.headers.get('cache-control')).toBe('no-store')
     const body = (await res.json()) as Record<string, unknown>
     expect(body.active).toBe(true)
     expect(body.sub).toBe(sub)

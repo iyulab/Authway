@@ -119,9 +119,13 @@ const (
 func TestIntrospect_AnswersForTokensOfTheCallersTenant(t *testing.T) {
 	app, _, _ := newIntrospectionApp(t, map[string]string{"good": userToken})
 
-	status, body, _ := introspect(t, app, basic("resource-server", resourceServerSecret), url.Values{"token": {"good"}})
+	status, body, header := introspect(t, app, basic("resource-server", resourceServerSecret), url.Values{"token": {"good"}})
 	if status != http.StatusOK || body["active"] != true {
 		t.Fatalf("status %d body %v, want an active token", status, body)
+	}
+	// What a token is for is not for a cache between the caller and Authway.
+	if header.Get("Cache-Control") != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", header.Get("Cache-Control"))
 	}
 	for name, want := range map[string]any{
 		"sub": "user-1", "client_id": "spa", "scope": "openid profile", "iss": "https://issuer.example",

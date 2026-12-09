@@ -186,6 +186,10 @@
 
 ### Changed
 
+- **An introspection answer is not cached on the way** — it now carries
+  `Cache-Control: no-store`, as token responses do; a resource server still
+  decides itself how long it trusts an answer.
+
 - **`@authway/client`: `audience` reaches the authorization request** — the
   configured `audience` was kept but never sent, so a token was always for
   every API the client is registered for. It is now the request's `audience`
