@@ -3,7 +3,7 @@
 **Question:** how does an application show its users the login screen on its own
 domain (`login.example.com`) instead of the deployment's, and what keeps a tenant
 from taking a domain it does not hold?
-**Level:** L3 · **Baseline:** `1e014ea` (`apps/central/api/internal/handler`) ·
+**Level:** L3 · **Baseline:** `96fcf51` (`apps/central/api/internal/handler`) ·
 **Source:** this page; behavior is pinned by the conformance scenarios for login
 domains, and the contract is `packages/contract/openapi.yaml`
 
