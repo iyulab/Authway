@@ -29,7 +29,7 @@ try {
     $envVars = Get-DeployEnv -Target $Target
     # 빨간 CI 위에서는 배포하지 않는다(끄기: AUTHWAY_SKIP_CI_CHECK=1).
     Assert-CiNotRed -ProjectRoot (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path
-    Test-DeploySecrets -EnvVars $envVars -RequiredKeys @('HYDRA_SECRETS_SYSTEM', 'ACR_USERNAME', 'ACR_PASSWORD', 'AUTHWAY_DATABASE_PASSWORD', 'AUTHWAY_HYDRA_TOKEN_HOOK_KEY')
+    Test-DeploySecrets -EnvVars $envVars -RequiredKeys @('HYDRA_SECRETS_SYSTEM', 'AUTHWAY_DATABASE_PASSWORD', 'AUTHWAY_HYDRA_TOKEN_HOOK_KEY')
     Set-AzureSubscription -EnvVars $envVars
     $ReplicaArgs = @(Get-ReplicaCeilingArgs -EnvVars $envVars)
 } catch {
@@ -106,15 +106,15 @@ try {
         Write-Host "   이미지: iyulabimages.azurecr.io/hydra:v26.2.0" -ForegroundColor Gray
         Write-Host ""
 
-        # ACR 레지스트리 자격증명 등록 (idempotent — 이미 있어도 덮어쓰기)
-        Write-Host "🔑 ACR 레지스트리 인증 설정 중..." -ForegroundColor Yellow
+        # The image is pulled with the app's system-assigned identity (AcrPull on the
+        # registry, granted by the registry's owner) — no registry password (idempotent).
+        Write-Host "🔑 ACR 레지스트리 인증 설정 중(관리 ID)..." -ForegroundColor Yellow
         Invoke-AzRetry -What "ACR 레지스트리 설정" -Command {
             az containerapp registry set `
                 --name $CONTAINER_APP_HYDRA `
                 --resource-group $RESOURCE_GROUP `
                 --server "iyulabimages.azurecr.io" `
-                --username $envVars['ACR_USERNAME'] `
-                --password $envVars['ACR_PASSWORD'] | Out-Null
+                --identity system | Out-Null
         }
         Write-Host "   ✓ ACR 레지스트리 인증 완료" -ForegroundColor Green
         Write-Host ""
@@ -184,8 +184,7 @@ try {
                     --name $CONTAINER_APP_HYDRA_ADMIN `
                     --resource-group $RESOURCE_GROUP `
                     --server "iyulabimages.azurecr.io" `
-                    --username $envVars['ACR_USERNAME'] `
-                    --password $envVars['ACR_PASSWORD'] | Out-Null
+                    --identity system | Out-Null
             }
             $adminRevisionBefore = Get-LatestRevisionName -App $CONTAINER_APP_HYDRA_ADMIN -ResourceGroup $RESOURCE_GROUP
             $adminSecrets = [ordered]@{ 'dsn' = $ADMIN_DSN; 'secrets-system' = $hydraSecrets['secrets-system'] }
