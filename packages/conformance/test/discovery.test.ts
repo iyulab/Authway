@@ -59,7 +59,11 @@ describe('discovery as Authway offers it', () => {
     expect(d.token_endpoint).toBe(engine.token_endpoint)
     expect(d.response_types_supported).toEqual(['code'])
     expect(d.grant_types_supported).not.toContain('implicit')
-    expect(d.token_endpoint_auth_methods_supported).not.toContain('client_secret_basic')
+    // Each method listed is one a client can be registered with (the contract's
+    // token_endpoint_auth_method), and the provider takes it.
+    for (const method of d.token_endpoint_auth_methods_supported as string[]) {
+      expect(['client_secret_post', 'client_secret_basic', 'private_key_jwt', 'none']).toContain(method)
+    }
     expect(d.frontchannel_logout_supported).toBe(false)
     expect(d.request_uri_parameter_supported).toBe(false)
 

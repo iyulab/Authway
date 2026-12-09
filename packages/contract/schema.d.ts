@@ -62,8 +62,9 @@ export interface paths {
          *     be registered for taken out: `introspection_endpoint`; the token
          *     exchange and approval grants where offered, with
          *     `approval_request_endpoint`; `token_endpoint_auth_signing_alg_values_supported`;
-         *     `response_types_supported` `code` only; no `implicit` grant, no
-         *     `client_secret_basic`, `frontchannel_logout_supported` and
+         *     `response_types_supported` `code` only; no `implicit` grant;
+         *     `token_endpoint_auth_methods_supported` the methods a client can be
+         *     registered with; `frontchannel_logout_supported` and
          *     `request_uri_parameter_supported` false. `issuer` is the
          *     authorization server's: a client finds this document at the issuer's
          *     address where the deployment routes that address to the API; read at
@@ -2774,7 +2775,8 @@ export interface components {
          * @description What a client acting for the user (see Delegation) asks the user to
          *     approve while they are away. The client asks at
          *     `POST /oauth2/approval-requests` (form; authenticated as at the
-         *     token endpoint — `client_secret_post`, or `private_key_jwt` with an
+         *     token endpoint — its secret (`client_secret_post` or
+         *     `client_secret_basic`, as registered), or `private_key_jwt` with an
          *     assertion addressed to the token endpoint, each assertion used once;
          *     `subject_token` the delegation handle and `subject_token_type`
          *     `urn:authway:params:oauth:token-type:delegation-grant`;
@@ -3071,7 +3073,7 @@ export interface components {
              * @description How the client authenticates at the token endpoint.
              * @enum {string}
              */
-            token_endpoint_auth_method: "client_secret_post" | "private_key_jwt" | "none";
+            token_endpoint_auth_method: "client_secret_post" | "client_secret_basic" | "private_key_jwt" | "none";
             /**
              * @description The algorithm a `private_key_jwt` client signs its assertion with; absent for any other client.
              * @enum {string}
@@ -5566,15 +5568,19 @@ export interface operations {
                      * @description How the client proves who it is at the token endpoint.
                      *     Left out, it is what the kind of client implies:
                      *     `client_secret_post` for a confidential client, `none`
-                     *     for a public one. `private_key_jwt` is for a confidential
-                     *     client that can keep a key: it signs an assertion
-                     *     (RFC 7523) with it, registers the public half as `jwks`
-                     *     or `jwks_uri`, and is given no secret. Decided at
+                     *     for a public one. `client_secret_basic` is the same
+                     *     secret sent as HTTP Basic credentials (RFC 6749 §2.3.1,
+                     *     each half form-urlencoded); a client registered with one
+                     *     of the two is refused the other. `private_key_jwt` is for
+                     *     a confidential client that can keep a key: it signs an
+                     *     assertion (RFC 7523) with it, registers the public half as
+                     *     `jwks` or `jwks_uri`, and is given no secret. Whether a
+                     *     client uses a secret, a key or nothing is decided at
                      *     registration and not changed afterwards. Offered when the
                      *     provider's discovery document lists the method.
                      * @enum {string}
                      */
-                    token_endpoint_auth_method?: "client_secret_post" | "private_key_jwt" | "none";
+                    token_endpoint_auth_method?: "client_secret_post" | "client_secret_basic" | "private_key_jwt" | "none";
                     /**
                      * @description The algorithm a `private_key_jwt` client signs its
                      *     assertion with (RFC 7591) — the provider checks it with
@@ -5774,12 +5780,15 @@ export interface operations {
                      */
                     audience?: string[];
                     /**
-                     * @description Accepted only as the method the client already has: how a
-                     *     client authenticates is decided at registration
+                     * @description A client that authenticates with its secret may move
+                     *     between `client_secret_post` and `client_secret_basic`;
+                     *     the secret stays the same. Any other method is accepted
+                     *     only as the one the client already has: whether a client
+                     *     uses a secret, a key or nothing is decided at registration
                      *     (`token_endpoint_auth_method_is_fixed`).
                      * @enum {string}
                      */
-                    token_endpoint_auth_method?: "client_secret_post" | "private_key_jwt" | "none";
+                    token_endpoint_auth_method?: "client_secret_post" | "client_secret_basic" | "private_key_jwt" | "none";
                     /**
                      * @description The algorithm the client signs its assertion with, checked
                      *     against its keys — the new ones when given beside them,

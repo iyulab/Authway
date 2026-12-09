@@ -460,3 +460,50 @@ describe('ClientForm — a refusal from the server', () => {
     await waitFor(() => expect(screen.queryByText('Not this form')).not.toBeInTheDocument())
   })
 })
+
+describe('ClientForm — how a confidential client sends its secret', () => {
+  const existing = (method: string) =>
+    ({
+      id: 'c1',
+      client_id: 'worker',
+      name: 'Worker',
+      redirect_uris: [],
+      grant_types: ['client_credentials'],
+      scopes: ['openid'],
+      public: false,
+      token_endpoint_auth_method: method,
+    }) as unknown as Client
+
+  it('defaults a new client to the request body and offers HTTP Basic', async () => {
+    const user = userEvent.setup()
+    const { onSubmit } = renderForm()
+
+    await user.type(screen.getByLabelText('Client Name *'), 'Worker')
+    await user.click(screen.getByLabelText('Authorization Code'))
+    await user.click(screen.getByLabelText('Client Credentials'))
+    const select = screen.getByLabelText('Client authentication') as HTMLSelectElement
+    expect(select.value).toBe('client_secret_post')
+    await user.selectOptions(select, 'client_secret_basic')
+    await submit(user)
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0][0].secret_method).toBe('client_secret_basic')
+  })
+
+  it('shows the method a client has', () => {
+    renderForm({ initialData: existing('client_secret_basic') })
+    expect((screen.getByLabelText('Client authentication') as HTMLSelectElement).value).toBe('client_secret_basic')
+  })
+
+  it('offers no choice to a client that signs with a key', () => {
+    renderForm({ initialData: existing('private_key_jwt') })
+    expect(screen.queryByLabelText('Client authentication')).not.toBeInTheDocument()
+  })
+
+  it('offers no choice to a public client', async () => {
+    const user = userEvent.setup()
+    renderForm()
+    await user.click(screen.getByRole('checkbox', { name: /Public Client/ }))
+    await waitFor(() => expect(screen.queryByLabelText('Client authentication')).not.toBeInTheDocument())
+  })
+})

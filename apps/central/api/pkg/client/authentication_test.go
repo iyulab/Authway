@@ -105,3 +105,35 @@ func TestRegisteredKeys_MarksKeysForSignatures(t *testing.T) {
 		t.Fatalf("a client registered before the algorithm was kept: %q", c.AssertionAlg())
 	}
 }
+
+// A confidential client sends its secret in the body or as HTTP Basic
+// credentials (RFC 6749 section 2.3.1), and the authorization server is told
+// which; a public client has no secret to send either way.
+func TestValidateAuthentication_SecretMethods(t *testing.T) {
+	s := &service{}
+	for name, c := range map[string]struct {
+		public  bool
+		method  string
+		refused bool
+	}{
+		"confidential, method left out": {},
+		"confidential, in the body":     {method: AuthMethodSecret},
+		"confidential, HTTP Basic":      {method: AuthMethodSecretBasic},
+		"confidential, none":            {method: AuthMethodNone, refused: true},
+		"public, HTTP Basic":            {public: true, method: AuthMethodSecretBasic, refused: true},
+		"public, in the body":           {public: true, method: AuthMethodSecret, refused: true},
+		"an unknown method":             {method: "client_secret_jwt", refused: true},
+	} {
+		_, refusal := s.validateAuthentication(c.public, c.method, nil, "", "")
+		if (refusal != nil) != c.refused {
+			t.Errorf("%s: refused %+v", name, refusal)
+		}
+	}
+
+	for stored, want := range map[string]string{"": AuthMethodSecret, AuthMethodSecretBasic: AuthMethodSecretBasic} {
+		c := &Client{TokenEndpointAuthMethod: stored}
+		if got := c.hydraRegistration("s").TokenEndpointAuthMethod; got != want {
+			t.Errorf("stored %q: registered as %q, want %q", stored, got, want)
+		}
+	}
+}

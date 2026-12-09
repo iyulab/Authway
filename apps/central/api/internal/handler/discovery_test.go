@@ -59,7 +59,7 @@ func TestDiscovery_SaysWhatTheDeploymentOffers(t *testing.T) {
 	if slices.Contains(grants, "implicit") || !slices.Contains(grants, "urn:ietf:params:oauth:grant-type:token-exchange") || !slices.Contains(grants, "urn:authway:params:oauth:grant-type:approval") {
 		t.Errorf("grants: %v", grants)
 	}
-	if got := list("token_endpoint_auth_methods_supported"); slices.Contains(got, "client_secret_basic") || !slices.Contains(got, "private_key_jwt") {
+	if got := list("token_endpoint_auth_methods_supported"); !slices.Equal(got, []string{"client_secret_post", "client_secret_basic", "private_key_jwt", "none"}) {
 		t.Errorf("auth methods: %v", got)
 	}
 	if got := list("token_endpoint_auth_signing_alg_values_supported"); !slices.Contains(got, "ES256") {

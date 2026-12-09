@@ -142,7 +142,7 @@ curl -X POST http://localhost:8080/api/v1/clients \
 ```
 
 **Key Points**:
-- ✅ `token_endpoint_auth_method: "client_secret_post"`
+- ✅ `token_endpoint_auth_method: "client_secret_post"` (the default; register `"client_secret_basic"` for a library that sends HTTP Basic)
 - ✅ Supports `client_credentials` grant
 - 🔒 **Store secret securely** (environment variables, vault)
 
@@ -429,7 +429,7 @@ Register an application's origin when you create its client:
 
 **Issue: "Invalid client_secret"** (Confidential clients)
 - Verify secret is correct
-- Check `token_endpoint_auth_method` is `"client_secret_post"`
+- Check the client sends its secret the way it was registered: in the body for `"client_secret_post"`, as HTTP Basic for `"client_secret_basic"` — the other way is refused
 
 ### Getting Help
 

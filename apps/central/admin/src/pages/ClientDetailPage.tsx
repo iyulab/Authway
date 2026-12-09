@@ -13,7 +13,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { apiErrorMessage, clientsApi, serverRefusal, type Client } from '@/lib/api'
 import { Button, Card, Loading, Badge, ConfirmDialog, Modal } from '@/components/ui'
-import { ClientForm, ClientFormData, lines } from '@/components/clients'
+import { ClientForm, ClientFormData, lines, sendsSecret } from '@/components/clients'
 
 const ClientDetailPage: React.FC = () => {
   const { t } = useTranslation('clients')
@@ -68,6 +68,12 @@ const ClientDetailPage: React.FC = () => {
         skip_logout_consent: data.skip_logout_consent ?? false,
         // '' is meaningful on update: it clears the pin and restores inheritance.
         access_token_strategy: data.access_token_strategy ?? '',
+        // Only a move between the two ways of sending the secret; how a client
+        // authenticates is otherwise decided at registration.
+        token_endpoint_auth_method:
+          !data.public && sendsSecret(client?.token_endpoint_auth_method) && data.secret_method !== client?.token_endpoint_auth_method
+            ? data.secret_method
+            : undefined,
       })
     },
     onSuccess: () => {

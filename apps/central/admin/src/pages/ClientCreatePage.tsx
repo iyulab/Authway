@@ -58,6 +58,7 @@ const ClientCreatePage: React.FC = () => {
         skip_logout_consent: data.skip_logout_consent || false,
         // '' means "inherit the server setting" — send nothing.
         access_token_strategy: data.access_token_strategy || undefined,
+        token_endpoint_auth_method: data.public ? undefined : data.secret_method,
       })
     },
     onSuccess: (response) => {

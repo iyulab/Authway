@@ -121,10 +121,9 @@ func (d *Discovery) overlay(engine map[string]any) map[string]any {
 		grants = append(grants, delegation.ApprovalGrant)
 	}
 	doc["grant_types_supported"] = grants
-	// A client is registered with client_secret_post, private_key_jwt or
-	// none; the authorization server checks the registered method, so HTTP
-	// Basic is refused.
-	doc["token_endpoint_auth_methods_supported"] = []string{client.AuthMethodSecret, client.AuthMethodPrivateKeyJWT, client.AuthMethodNone}
+	// A client is registered with one of these, and the authorization server
+	// takes that method only.
+	doc["token_endpoint_auth_methods_supported"] = []string{client.AuthMethodSecret, client.AuthMethodSecretBasic, client.AuthMethodPrivateKeyJWT, client.AuthMethodNone}
 	doc["token_endpoint_auth_signing_alg_values_supported"] = client.AssertionAlgs()
 	// No place to register a front-channel logout address, nor request URIs
 	// (which the authorization server requires registered).
@@ -132,7 +131,7 @@ func (d *Discovery) overlay(engine map[string]any) map[string]any {
 	doc["frontchannel_logout_session_supported"] = false
 	doc["request_uri_parameter_supported"] = false
 	doc["introspection_endpoint"] = d.apiURL + "/api/v1/oauth2/introspect"
-	doc["introspection_endpoint_auth_methods_supported"] = []string{"client_secret_basic", client.AuthMethodSecret}
+	doc["introspection_endpoint_auth_methods_supported"] = []string{client.AuthMethodSecretBasic, client.AuthMethodSecret}
 	if d.approvals {
 		// Authway's own: where a client acting for a user asks them to
 		// approve one action (docs/api/delegation.md §5).

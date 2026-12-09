@@ -179,6 +179,12 @@
     "providersTitle": "인증 공급자 설정",
     "providersLabel": "사용할 인증 공급자",
     "cancel": "취소",
-    "submit": "제출"
+    "submit": "제출",
+    "secretMethod": "클라이언트 인증 방식",
+    "secretMethods": {
+      "client_secret_post": "요청 본문에 비밀 (client_secret_post)",
+      "client_secret_basic": "HTTP Basic 인증 (client_secret_basic)"
+    },
+    "secretMethodHelp": "애플리케이션이 토큰 엔드포인트에 비밀을 보내는 방식입니다. 대부분의 OAuth 라이브러리는 기본값이 HTTP Basic 이며, 고른 방식이 아닌 쪽은 거절됩니다."
   }
 }

@@ -153,10 +153,10 @@ the offending `field`, a human `detail`, and an actionable `hint`.
 | `invalid_backchannel_logout_uri` | `backchannel_logout_uri` is not an absolute `https` URL, has a fragment, or points at a local or private address (as written, or by what its host name resolves to) | Give the URL of an endpoint on the application's backend, e.g. `https://app.example.com/backchannel-logout` |
 | `invalid_audience` | An `audience` entry is empty, longer than 255 characters, contains whitespace or is repeated | Name each API by one identifier, usually its URL |
 | `invalid_client_id` | A chosen `client_id` has the form of a UUID (with or without hyphens) — the form of a user's id, which the client's own token (`sub` = `client_id`) would then read as | Choose a name such as `orders-backend`, or leave `client_id` out |
-| `invalid_token_endpoint_auth_method` | `token_endpoint_auth_method` is not one of `client_secret_post`, `private_key_jwt`, `none`; or does not fit the kind of client (`none` for a confidential one, a secret or a key for a public one); or a `client_secret` is given to a client that authenticates with a key | Leave it out for the default, or see [below](#clients-that-hold-a-key-instead-of-a-secret-private_key_jwt) |
+| `invalid_token_endpoint_auth_method` | `token_endpoint_auth_method` is not one of `client_secret_post`, `client_secret_basic`, `private_key_jwt`, `none`; or does not fit the kind of client (`none` for a confidential one, a secret or a key for a public one); or a `client_secret` is given to a client that authenticates with a key | Leave it out for the default, or see [below](#clients-that-hold-a-key-instead-of-a-secret-private_key_jwt) |
 | `invalid_jwks` | A client that authenticates with a key gives neither or both of `jwks` and `jwks_uri`; `jwks` is not a set of 1 to 10 RSA, EC or OKP public keys, or holds a private key; or keys are given to a client that does not authenticate with one | Register the public half only: `{"keys": [{"kty": "RSA", "kid": "…", "n": "…", "e": "AQAB"}]}` |
 | `invalid_jwks_uri` | `jwks_uri` is not an absolute `https` URL, has a fragment, or points at a local or private address | Give the public address the key set is served at |
-| `token_endpoint_auth_method_is_fixed` | An update names a different `token_endpoint_auth_method`, or would make a client that authenticates with a key public | Register a new client and move the application to it |
+| `token_endpoint_auth_method_is_fixed` | An update names a different `token_endpoint_auth_method` — other than a move between `client_secret_post` and `client_secret_basic` — or would make a client that authenticates with a key public | Register a new client and move the application to it |
 | `incomplete_provider_credentials` | A provider is enabled (`google_oauth_enabled` and the like) without all of its credentials — after a change, counting what the change does not name | Give the application's own id and secret (Apple: client id, team id, key id and private key), or set the provider's `*_oauth_enabled` to `false` to use the deployment's |
 | `client_has_no_secret` | `POST /clients/{id}/regenerate-secret` on a client that authenticates with a key | Update `jwks` or `jwks_uri` to change its key |
 
@@ -164,7 +164,7 @@ the offending `field`, a human `detail`, and an actionable `hint`.
 
 | Stack                       | `public` | `grant_types` example | Notes |
 |----------------------------|----------|----------------------|-------|
-| ASP.NET Core (server-side) | `false`  | `["authorization_code", "refresh_token"]` | Sends `client_secret_post` automatically |
+| ASP.NET Core (server-side) | `false`  | `["authorization_code", "refresh_token"]` | Register with the method the library sends — most send `client_secret_basic` |
 | Next.js (auth.js)          | `false`  | `["authorization_code", "refresh_token"]` | Server-side session — confidential |
 | Blazor Server              | `false`  | `["authorization_code", "refresh_token"]` | |
 | Blazor WebAssembly         | `true`   | `["authorization_code"]` + PKCE | Set `allowed_origins` |

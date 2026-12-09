@@ -320,6 +320,9 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 	client.BackChannelLogoutURI = req.BackChannelLogoutURI
 	client.InitiateLoginURI = req.InitiateLoginURI
 	client.ClientURI = req.ClientURI
+	if req.TokenEndpointAuthMethod == AuthMethodSecretBasic {
+		client.TokenEndpointAuthMethod = AuthMethodSecretBasic
+	}
 	if keyAuth {
 		client.TokenEndpointAuthMethod = AuthMethodPrivateKeyJWT
 		client.JWKS = registered.Keys
@@ -485,10 +488,14 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	if cerr := validateAudience(req.Audience); cerr != nil {
 		return nil, SyncStatus{}, cerr
 	}
-	// How a client authenticates is decided when it is registered. A change
-	// would leave the authorization server holding whatever the other method
-	// used — a secret that was meant to be gone would work again.
-	if req.TokenEndpointAuthMethod != nil && *req.TokenEndpointAuthMethod != client.AuthMethod() {
+	// How a client authenticates is decided when it is registered: a move
+	// between a secret, a key and nothing would leave the authorization server
+	// holding whatever the other method used — a secret that was meant to be
+	// gone would work again. Where the secret travels (body or HTTP Basic) may
+	// change: the secret stays the same.
+	switchesSecretMethod := req.TokenEndpointAuthMethod != nil && !mergedPublic &&
+		authenticatesWithSecret(*req.TokenEndpointAuthMethod) && authenticatesWithSecret(client.AuthMethod())
+	if req.TokenEndpointAuthMethod != nil && *req.TokenEndpointAuthMethod != client.AuthMethod() && !switchesSecretMethod {
 		return nil, SyncStatus{}, &apierror.Refusal{
 			Code:    "token_endpoint_auth_method_is_fixed",
 			Field:   "token_endpoint_auth_method",
@@ -556,6 +563,13 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	// For array fields, nil means "not provided" while empty slice means "clear the values"
 	if req.Name != "" {
 		client.Name = req.Name
+	}
+	if switchesSecretMethod {
+		// Only a method other than the one the kind implies is stored.
+		client.TokenEndpointAuthMethod = ""
+		if *req.TokenEndpointAuthMethod == AuthMethodSecretBasic {
+			client.TokenEndpointAuthMethod = AuthMethodSecretBasic
+		}
 	}
 	if req.Description != nil {
 		client.Description = *req.Description

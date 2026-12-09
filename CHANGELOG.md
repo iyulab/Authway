@@ -2,6 +2,18 @@
 
 ### Added
 
+- **A client can send its secret as HTTP Basic credentials** — a confidential
+  client could only send its secret in the request body (`client_secret_post`),
+  while RFC 6749 §2.3.1 requires a server that issues secrets to take HTTP
+  Basic, and most OAuth libraries send Basic unless told otherwise; such a
+  client was refused at the token endpoint. `token_endpoint_auth_method` now
+  also takes `client_secret_basic`, which discovery lists. The authorization
+  server takes the method a client is registered with only, so a client
+  registered for Basic is refused the body and the other way round; an update
+  may move a client between the two (its secret stays), and the console offers
+  the choice. Left out, a confidential client still sends its secret in the
+  body.
+
 - **The connections the API holds open can be capped** — the pool opened up to
   100 connections per instance, more than a database server shared with other
   applications can give one of them. `AUTHWAY_DATABASE_MAX_OPEN_CONNS` sets the

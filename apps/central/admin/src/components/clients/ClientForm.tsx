@@ -43,6 +43,10 @@ export function isApplicationAddress(value: string): boolean {
 }
 
 // Client form validation schema
+/** The two ways a confidential client sends its secret (RFC 6749 section 2.3.1). */
+export const SECRET_METHODS = ['client_secret_post', 'client_secret_basic'] as const
+export type SecretMethod = (typeof SECRET_METHODS)[number]
+
 export const clientFormSchema = z.object({
   name: z.string().min(1, { error: () => i18n.t('clients:form.validation.nameRequired') }),
   description: z.string().optional(),
@@ -74,6 +78,8 @@ export const clientFormSchema = z.object({
   skip_logout_consent: z.boolean().optional(),
   // '' = inherit the deployment-wide strategy.
   access_token_strategy: z.enum(['', 'jwt', 'opaque']).optional(),
+  // Where a confidential client sends its secret at the token endpoint.
+  secret_method: z.enum(SECRET_METHODS).optional(),
 }).superRefine((data, ctx) => {
   // Mirrors the server rule (validateRedirectURIRequirement): redirect_uris is
   // mandatory exactly for the grants that redirect the user-agent back.
@@ -162,6 +168,11 @@ export const AVAILABLE_SCOPES = [
   { value: 'offline_access' },
 ]
 
+/** Whether a client sends its secret — and so may move between these two. */
+export function sendsSecret(method: string | undefined): method is SecretMethod {
+  return (SECRET_METHODS as readonly string[]).includes(method ?? '')
+}
+
 export const ACCESS_TOKEN_STRATEGIES = [
   { value: '', key: 'default' },
   { value: 'opaque', key: 'opaque' },
@@ -224,6 +235,9 @@ export const ClientForm: React.FC<ClientFormProps> = ({
           public: initialData.public,
           enabled_auth_providers: initialData.enabled_auth_providers || ['email', 'google'],
           access_token_strategy: initialData.access_token_strategy || '',
+          secret_method: sendsSecret(initialData.token_endpoint_auth_method)
+            ? initialData.token_endpoint_auth_method
+            : 'client_secret_post',
           skip_consent: initialData.skip_consent || false,
           skip_logout_consent: initialData.skip_logout_consent || false,
         }
@@ -235,6 +249,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({
           skip_consent: false,
           skip_logout_consent: false,
           access_token_strategy: '',
+          secret_method: 'client_secret_post',
         },
   })
 
@@ -440,6 +455,17 @@ export const ClientForm: React.FC<ClientFormProps> = ({
         label={t('form.public')}
         description={t('form.publicHelp')}
       />
+
+      {/* How a confidential client sends its secret; a client with a key has none. */}
+      {!isPublic && (!initialData || sendsSecret(initialData.token_endpoint_auth_method)) && (
+        <Select
+          {...register('secret_method')}
+          label={t('form.secretMethod')}
+          options={SECRET_METHODS.map((m) => ({ value: m, label: t(`form.secretMethods.${m}`) }))}
+          helperText={t('form.secretMethodHelp')}
+          error={errors.secret_method?.message}
+        />
+      )}
 
       {/* Authentication Provider Settings */}
       <div className="border-t border-gray-200 pt-4 mt-4">

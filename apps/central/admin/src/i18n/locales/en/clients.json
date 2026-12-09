@@ -179,6 +179,12 @@
     "providersTitle": "Authentication Provider Settings",
     "providersLabel": "Enabled Authentication Providers",
     "cancel": "Cancel",
-    "submit": "Submit"
+    "submit": "Submit",
+    "secretMethod": "Client authentication",
+    "secretMethods": {
+      "client_secret_post": "Secret in the request body (client_secret_post)",
+      "client_secret_basic": "HTTP Basic (client_secret_basic)"
+    },
+    "secretMethodHelp": "How the application sends its secret to the token endpoint. Most OAuth libraries use HTTP Basic by default; the other way is then refused."
   }
 }

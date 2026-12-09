@@ -118,8 +118,8 @@ the client polls and receives a token bound to that approval.
 OpenID CIBA: no ID token is issued (`capabilities.ciba` stays `false`).
 
 **Ask.** `POST /oauth2/approval-requests` on the API (form), with the client's
-authentication as at the token endpoint — `client_secret_post`, or
-`private_key_jwt` with an assertion addressed to the token endpoint (each
+authentication as at the token endpoint — its secret (`client_secret_post` or
+`client_secret_basic`, as registered), or `private_key_jwt` with an assertion addressed to the token endpoint (each
 assertion once):
 
 | Parameter | |

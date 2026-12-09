@@ -175,6 +175,7 @@ export const clientsApi = {
     skip_consent?: boolean
     skip_logout_consent?: boolean
     access_token_strategy?: string
+    token_endpoint_auth_method?: Client['token_endpoint_auth_method']
   }) =>
     api.post<{ message: string; client: Client; credentials: { client_id: string; client_secret: string } }>(route('post', '/api/v1/clients'), data),
 

@@ -5,7 +5,7 @@ namespace Authway.Client;
 /// <summary>An application registered with Authway — an OAuth 2.0 client.</summary>
 /// <param name="Id">Authway's id for the registration, used in administration paths.</param>
 /// <param name="ClientId">The OAuth <c>client_id</c>.</param>
-/// <param name="TokenEndpointAuthMethod"><c>client_secret_post</c>, <c>private_key_jwt</c> or <c>none</c>.</param>
+/// <param name="TokenEndpointAuthMethod"><c>client_secret_post</c>, <c>client_secret_basic</c>, <c>private_key_jwt</c> or <c>none</c>.</param>
 /// <param name="Jwks">The client's public key set, when it authenticates with a key registered here.</param>
 /// <param name="Audience">The resource servers its access tokens are for (their <c>aud</c>).</param>
 /// <param name="AccessTokenStrategy"><c>jwt</c>, <c>opaque</c>, or empty for the deployment's default.</param>

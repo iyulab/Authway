@@ -13,8 +13,12 @@ import (
 const (
 	// AuthMethodNone: a public client proves nothing, and relies on PKCE.
 	AuthMethodNone = "none"
-	// AuthMethodSecret: the client sends the secret it was given.
+	// AuthMethodSecret: the client sends the secret it was given in the
+	// request body — the default for a confidential client.
 	AuthMethodSecret = "client_secret_post"
+	// AuthMethodSecretBasic: the client sends the secret it was given as HTTP
+	// Basic credentials (RFC 6749 section 2.3.1), each half form-urlencoded.
+	AuthMethodSecretBasic = "client_secret_basic"
 	// AuthMethodPrivateKeyJWT: the client signs an assertion with a key whose
 	// public half is registered (RFC 7523). Nothing secret is shared with the
 	// provider.
@@ -32,6 +36,13 @@ func (c *Client) AuthMethod() string {
 	default:
 		return AuthMethodSecret
 	}
+}
+
+// authenticatesWithSecret reports whether method is one by which a client
+// sends the secret it was given. The two differ only in where the secret
+// travels, so a client may move between them.
+func authenticatesWithSecret(method string) bool {
+	return method == AuthMethodSecret || method == AuthMethodSecretBasic
 }
 
 // AuthenticatesWithKey reports whether the client holds a key rather than a
@@ -162,11 +173,11 @@ func (s *service) validateAuthentication(public bool, method string, jwks json.R
 	hasKeys := len(bytes.TrimSpace(jwks)) > 0 && !bytes.Equal(bytes.TrimSpace(jwks), []byte("null"))
 
 	switch method {
-	case "", AuthMethodSecret, AuthMethodNone:
+	case "", AuthMethodSecret, AuthMethodSecretBasic, AuthMethodNone:
 		if method == AuthMethodNone && !public {
 			return Authentication{}, refuseMethod("token_endpoint_auth_method none is for a public client", "Set public: true, or leave the method out: a confidential client is given a secret.")
 		}
-		if method == AuthMethodSecret && public {
+		if authenticatesWithSecret(method) && public {
 			return Authentication{}, refuseMethod("a public client has no secret to authenticate with", "Leave the method out, or register a confidential client.")
 		}
 		if hasKeys || jwksURI != "" {
@@ -181,7 +192,7 @@ func (s *service) validateAuthentication(public bool, method string, jwks json.R
 			return Authentication{}, refuseMethod("a public client cannot authenticate with a key", "A client that can keep a key is a confidential client: set public: false.")
 		}
 	default:
-		return Authentication{}, refuseMethod("token_endpoint_auth_method must be client_secret_post, private_key_jwt or none", "Leave it out for the default: a secret for a confidential client, none for a public one.")
+		return Authentication{}, refuseMethod("token_endpoint_auth_method must be client_secret_post, client_secret_basic, private_key_jwt or none", "Leave it out for the default: a secret for a confidential client, none for a public one.")
 	}
 	if _, known := assertionAlgs[alg]; alg != "" && !known {
 		return Authentication{}, refuseAlg("token_endpoint_auth_signing_alg is not one the provider checks assertions with")
