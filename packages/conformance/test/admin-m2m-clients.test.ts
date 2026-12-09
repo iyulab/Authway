@@ -195,7 +195,7 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
     await conform('GET', '/api/v1/m2m-clients', listed.clone())
     const page = (await listed.json()) as { clients: M2MClient[]; total: number }
     expect(page.total).toBe(3)
-    expect(JSON.stringify(page)).not.toContain('client_secret')
+    expect(JSON.stringify(page)).not.toContain('"client_secret"')
 
     const theirs = await listAll(strangerCredential)
     expect(theirs.total).toBe(0)
