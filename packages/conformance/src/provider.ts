@@ -196,12 +196,13 @@ export class Provider {
    * default sign-in methods; `skipConsent` registers it as an application
    * whose users are not asked for consent.
    */
-  async createPublicClient(options: { signInMethods?: string[]; skipConsent?: boolean; scopes?: string[] } = {}): Promise<TestClient> {
+  async createPublicClient(options: { signInMethods?: string[]; skipConsent?: boolean; scopes?: string[]; jwtAccessTokens?: boolean } = {}): Promise<TestClient> {
     const res = await this.admin('/api/v1/clients', {
       method: 'POST',
       body: JSON.stringify({
         ...(options.signInMethods ? { enabled_auth_providers: options.signInMethods } : {}),
         ...(options.skipConsent ? { skip_consent: true } : {}),
+        ...(options.jwtAccessTokens ? { access_token_strategy: 'jwt' } : {}),
         tenant_id: await this.tenantId(),
         name: `conformance-${randomToken(4)}`,
         public: true,

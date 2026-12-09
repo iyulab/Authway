@@ -17,7 +17,8 @@
   is), gets no session, owes no documents, and its tokens say
   `account_kind: automation`; a tenant allows such accounts with
   `settings.automation_accounts` (off by default). A `person` account gets a
-  ticket only until it first signs in, and while it has no other way in, and the login screen takes it under
+  ticket only until it has a way in of its own (a password, a passkey, a
+  provider account or a proved address), and the login screen takes it under
   «Have a one-time sign-in code?»; from that session the account screen adds a
   passkey or a password. `amr` is `ticket`. Offered when
   `capabilities.administrator_created_accounts` is true; not by the

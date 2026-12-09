@@ -70,7 +70,7 @@ ticket. The same callers may ask as may create the account.
 - It is bound to the account and to one client: it is refused in a login flow
   for another client.
 - An `automation` account may ask for one any time; a `person` account only
-  until it first signs in, and while it has no other way in.
+  until it has a way in of its own.
 - Asking for one and using one are each audited; the ticket itself is never
   logged.
 
@@ -93,9 +93,11 @@ browser's.
   ticket opens one client once and never becomes single sign-on to the others.
 - A tenant's documents are not asked of an `automation` account (it cannot
   agree to anything).
-- A `person` ticket is refused once the account has signed in, its address was
-  proved, or it has another way in: an emailed link needs no stored credential,
-  and an account that has been used or claimed is the person's.
+- A `person` ticket is refused once the account has a way in of its own: a
+  password, a passkey, a provider account or a proved address (an emailed link
+  needs no stored credential). Until then the administrator who created it
+  holds it, and a ticket is its only way back in; the person ends that by
+  adding a passkey or a password.
 
 ## What the application sees
 

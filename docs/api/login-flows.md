@@ -225,8 +225,8 @@ or a tenant service credential with `admin.users:write`).
   authorization request, from any client, asks for a sign-in again. Its tokens
   carry `account_kind: "automation"`; `amr` is `["ticket"]`. Its tenant must
   allow such accounts (`settings.automation_accounts`).
-- A `person` account gets a ticket only until it first signs in, and while it
-  has no other way in; the login
+- A `person` account gets a ticket only until it has a way in of its own (a
+  password, a passkey, a provider account or a proved address); the login
   screen takes it under «Have a one-time sign-in code?». From that session the
   account screen adds a passkey or a password.
 - Every refusal is `401 invalid_credentials`, as for a wrong password.

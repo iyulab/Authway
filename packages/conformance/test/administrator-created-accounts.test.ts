@@ -70,7 +70,7 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     const shown = await provider.admin(`/api/v1/tenants/${tenant}`)
     expect(shown.status).toBe(200)
     restore = (((await shown.json()) as { settings?: Record<string, unknown> }).settings ?? {})
-    client = await provider.createPublicClient({ skipConsent: true })
+    client = await provider.createPublicClient({ skipConsent: true, jwtAccessTokens: true })
     other = await provider.createPublicClient({ skipConsent: true })
   })
 
@@ -102,6 +102,8 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     const id = decodeJwt(outcome.tokens.id_token!)
     expect(id.amr).toEqual(['ticket'])
     expect(id.account_kind).toBe('automation')
+    // A resource server reads it from the access token, at the top level.
+    expect(decodeJwt(outcome.tokens.access_token).account_kind).toBe('automation')
 
     // It leaves no session: the next request, of the same client or another,
     // asks for a sign-in again.
@@ -180,7 +182,7 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     expect(((await suspended.json()) as { code: string }).code).toBe('account_suspended')
   })
 
-  it("gives a person's account a ticket as its first way in only, until it first signs in, and keeps the session", async () => {
+  it("gives a person's account a ticket until it has a way in of its own, and keeps the session", async () => {
     const res = await create(undefined)
     expect(res.status, await res.clone().text()).toBe(201)
     const person = ((await res.json()) as { user: Account }).user
@@ -192,10 +194,8 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     expect(decodeJwt(outcome.tokens.id_token!).account_kind).toBeUndefined()
     expect(await provider.isSignedIn(outcome.browser, other)).toBe(true)
 
-    // Once it has signed in it is the person's: no ticket enters it again.
-    const second = await ticketFor(person.id, client.clientId)
-    expect(second.status).toBe(403)
-    expect(((await second.json()) as { code: string }).code).toBe('ticket_not_allowed')
+    // With no way in of its own yet, a ticket is still its only way back.
+    expect((await ticketFor(person.id, client.clientId)).status).toBe(201)
 
     // A person who has a way in gets no ticket.
     const invited = await provider.inviteAndAccept()
