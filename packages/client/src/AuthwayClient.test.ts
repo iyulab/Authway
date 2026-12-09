@@ -360,6 +360,23 @@ describe('an error at the redirect URI', () => {
   })
 })
 
+describe('audience', () => {
+  const requested = async (overrides: Partial<AuthwayConfig>, login: Record<string, string> = {}) => {
+    const browser = fakeBrowser()
+    const client = new AuthwayClient({ ...config('memory'), ...overrides })
+    await client.waitForReady()
+    await client.loginWithRedirect(login)
+    return browser.location.sentTo!.searchParams.getAll('audience')
+  }
+
+  it('names the configured APIs in the authorization request, and none when there are none', async () => {
+    expect(await requested({})).toEqual([])
+    expect(await requested({ audience: 'https://orders.example' })).toEqual(['https://orders.example'])
+    expect(await requested({ audience: 'https://orders.example https://billing.example' })).toEqual(['https://orders.example https://billing.example'])
+    expect(await requested({ audience: 'https://orders.example' }, { audience: 'https://billing.example' })).toEqual(['https://billing.example'])
+  })
+})
+
 describe('useRefreshTokens', () => {
   const requestedScope = async (overrides: Partial<AuthwayConfig>) => {
     const browser = fakeBrowser()

@@ -186,6 +186,18 @@
 
 ### Changed
 
+- **`@authway/client`: `audience` reaches the authorization request** — the
+  configured `audience` was kept but never sent, so a token was always for
+  every API the client is registered for. It is now the request's `audience`
+  (APIs separated by spaces), and a `loginWithRedirect` / `loginWithPopup`
+  option of the same name overrides it for one sign-in.
+
+- **`@authway/client`: `getAccessToken` takes only `ignoreCache`** — its
+  `audience`, `scope` and `timeoutInSeconds` options did nothing: a renewed
+  token keeps the APIs and scopes of the sign-in, whatever the refresh request
+  names. Remove them from calls; to get a token for other APIs, sign in with
+  another `audience`.
+
 - **Mail is worded in the language of the request, English by default** — a
   request without `Accept-Language` (a script, a server-to-server call) now gets
   English mail where it used to get Korean. `mail.Render` chooses the best

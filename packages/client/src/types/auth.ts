@@ -136,21 +136,6 @@ export interface GetTokenOptions {
    * Force token refresh even if not expired
    */
   ignoreCache?: boolean
-
-  /**
-   * Custom audience for this token request
-   */
-  audience?: string
-
-  /**
-   * Custom scope for this token request
-   */
-  scope?: string
-
-  /**
-   * Timeout for the request (milliseconds)
-   */
-  timeoutInSeconds?: number
 }
 
 /**

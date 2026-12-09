@@ -32,7 +32,10 @@ export interface AuthwayConfig {
   redirectUri?: string
 
   /**
-   * API audience identifier
+   * The APIs the access token is for, separated by spaces — each one the
+   * client is registered for. Sent as the authorization request's `audience`;
+   * left out, the token is for every API the client is registered for. The
+   * token keeps them when it is renewed.
    */
   audience?: string
 

@@ -68,7 +68,7 @@ interface AuthwayConfig {
   issuer?: string             // OIDC issuer (default: discovered from domain)
   redirectUri?: string        // Redirect URI (default: window.location.origin)
   scope?: string              // OAuth scopes (default: 'openid profile email')
-  audience?: string           // Token audience
+  audience?: string           // The APIs the token is for, separated by spaces (default: all the client is registered for)
   cacheLocation?: 'memory' | 'sessionstorage' | 'localstorage'  // Where tokens are kept (default: 'sessionstorage')
   useRefreshTokens?: boolean  // Ask for a refresh token (default: false)
 }
@@ -226,10 +226,10 @@ interface User {
 Get a valid access token.
 
 ```typescript
-await client.getAccessToken(): Promise<string>
+await client.getAccessToken(options?: { ignoreCache?: boolean }): Promise<string>
 ```
 
-Returns the cached token while it is valid; otherwise refreshes it with the refresh token first. It never returns `null`: with no valid token and no refresh token it throws `LoginRequiredError`; if the token endpoint refuses the refresh, the call rejects with that request's error (`ApiError`, or `TimeoutError`).
+Returns the cached token while it is valid (`ignoreCache` renews it anyway); otherwise refreshes it with the refresh token first. A renewed token is for the same APIs (`audience`) and scopes as the one signed in with — to get a token for other APIs, sign in again with another `audience`. It never returns `null`: with no valid token and no refresh token it throws `LoginRequiredError`; if the token endpoint refuses the refresh, the call rejects with that request's error (`ApiError`, or `TimeoutError`).
 
 ##### `logout()`
 

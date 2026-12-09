@@ -758,6 +758,7 @@ export class AuthwayClient {
       response_type: 'code',
       redirect_uri: redirectUri,
       scope: this.config.scope,
+      audience: this.config.audience,
       state: pkce.state,
       nonce: pkce.nonce,
       code_challenge: pkce.codeChallenge,
