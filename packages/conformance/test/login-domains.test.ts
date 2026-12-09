@@ -18,7 +18,7 @@ interface LoginDomain {
 // A tenant registers a host for its login screen and proves it controls it
 // with a DNS record; a client that names a proved host has its sign-in and
 // consent screens open there. These scenarios hold the parts no DNS record is
-// needed for: what a tenant may register, that a host belongs to one tenant,
+// needed for: what a tenant may register, that registering claims nothing,
 // that an unproved host is never used, and what a client may name.
 describe.skipIf(!(await provider.offers('login_domains')))('login domains', () => {
   let tenant: string
@@ -51,7 +51,7 @@ describe.skipIf(!(await provider.offers('login_domains')))('login domains', () =
     if (otherTenant) await provider.admin(`/api/v1/tenants/${otherTenant}`, { method: 'DELETE' })
   })
 
-  it('registers a host with the record that proves it, and gives it to one tenant only', async () => {
+  it('registers a host with the record that proves it, and lets no registration keep another tenant out', async () => {
     const res = await add(tenant, host.toUpperCase())
     expect(res.status).toBe(201)
     const d = (await res.json()) as LoginDomain
@@ -61,12 +61,13 @@ describe.skipIf(!(await provider.offers('login_domains')))('login domains', () =
     expect(d.record_type).toBe('TXT')
     expect(d.record_value.length).toBeGreaterThan(20)
 
-    // Registering it again changes nothing; another tenant cannot have it.
+    // Registering it again changes nothing; another tenant registering it gets
+    // a challenge of its own — whoever proves the host has it.
     const again = await add(tenant, host)
     expect(((await again.json()) as LoginDomain).record_value).toBe(d.record_value)
-    const taken = await add(otherTenant, host)
-    expect(taken.status).toBe(409)
-    expect(((await taken.json()) as { code: string }).code).toBe('host_taken')
+    const other = await add(otherTenant, host)
+    expect(other.status).toBe(201)
+    expect(((await other.json()) as LoginDomain).record_value).not.toBe(d.record_value)
 
     const listed = await provider.admin(domains(tenant))
     await conform('GET', '/api/v1/tenants/{id}/login-domains', listed.clone())

@@ -92,7 +92,7 @@ func (h *Handler) Add(c *fiber.Ctx) error {
 	case errors.As(err, &invalid):
 		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_host", invalid.Reason, fiber.Map{"field": "host"})
 	case errors.Is(err, ErrTaken):
-		return apierror.Refuse(c, fiber.StatusConflict, "host_taken", "The host is registered to another tenant")
+		return apierror.Refuse(c, fiber.StatusConflict, "host_taken", "Another tenant proved it controls the host")
 	case err != nil:
 		h.logger.Error("Failed to register a login domain", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to register the host")
@@ -111,6 +111,8 @@ func (h *Handler) Verify(c *fiber.Ctx) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "The tenant has no such login domain")
+	case errors.Is(err, ErrTaken):
+		return apierror.Refuse(c, fiber.StatusConflict, "host_taken", "Another tenant proved it controls the host")
 	case errors.Is(err, ErrNotProved):
 		return apierror.Refuse(c, fiber.StatusConflict, "not_proved",
 			"No TXT record at "+ChallengePrefix+d.Host+" holds the challenge; publish it and verify again")

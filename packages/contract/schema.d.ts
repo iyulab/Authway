@@ -1611,8 +1611,9 @@ export interface paths {
          * @description Records the host with a new challenge and answers with the TXT
          *     record to publish (`record_name`, `record_value`); the host is not
          *     used until it is proved (`…/verify`). Registering a host the tenant
-         *     already holds answers it unchanged. A host belongs to one tenant: one
-         *     another tenant registered is `409 host_taken`. An IP address, a name
+         *     already holds answers it unchanged. Registering claims nothing — any
+         *     tenant may register a host, each with its own challenge; the host
+         *     belongs to the tenant that proves it (`…/verify`). An IP address, a name
          *     with one label, `localhost` and the deployment's own hosts (its login
          *     screen's, its API's, its issuer's) are `400 invalid_host`. The console's
          *     own tenant has none (`403 not_allowed`).
@@ -1665,10 +1666,13 @@ export interface paths {
          * @description Reads the TXT record at `record_name` now. When one of its values is
          *     `record_value`, the host is proved and the screens of the clients
          *     that name it open there; otherwise `409 not_proved` (and a host
-         *     proved before is no longer). The DNS that cannot be read is `502
-         *     lookup_failed`. A proved host is read again at most once a day, when
-         *     a flow is about to use it; when the record is gone the host stops
-         *     being proved.
+         *     proved before is no longer). A host is proved for one tenant at a
+         *     time: while another tenant's record for it is still published, `409
+         *     host_taken`; once that record is gone, this proof ends the other. The
+         *     DNS that cannot be read is `502 lookup_failed`. A proved host is read
+         *     again at most once a day, when a flow is about to use it; when the
+         *     record is gone the host stops being proved, and when the record
+         *     cannot be read for four days since it was last read, too.
          */
         post: operations["verifyTenantLoginDomain"];
         delete?: never;
@@ -6121,7 +6125,6 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
         };
     };
     removeTenantLoginDomain: {

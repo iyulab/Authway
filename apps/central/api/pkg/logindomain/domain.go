@@ -24,6 +24,11 @@ const ChallengePrefix = "_authway-challenge."
 // again.
 const RecheckAfter = 24 * time.Hour
 
+// ProofLapsesAfter is how long a proof lasts without being read: a host whose
+// record could not be read for this long (a DNS that keeps failing) stops
+// being proved, as if the record were gone.
+const ProofLapsesAfter = RecheckAfter + 72*time.Hour
+
 // Domain is a host a tenant registered for its login screen.
 type Domain struct {
 	ID        uuid.UUID  `json:"-" gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
@@ -64,8 +69,8 @@ func ViewOf(d *Domain) View {
 }
 
 var (
-	// ErrTaken: another tenant holds the host.
-	ErrTaken = errors.New("the host is registered to another tenant")
+	// ErrTaken: another tenant proved it controls the host.
+	ErrTaken = errors.New("another tenant proved it controls the host")
 	// ErrNotFound: the tenant has no such host.
 	ErrNotFound = errors.New("no such login domain")
 	// ErrNotProved: the record was not found with the challenge.
@@ -145,7 +150,11 @@ func newChallenge() (string, error) {
 }
 
 // Register records host for tenantID with a new challenge. Registering a host
-// the tenant already holds returns it unchanged.
+// the tenant already holds returns it unchanged. Any number of tenants may
+// register a host, each with its own challenge: a registration claims
+// nothing, so no one can keep the host's owner out by registering it first,
+// and a domain's new owner can register it while its old owner's proof still
+// stands. The host belongs to the tenant that proves it (Verify).
 func (s *Store) Register(ctx context.Context, tenantID uuid.UUID, host string) (*Domain, error) {
 	h, err := NormalizeHost(host)
 	if err != nil {
@@ -159,21 +168,30 @@ func (s *Store) Register(ctx context.Context, tenantID uuid.UUID, host string) (
 		return nil, err
 	}
 	d := &Domain{TenantID: tenantID, Host: h, Challenge: challenge}
-	res := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "host"}}, DoNothing: true}).Create(d)
+	res := s.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "tenant_id"}, {Name: "host"}}, DoNothing: true,
+	}).Create(d)
 	if res.Error != nil {
 		return nil, res.Error
 	}
 	if res.RowsAffected == 1 {
 		return d, nil
 	}
-	var existing Domain
-	if err := s.db.WithContext(ctx).Where("host = ?", h).First(&existing).Error; err != nil {
+	return s.Get(ctx, tenantID, h)
+}
+
+// provedByAnother returns another tenant's proved registration of host, if
+// there is one.
+func (s *Store) provedByAnother(ctx context.Context, tenantID uuid.UUID, host string) (*Domain, error) {
+	var d Domain
+	err := s.db.WithContext(ctx).Where("host = ? AND tenant_id <> ? AND proved_at IS NOT NULL", host, tenantID).First(&d).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
-	if existing.TenantID != tenantID {
-		return nil, ErrTaken
-	}
-	return &existing, nil
+	return &d, nil
 }
 
 // List returns the tenant's hosts.
@@ -234,7 +252,9 @@ func (s *Store) present(ctx context.Context, d *Domain) (bool, error) {
 }
 
 // Verify reads the proof now and records the answer. ErrNotProved when the
-// record is not there.
+// record is not there. A host proves for one tenant at a time: while another
+// tenant's proof of it still holds, ErrTaken; when that proof is gone (the
+// domain changed hands), it ends and this one takes its place.
 func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*Domain, error) {
 	d, err := s.Get(ctx, tenantID, host)
 	if err != nil {
@@ -243,6 +263,25 @@ func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*D
 	ok, err := s.present(ctx, d)
 	if err != nil {
 		return nil, err
+	}
+	if ok {
+		other, err := s.provedByAnother(ctx, tenantID, d.Host)
+		if err != nil {
+			return nil, err
+		}
+		if other != nil {
+			still, err := s.present(ctx, other)
+			if err != nil {
+				return nil, err
+			}
+			if still {
+				return nil, ErrTaken
+			}
+			if err := s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", other.ID).
+				Update("proved_at", nil).Error; err != nil {
+				return nil, err
+			}
+		}
 	}
 	now := s.now()
 	d.CheckedAt = &now
@@ -255,6 +294,9 @@ func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*D
 	}
 	if err := s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", d.ID).
 		Updates(map[string]any{"proved_at": d.ProvedAt, "checked_at": d.CheckedAt}).Error; err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(err.Error(), "uq_login_domains_proved_host") {
+			return nil, ErrTaken // another tenant proved it at the same moment
+		}
 		return nil, err
 	}
 	if !ok {
@@ -267,8 +309,9 @@ func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*D
 // is host shows its screen: host while its proof holds, "" (the deployment's
 // own screen) otherwise. A proof older than RecheckAfter is read again first;
 // when the record is gone the host stops being proved. When the record cannot
-// be read at all the last answer stands, so a resolver outage does not move
-// every flow.
+// be read the last answer stands for a while, so a resolver outage does not
+// move every flow — but not past ProofLapsesAfter since it was last read,
+// after which the host stops being proved as if the record were gone.
 func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string) string {
 	if host == "" {
 		return ""
@@ -282,6 +325,10 @@ func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string)
 	}
 	ok, err := s.present(ctx, d)
 	if err != nil {
+		if s.lapsed(d) {
+			_ = s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", d.ID).Update("proved_at", nil).Error
+			return ""
+		}
 		return d.Host
 	}
 	now := s.now()
@@ -296,15 +343,26 @@ func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string)
 	return d.Host
 }
 
+// lapsed reports whether d's proof has gone unread for ProofLapsesAfter.
+func (s *Store) lapsed(d *Domain) bool {
+	last := d.ProvedAt
+	if d.CheckedAt != nil {
+		last = d.CheckedAt
+	}
+	return last == nil || s.now().Sub(*last) >= ProofLapsesAfter
+}
+
 // ProvedOrigin reports whether origin is https://<host> for a proved login
-// domain.
+// domain whose proof was read within ProofLapsesAfter.
 func (s *Store) ProvedOrigin(origin string) (bool, error) {
 	host, ok := strings.CutPrefix(origin, "https://")
 	if !ok || host == "" || strings.ContainsAny(host, "/:") {
 		return false, nil
 	}
 	var n int64
-	err := s.db.Model(&Domain{}).Where("host = ? AND proved_at IS NOT NULL", host).Count(&n).Error
+	err := s.db.Model(&Domain{}).
+		Where("host = ? AND proved_at IS NOT NULL AND checked_at > ?", host, s.now().Add(-ProofLapsesAfter)).
+		Count(&n).Error
 	return n > 0, err
 }
 

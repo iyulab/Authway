@@ -99,30 +99,98 @@ func TestNormalizeHost(t *testing.T) {
 	}
 }
 
-func TestRegister_AHostBelongsToOneTenantAndNeverTheDeployments(t *testing.T) {
+// Registering claims nothing: a tenant that registers a host first cannot
+// keep its owner out. The host belongs to the tenant that proves it, and a
+// proof that still holds keeps everyone else out.
+func TestRegister_AHostBelongsToTheTenantThatProvesIt(t *testing.T) {
 	db := setupPostgres(t)
 	ctx := context.Background()
-	s := NewStore(db, &fakeDNS{records: map[string][]string{}}, "auth.example.com", "api.example.com")
-	a, b := fixtureTenant(t, db), fixtureTenant(t, db)
+	dns := &fakeDNS{records: map[string][]string{}}
+	s := NewStore(db, dns, "auth.example.com", "api.example.com")
+	squatter, owner, late := fixtureTenant(t, db), fixtureTenant(t, db), fixtureTenant(t, db)
 	host := uniqueHost()
 
-	first, err := s.Register(ctx, a, host)
+	first, err := s.Register(ctx, squatter, host)
 	if err != nil {
 		t.Fatalf("register: %v", err)
 	}
-	again, err := s.Register(ctx, a, host)
+	again, err := s.Register(ctx, squatter, host)
 	if err != nil || again.Challenge != first.Challenge {
 		t.Errorf("registering again: %v, challenge changed %v", err, again.Challenge != first.Challenge)
 	}
-	if _, err := s.Register(ctx, b, host); !errors.Is(err, ErrTaken) {
-		t.Errorf("another tenant registering the host: %v, want ErrTaken", err)
+	mine, err := s.Register(ctx, owner, host)
+	if err != nil {
+		t.Fatalf("the owner registering a host another tenant registered first: %v", err)
 	}
+	if mine.Challenge == first.Challenge {
+		t.Fatal("two tenants were given the same challenge")
+	}
+	dns.publish(ChallengePrefix+host, mine.Challenge)
+	if _, err := s.Verify(ctx, owner, host); err != nil {
+		t.Fatalf("the owner proving it: %v", err)
+	}
+	if _, err := s.Verify(ctx, squatter, host); !errors.Is(err, ErrNotProved) {
+		t.Errorf("the squatter: %v, want ErrNotProved", err)
+	}
+	lateReg, err := s.Register(ctx, late, host)
+	if err != nil {
+		t.Fatalf("registering a host another tenant proved: %v", err)
+	}
+	dns.publish(ChallengePrefix+host, mine.Challenge, lateReg.Challenge)
+	if _, err := s.Verify(ctx, late, host); !errors.Is(err, ErrTaken) {
+		t.Errorf("proving a host while another tenant's proof holds: %v, want ErrTaken", err)
+	}
+	if got := s.ScreenHost(ctx, squatter, host); got != "" {
+		t.Errorf("the squatter's clients open screens at %q", got)
+	}
+
 	var invalid *InvalidError
-	if _, err := s.Register(ctx, a, "API.example.com"); !errors.As(err, &invalid) {
+	if _, err := s.Register(ctx, owner, "API.example.com"); !errors.As(err, &invalid) {
 		t.Errorf("the deployment's own host: %v, want refused", err)
 	}
-	if !s.Belongs(ctx, a, host) || s.Belongs(ctx, b, host) {
+	if !s.Belongs(ctx, owner, host) || s.Belongs(ctx, fixtureTenant(t, db), host) {
 		t.Error("Belongs does not follow the registration")
+	}
+}
+
+// When a domain changes hands, the new owner's proof ends the old one's; while
+// the old proof holds, it does not.
+func TestVerify_ADomainThatChangedHandsMovesToItsNewOwner(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	dns := &fakeDNS{records: map[string][]string{}}
+	s := NewStore(db, dns)
+	before, after := fixtureTenant(t, db), fixtureTenant(t, db)
+	host := uniqueHost()
+	old, _ := s.Register(ctx, before, host)
+	dns.publish(ChallengePrefix+host, old.Challenge)
+	if _, err := s.Verify(ctx, before, host); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.Register(ctx, before, host)
+	if err != nil || next.Challenge != old.Challenge {
+		t.Fatalf("re-registering a proved host: %v", err)
+	}
+	// The new owner registers while the old proof still stands ...
+	mine, err := s.Register(ctx, after, host)
+	if err != nil {
+		t.Fatalf("the new owner registering: %v", err)
+	}
+	// ... and cannot prove it while the old record is there ...
+	dns.publish(ChallengePrefix+host, old.Challenge, mine.Challenge)
+	if _, err := s.Verify(ctx, after, host); !errors.Is(err, ErrTaken) {
+		t.Fatalf("both records published: %v, want ErrTaken", err)
+	}
+	// ... but once it is gone, the proof moves.
+	dns.publish(ChallengePrefix+host, mine.Challenge)
+	if _, err := s.Verify(ctx, after, host); err != nil {
+		t.Fatalf("the old record gone: %v", err)
+	}
+	if got := s.ScreenHost(ctx, before, host); got != "" {
+		t.Errorf("the old owner still opens screens at %q", got)
+	}
+	if got := s.ScreenHost(ctx, after, host); got != host {
+		t.Errorf("the new owner: %q, want the host", got)
 	}
 }
 
@@ -185,8 +253,23 @@ func TestVerify_ProvesOnlyWithTheChallengeAndScreensFollowTheProof(t *testing.T)
 	if got := s.ScreenHost(ctx, tenantID, host); got != host {
 		t.Fatalf("outage: %q, want the host kept", got)
 	}
-	// ... and a record that is gone ends it: the domain changed hands.
+	// ... but not for ever: a proof that cannot be read for ProofLapsesAfter
+	// ends, and the origin is no longer admitted either.
+	now = now.Add(ProofLapsesAfter)
+	if ok, _ := s.ProvedOrigin("https://" + host); ok {
+		t.Fatal("an origin is admitted on a proof not read for too long")
+	}
+	if got := s.ScreenHost(ctx, tenantID, host); got != "" {
+		t.Fatalf("outage past the limit: %q, want the deployment's screen", got)
+	}
+	// Proved again, a record that is gone ends it: the domain changed hands.
 	dns.down = false
+	dns.publish(name, d.Challenge)
+	if _, err := s.Verify(ctx, tenantID, host); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(RecheckAfter + time.Minute)
+	dns.withdraw(name)
 	if got := s.ScreenHost(ctx, tenantID, host); got != "" {
 		t.Fatalf("record gone: %q, want the deployment's screen", got)
 	}

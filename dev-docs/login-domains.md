@@ -45,15 +45,22 @@ flowchart LR
   challenge for this registration.
 - `POST /api/v1/tenants/{id}/login-domains/{host}/verify` reads that record and
   marks the host proved when the value is there.
-- A host belongs to one tenant across the deployment. Registering one another
-  tenant holds is refused, proved or not, so a tenant cannot queue a claim on a
-  host it is about to lose.
+- A host belongs to the tenant that proves it. Registering claims nothing: any
+  tenant may register any host, each with its own challenge, so registering a
+  host first cannot keep its owner out, and a domain's new owner can register
+  it while the old owner's proof still stands. Only one tenant's proof of a host
+  holds at a time: proving a host while another tenant's record is still
+  published is refused (`host_taken`); once that record is gone, the new proof
+  ends the old one.
 - Refused outright: an IP address, a host without a dot, `localhost`, and the
   deployment's own hosts — the login UI's, the API's and the issuer's.
 - Proof lapses. A proved host is read again at most once a day, when a flow is
   about to use it; when the record is gone the host is no longer proved and
   flows go to the deployment's own screen. A domain that changed hands therefore
-  stops receiving sign-ins within a day.
+  stops receiving sign-ins within a day. When the record cannot be read (the
+  DNS fails), the last answer stands, but not for more than four days since the
+  proof was last read: after that the host is no longer proved, and its page is
+  no longer admitted to the API either.
 
 ## Using it
 

@@ -300,8 +300,10 @@ From then on the client's sign-in and consent screens open at
 routes without cookies, and passkeys are not offered there (they belong to
 the deployment's login screen host). Sign-out, device codes and pages opened
 from mail stay on the deployment's screen. A proved host is read again at most
-once a day; when its record is gone, flows go back to the deployment's screen.
-A host belongs to one tenant (`409 host_taken`), and IP addresses, single-label
+once a day; when its record is gone (or cannot be read for four days), flows go
+back to the deployment's screen. Registering a host claims nothing; it belongs
+to the tenant that proves it, and proving one while another tenant's record is
+still published is `409 host_taken`. IP addresses, single-label
 names and the deployment's own hosts are `400 invalid_host`. Deleting a host
 (`DELETE …/login-domains/{host}`) clears it from the clients that named it.
 

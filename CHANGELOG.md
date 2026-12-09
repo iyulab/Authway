@@ -9,9 +9,11 @@
   (`login_domain`) has its sign-in and consent screens open at
   `https://<host>`, which may call the login and consent flow routes from a
   browser without cookies, and is not offered passkeys there. A host belongs to
-  one tenant; IP addresses, single-label names and the deployment's own hosts
-  are refused. A proved host is read again at most once a day, and one whose
-  record is gone stops being used. Sign-out, device codes and pages opened from
+  the tenant that proves it — registering claims nothing, so no tenant can
+  keep a host's owner out by registering it first; IP addresses, single-label
+  names and the deployment's own hosts are refused. A proved host is read again
+  at most once a day; one whose record is gone, or cannot be read for four
+  days, stops being used. Sign-out, device codes and pages opened from
   mail stay on the deployment's own screen. Capabilities say `login_domains`.
   Not offered by the single-tenant edition.
 - **An administrator can create an account without an invitation mail, and
