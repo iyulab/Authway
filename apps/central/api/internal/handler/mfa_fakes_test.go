@@ -227,6 +227,7 @@ func (f *fakeClientService) GetByClientID(clientID string) (*client.Client, erro
 	return nil, fmt.Errorf("client not found")
 }
 func (f *fakeClientService) InForce(c *client.Client) bool { return c.Active }
+func (f *fakeClientService) Enabled(c *client.Client) bool { return c.Active }
 func (f *fakeClientService) TenantTurned(uuid.UUID, bool) error {
 	return fmt.Errorf("not implemented")
 }

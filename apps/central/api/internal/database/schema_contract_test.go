@@ -14,6 +14,7 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/email"
@@ -187,6 +188,9 @@ func TestSchemaContract_FeatureModels(t *testing.T) {
 		{"tenant_m2m_policy", &m2m.Policy{
 			TenantID: tenantID, MaxClients: &maxM2M, MaxLifetimeSeconds: &maxM2M, UpdatedAt: time.Now(),
 		}, "tenant_m2m_policy"},
+		{"tenant_client_metadata_policy", &clientdoc.StoredPolicy{
+			TenantID: tenantID, Prefixes: []string{"https://client.example.test/"}, Audience: []string{"https://api.example.test"}, Scopes: []string{"openid"}, UpdatedAt: time.Now(),
+		}, "tenant_client_metadata_policy"},
 		{"m2m_client", &m2m.Client{
 			ID: uuid.New(), TenantID: tenantID, HydraClientID: "authway_m2m_" + uuid.New().String()[:8], Name: "contract",
 			Audience: []string{"https://contract.example.test"}, Scopes: []string{"a"}, Metadata: m2m.Metadata{"k": "v"},
@@ -284,7 +288,7 @@ func mappedModels() []any {
 		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &claims.UserClaim{},
 		&webhook.Webhook{}, &webhook.WebhookDelivery{},
 		&terms.Document{}, &terms.Acceptance{},
-		&m2m.Resource{}, &m2m.Policy{}, &m2m.Client{},
+		&m2m.Resource{}, &m2m.Policy{}, &m2m.Client{}, &clientdoc.StoredPolicy{},
 		&delegation.Grant{}, &delegation.SigningKey{}, &delegation.Approval{},
 		&console.Membership{},
 		&console.SupportAccess{},

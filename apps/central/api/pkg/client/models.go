@@ -36,6 +36,19 @@ type Client struct {
 	// SystemKindConsole); empty for every other client.
 	SystemKind string `json:"-" gorm:"column:system_kind;default:null"`
 
+	// MetadataDocumentReadAt is when the registration was last read from the
+	// client's metadata document (its client_id is that document's address —
+	// see pkg/clientdoc); nil for a client an administrator registered.
+	// MetadataDocumentFreshUntil is when the document is to be read again;
+	// MetadataDocumentRefusedAt is set while the document, read last, refused
+	// the client.
+	MetadataDocumentReadAt     *time.Time `json:"metadata_document_read_at" gorm:"column:metadata_document_read_at"`
+	MetadataDocumentFreshUntil *time.Time `json:"-" gorm:"column:metadata_document_fresh_until"`
+	MetadataDocumentRefusedAt  *time.Time `json:"-" gorm:"column:metadata_document_refused_at"`
+	// MetadataDocumentPorts are the localhost redirect URIs with a port such
+	// a client used, each with when it was last used (Unix seconds).
+	MetadataDocumentPorts map[string]int64 `json:"-" gorm:"column:metadata_document_ports;serializer:json;type:jsonb"`
+
 	// Client-specific Google OAuth (optional - if enabled, uses client settings; otherwise uses Authway common OAuth)
 	GoogleOAuthEnabled bool    `json:"google_oauth_enabled" gorm:"column:google_oauth_enabled;default:false"`
 	GoogleClientID     *string `json:"-" gorm:"column:google_client_id;null"`
@@ -298,6 +311,10 @@ type CreateClientRequest struct {
 	// functions); a request body cannot carry them.
 	System     bool   `json:"-"`
 	SystemKind string `json:"-"`
+	// FromMetadataDocument is set only by pkg/clientdoc: the client_id is the
+	// address of the client's metadata document, a form no request body may
+	// choose.
+	FromMetadataDocument bool `json:"-"`
 
 	// TenantID names the tenant in the body; the X-Tenant-ID header may name
 	// it instead, and when both do they must agree (the handler settles it).

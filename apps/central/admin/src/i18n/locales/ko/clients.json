@@ -4,7 +4,8 @@
     "inactive": "비활성",
     "public": "공개",
     "confidential": "기밀",
-    "system": "시스템"
+    "system": "시스템",
+    "fromDocument": "문서로 등록됨"
   },
   "list": {
     "title": "OAuth 클라이언트 관리",

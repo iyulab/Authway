@@ -136,6 +136,11 @@ const ClientsPage: React.FC = () => {
                           {t('badge.system')}
                         </Badge>
                       )}
+                      {client.metadata_document_read_at && (
+                        <Badge variant="default" size="sm">
+                          {t('badge.fromDocument')}
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-sm text-gray-500 font-mono">{client.client_id}</p>
                     {client.description && (

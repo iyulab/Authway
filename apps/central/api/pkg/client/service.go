@@ -47,8 +47,11 @@ type Service interface {
 	// DeleteSystemClients removes the clients Authway registered for a
 	// tenant, when the tenant is deleted.
 	DeleteSystemClients(tenantID uuid.UUID) error
-	// InForce reports whether a client may be used: it is on, and so is its
-	// tenant.
+	// Enabled reports whether a client is on, and so is its tenant.
+	Enabled(c *Client) bool
+	// InForce reports whether a client may be used: it is enabled and, when
+	// it was registered from its metadata document, that document still
+	// vouches for it (VouchedBy).
 	InForce(c *Client) bool
 	// TenantTurned registers the tenant's clients with the authorization
 	// server anew after the tenant was turned off or on; turned off, it also
@@ -66,6 +69,19 @@ type service struct {
 	names    outbound.Resolver
 	// onDeleted is told the client_id of each deleted client (OnDeleted).
 	onDeleted func(clientID string)
+	// vouches says whether a client registered from its metadata document
+	// may still be used (VouchedBy).
+	vouches func(c *Client) bool
+}
+
+// VouchedBy has the service ask vouches whether a client registered from
+// its metadata document may still be used — the tenant still trusts its
+// address and its document, read last, still describes it (pkg/clientdoc).
+// The sign-in steps, the token hook and introspection all ask InForce, so a
+// client the document no longer vouches for gets nothing, whichever endpoint
+// it calls.
+func VouchedBy(vouches func(c *Client) bool) Option {
+	return func(s *service) { s.vouches = vouches }
 }
 
 // Option adjusts a client service.
@@ -103,7 +119,7 @@ func newService(db *gorm.DB, logger *zap.Logger, hydraClient *hydra.Client) *ser
 func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials, error) {
 	// Reject internally inconsistent client configurations up-front
 	// (e.g. the ASP.NET-on-PKCE foot-gun — see validation.go).
-	if cerr := validateClientConfig(req.Public, req.ClientSecret, req.GrantTypes, req.RedirectURIs, req.AllowedOrigins); cerr != nil {
+	if cerr := validateClientConfig(req.Public, req.ClientSecret, req.GrantTypes, req.RedirectURIs, req.AllowedOrigins, req.FromMetadataDocument); cerr != nil {
 		return nil, nil, cerr
 	}
 	if cerr := validateDelegation(req.Public, req.GrantTypes, req.Scopes); cerr != nil {
@@ -115,7 +131,7 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 	if cerr := validateAudience(req.Audience); cerr != nil {
 		return nil, nil, cerr
 	}
-	if cerr := validateChosenClientID(req.ClientID); cerr != nil {
+	if cerr := validateChosenClientID(req.ClientID, req.FromMetadataDocument); cerr != nil {
 		return nil, nil, cerr
 	}
 	if cerr := validateApplicationURI("initiate_login_uri", req.InitiateLoginURI); cerr != nil {
@@ -279,6 +295,12 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 		Active:       true,
 		System:       req.System,
 		SystemKind:   req.SystemKind,
+	}
+	if req.FromMetadataDocument {
+		// Marked in the same row it is created with: a client from a document
+		// is never taken for one an administrator registered.
+		read := time.Now()
+		client.MetadataDocumentReadAt = &read
 	}
 
 	// The client's own provider apps: what is given is stored, as a change
@@ -470,7 +492,7 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	// Update doesn't expose client_secret; pass "" so the secret-on-public check
 	// doesn't reject toggling a confidential client to public (the secret stays
 	// in the DB but Hydra will be configured with token_endpoint_auth_method=none).
-	if cerr := validateClientConfig(mergedPublic, "", mergedGrants, mergedRedirects, mergedOrigins); cerr != nil {
+	if cerr := validateClientConfig(mergedPublic, "", mergedGrants, mergedRedirects, mergedOrigins, client.MetadataDocumentReadAt != nil); cerr != nil {
 		return nil, SyncStatus{}, cerr
 	}
 	mergedScopes := []string(client.Scopes)
@@ -1020,8 +1042,18 @@ func (s *service) tenantOn(tenantID uuid.UUID) bool {
 	return active[0]
 }
 
-func (s *service) InForce(c *Client) bool {
+func (s *service) Enabled(c *Client) bool {
 	return c.Active && s.tenantOn(c.TenantID)
+}
+
+func (s *service) InForce(c *Client) bool {
+	if !s.Enabled(c) {
+		return false
+	}
+	if c.MetadataDocumentReadAt != nil {
+		return s.vouches != nil && s.vouches(c)
+	}
+	return true
 }
 
 // registration is what the authorization server is to hold for c: the

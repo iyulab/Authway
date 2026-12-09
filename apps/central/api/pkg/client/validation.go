@@ -22,7 +22,11 @@ import (
 // `/signin-oidc` with Hydra `invalid_client` because ASP.NET sends
 // `client_secret_post` while the registered method is `none`. Catching the
 // mismatch at registration is much cheaper than debugging the runtime symptom.
-func validateClientConfig(public bool, clientSecret string, grantTypes []string, redirectURIs []string, allowedOrigins []string) *apierror.Refusal {
+//
+// fromDocument says the client is registered from its metadata document
+// (pkg/clientdoc), not set up by an administrator: the browser origins an
+// administrator is reminded of are not asked of it.
+func validateClientConfig(public bool, clientSecret string, grantTypes []string, redirectURIs []string, allowedOrigins []string, fromDocument bool) *apierror.Refusal {
 	gt := normalizeGrantTypes(grantTypes)
 
 	if cerr := validateGrantTypes(gt); cerr != nil {
@@ -57,7 +61,7 @@ func validateClientConfig(public bool, clientSecret string, grantTypes []string,
 
 		// authorization_code in a browser context needs CORS allow-list. A
 		// native app has no origin to list.
-		if containsAny(gt, "authorization_code") && usesBrowserRedirect(redirectURIs) && len(allowedOrigins) == 0 {
+		if !fromDocument && containsAny(gt, "authorization_code") && usesBrowserRedirect(redirectURIs) && len(allowedOrigins) == 0 {
 			return &apierror.Refusal{
 				Code:    "public_client_missing_allowed_origins",
 				Field:   "allowed_origins",
@@ -283,9 +287,21 @@ func validateAudience(audience []string) *apierror.Refusal {
 // token (client credentials) has the client as its subject, and a user's token
 // has the user's id — a UUID. A client_id in that form would let the client's
 // token read as a user's to a resource server that looks at sub alone.
-func validateChosenClientID(clientID string) *apierror.Refusal {
+//
+// A client_id in the form of an address is the address of the client's own
+// metadata document (pkg/clientdoc): registered from that document only, so
+// no one can take the place of the client the address describes.
+func validateChosenClientID(clientID string, fromDocument bool) *apierror.Refusal {
 	if clientID == "" {
 		return nil
+	}
+	if !fromDocument && (strings.HasPrefix(clientID, "https://") || strings.HasPrefix(clientID, "http://")) {
+		return &apierror.Refusal{
+			Code:    "invalid_client_id",
+			Field:   "client_id",
+			Message: "a client_id in the form of an address is the address of the client's metadata document",
+			Hint:    "Choose a name such as my-app, or let a tenant trust the address so the client registers itself from its document.",
+		}
 	}
 	if _, err := uuid.Parse(clientID); err == nil {
 		return &apierror.Refusal{

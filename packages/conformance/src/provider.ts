@@ -116,11 +116,25 @@ export class Provider {
 
   constructor(readonly config: ConformanceConfig) {}
 
+  /**
+   * The discovery document a client reads at the issuer. A deployment routes
+   * the issuer's discovery path to the provider's backend when that serves a
+   * document for the issuer (docs/DEPLOYMENT.md, "Discovery document"); where
+   * the suite reaches the authorization server directly, nothing routes it, so
+   * the suite does what the routing does.
+   */
   async discovery(): Promise<Discovery> {
     if (!this.discoveryDoc) {
-      const res = await fetch(`${this.config.issuer}/.well-known/openid-configuration`)
-      if (!res.ok) throw new Error(`Discovery failed: ${res.status}`)
-      this.discoveryDoc = (await res.json()) as Discovery
+      const issuer = this.config.issuer.replace(/\/+$/, '')
+      const routed = await fetch(`${this.config.api}/.well-known/openid-configuration`).catch(() => undefined)
+      const doc = routed?.ok ? ((await routed.json()) as Discovery) : undefined
+      if (doc && doc.issuer.replace(/\/+$/, '') === issuer) {
+        this.discoveryDoc = doc
+      } else {
+        const res = await fetch(`${issuer}/.well-known/openid-configuration`)
+        if (!res.ok) throw new Error(`Discovery failed: ${res.status}`)
+        this.discoveryDoc = (await res.json()) as Discovery
+      }
     }
     return this.discoveryDoc
   }

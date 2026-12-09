@@ -72,6 +72,10 @@ func TestDiscovery_SaysWhatTheDeploymentOffers(t *testing.T) {
 		t.Errorf("endpoints: %v %v", doc["introspection_endpoint"], doc["approval_request_endpoint"])
 	}
 
+	if doc["authorization_endpoint"] != "https://api.example/oauth2/authorize" || doc["client_id_metadata_document_supported"] != true {
+		t.Errorf("authorization endpoint: %v, metadata documents: %v", doc["authorization_endpoint"], doc["client_id_metadata_document_supported"])
+	}
+
 	read()
 	if reads != 1 {
 		t.Errorf("the authorization server was read %d times within the cache's life", reads)

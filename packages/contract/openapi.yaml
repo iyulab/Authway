@@ -1901,6 +1901,65 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
+  /api/v1/tenants/{id}/client-metadata-policy:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getTenantClientMetadataPolicy
+      summary: The addresses of client metadata documents the tenant trusts
+      description: |
+        A client may use the https address of a document describing it as
+        its client_id (OAuth Client ID Metadata Document). The tenant lets
+        such clients in by listing the address prefixes it trusts; a client
+        let in is registered as a public client of the tenant with the
+        `audience` and `scopes` here, never taken from its document. A tenant
+        that set nothing trusts nothing: `prefixes` is empty. Offered when
+        capabilities.client_metadata_documents is true.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: What the tenant trusts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientMetadataPolicy' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      operationId: setTenantClientMetadataPolicy
+      summary: Set the addresses of client metadata documents the tenant trusts
+      description: |
+        Replaces the whole document. Only an operator of the platform (or
+        the admin key) sets it — a prefix claims another publisher's
+        addresses for one tenant across the platform; anyone else gets `403
+        insufficient_scope`. Each prefix is an https address with a
+        lowercase host, no default port and a path (at least `/`), without
+        query or fragment; one ending in `/` covers the addresses under that
+        path, any other is one document's address. A prefix that overlaps one another tenant trusts
+        is refused (`400 invalid_request`): a client belongs to one tenant.
+        The clients registered from a document whose address is no longer
+        covered are turned off, which ends their tokens; those still covered
+        take the `audience` and `scopes` set here. `scopes` left empty is
+        `openid offline_access email profile`.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientMetadataPolicy' }
+      responses:
+        '200':
+          description: What the tenant trusts now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientMetadataPolicy' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/v1/tenants/{id}/m2m-policy:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -4132,6 +4191,26 @@ components:
         revoked_at: { type: [string, 'null'] }
         created_at: { type: string }
 
+    ClientMetadataPolicy:
+      type: object
+      required: [prefixes, audience, scopes]
+      properties:
+        prefixes:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 512 }
+          description: Address prefixes a client_id may start with, e.g. https://client.example/oauth/.
+        audience:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 255 }
+          description: The resource servers a client let in is registered for (its tokens' `aud`).
+        scopes:
+          type: array
+          maxItems: 50
+          items: { type: string, maxLength: 100 }
+          description: The scopes a client let in may ask for.
+
     M2MPolicy:
       type: object
       required: [resources, max_clients, max_lifetime_seconds]
@@ -4954,6 +5033,14 @@ components:
         tenant_id: { type: string }
         client_id: { type: string, description: The OAuth client_id. }
         name: { type: string }
+        metadata_document_read_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            Set on a client registered from its metadata document (its
+            client_id is the document's address, see ClientMetadataPolicy):
+            when the registration was last read from the document. Null for a
+            client an administrator registered.
         description: { type: string, description: What the application is for; empty when nothing was said. }
         public: { type: boolean }
         redirect_uris: { type: [array, 'null'], items: { type: string } }
@@ -5076,6 +5163,14 @@ components:
             version (/api/v1/tenants/{id}/terms); a login flow then owes the
             terms step (TermsRequired) until the user has accepted the current
             versions.
+          type: boolean
+        client_metadata_documents:
+          description: |
+            A client may use the https address of its metadata document as its
+            client_id (OAuth Client ID Metadata Document); it is let in when a
+            tenant trusts the address (/api/v1/tenants/{id}/client-metadata-policy)
+            and registered as one of the tenant's public clients. Discovery says
+            `client_id_metadata_document_supported`. Absent means false.
           type: boolean
         m2m_clients:
           description: |

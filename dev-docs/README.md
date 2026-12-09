@@ -16,6 +16,7 @@ how to use it is in `docs/`.
 | [accounts.md](accounts.md) | L3 | What an account is made of, and which rules about how it signs in always hold |
 | [languages.md](languages.md) | L3 | In which language a person reads a screen, an error or a mail, and who decides |
 | [m2m-clients.md](m2m-clients.md) | L3 | How a tenant's backend gives its own services credentials for its own APIs, and what keeps them inside what the tenant allowed |
+| [client-metadata-documents.md](client-metadata-documents.md) | L3 | How a client that was never registered — an MCP client, say — signs people in to a tenant that trusts it, and what keeps that from being an open door |
 
 ## Project map
 

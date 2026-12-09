@@ -1517,6 +1517,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{id}/client-metadata-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The addresses of client metadata documents the tenant trusts
+         * @description A client may use the https address of a document describing it as
+         *     its client_id (OAuth Client ID Metadata Document). The tenant lets
+         *     such clients in by listing the address prefixes it trusts; a client
+         *     let in is registered as a public client of the tenant with the
+         *     `audience` and `scopes` here, never taken from its document. A tenant
+         *     that set nothing trusts nothing: `prefixes` is empty. Offered when
+         *     capabilities.client_metadata_documents is true.
+         */
+        get: operations["getTenantClientMetadataPolicy"];
+        /**
+         * Set the addresses of client metadata documents the tenant trusts
+         * @description Replaces the whole document. Only an operator of the platform (or
+         *     the admin key) sets it — a prefix claims another publisher's
+         *     addresses for one tenant across the platform; anyone else gets `403
+         *     insufficient_scope`. Each prefix is an https address with a
+         *     lowercase host, no default port and a path (at least `/`), without
+         *     query or fragment; one ending in `/` covers the addresses under that
+         *     path, any other is one document's address. A prefix that overlaps one another tenant trusts
+         *     is refused (`400 invalid_request`): a client belongs to one tenant.
+         *     The clients registered from a document whose address is no longer
+         *     covered are turned off, which ends their tokens; those still covered
+         *     take the `audience` and `scopes` set here. `scopes` left empty is
+         *     `openid offline_access email profile`.
+         */
+        put: operations["setTenantClientMetadataPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{id}/m2m-policy": {
         parameters: {
             query?: never;
@@ -2519,6 +2562,14 @@ export interface components {
             revoked_at: string | null;
             created_at: string;
         };
+        ClientMetadataPolicy: {
+            /** @description Address prefixes a client_id may start with, e.g. https://client.example/oauth/. */
+            prefixes: string[];
+            /** @description The resource servers a client let in is registered for (its tokens' `aud`). */
+            audience: string[];
+            /** @description The scopes a client let in may ask for. */
+            scopes: string[];
+        };
         M2MPolicy: {
             resources: components["schemas"]["M2MResource"][];
             /** @description How many machine-to-machine clients the tenant may hold at once; null is the server's default. */
@@ -3236,6 +3287,14 @@ export interface components {
             /** @description The OAuth client_id. */
             client_id: string;
             name: string;
+            /**
+             * Format: date-time
+             * @description Set on a client registered from its metadata document (its
+             *     client_id is the document's address, see ClientMetadataPolicy):
+             *     when the registration was last read from the document. Null for a
+             *     client an administrator registered.
+             */
+            metadata_document_read_at?: string | null;
             /** @description What the application is for; empty when nothing was said. */
             description?: string;
             public: boolean;
@@ -3348,6 +3407,14 @@ export interface components {
              *     versions.
              */
             terms_acceptance: boolean;
+            /**
+             * @description A client may use the https address of its metadata document as its
+             *     client_id (OAuth Client ID Metadata Document); it is let in when a
+             *     tenant trusts the address (/api/v1/tenants/{id}/client-metadata-policy)
+             *     and registered as one of the tenant's public clients. Discovery says
+             *     `client_id_metadata_document_supported`. Absent means false.
+             */
+            client_metadata_documents?: boolean;
             /**
              * @description A tenant's service credential (scope `admin.m2m-clients:write`)
              *     issues, lists and revokes machine-to-machine clients for the
@@ -5662,6 +5729,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getTenantClientMetadataPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the tenant trusts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMetadataPolicy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setTenantClientMetadataPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientMetadataPolicy"];
+            };
+        };
+        responses: {
+            /** @description What the tenant trusts now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMetadataPolicy"];
+                };
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];

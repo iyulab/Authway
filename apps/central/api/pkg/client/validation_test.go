@@ -269,7 +269,7 @@ func TestValidateClientConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := validateClientConfig(tt.public, tt.clientSecret, tt.grantTypes, tt.redirectURIs, tt.allowedOrigins)
+			got := validateClientConfig(tt.public, tt.clientSecret, tt.grantTypes, tt.redirectURIs, tt.allowedOrigins, false)
 			if tt.wantCode == "" {
 				if got != nil {
 					t.Fatalf("want nil, got %+v", got)
@@ -362,14 +362,27 @@ func TestClient_AllowsSignInMethod(t *testing.T) {
 	}
 }
 
+// An address is the client_id of a client registered from its metadata
+// document; a request body cannot take it.
+func TestValidateChosenClientID_ReservesAddressesForMetadataDocuments(t *testing.T) {
+	for _, id := range []string{"https://claude.ai/oauth/client", "http://localhost/client"} {
+		if r := validateChosenClientID(id, false); r == nil || r.Code != "invalid_client_id" {
+			t.Errorf("%q: %v, want invalid_client_id", id, r)
+		}
+		if r := validateChosenClientID(id, true); r != nil {
+			t.Errorf("%q from its document refused: %v", id, r)
+		}
+	}
+}
+
 func TestValidateChosenClientID_RefusesTheFormOfAUserID(t *testing.T) {
 	for _, id := range []string{"6f1c1e0e-3b4a-4f2a-9d55-6a2b1c3d4e5f", "6F1C1E0E-3B4A-4F2A-9D55-6A2B1C3D4E5F", "{6f1c1e0e-3b4a-4f2a-9d55-6a2b1c3d4e5f}", "urn:uuid:6f1c1e0e-3b4a-4f2a-9d55-6a2b1c3d4e5f", "6f1c1e0e3b4a4f2a9d556a2b1c3d4e5f"} {
-		if r := validateChosenClientID(id); r == nil || r.Code != "invalid_client_id" {
+		if r := validateChosenClientID(id, false); r == nil || r.Code != "invalid_client_id" {
 			t.Errorf("%q: %v, want invalid_client_id", id, r)
 		}
 	}
 	for _, id := range []string{"", "bohm-desktop", "authway_3ieY-CYyuMSC1Y8KElqBPw"} {
-		if r := validateChosenClientID(id); r != nil {
+		if r := validateChosenClientID(id, false); r != nil {
 			t.Errorf("%q refused: %v", id, r)
 		}
 	}

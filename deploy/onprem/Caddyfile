@@ -27,7 +27,7 @@
 
 	# The API: its token endpoint fronts the authorization server's, and it
 	# serves the discovery documents for the issuer this address names.
-	@api path /api/* /flows/* /auth/* /admin/* /health /oauth2/token /oauth2/approval-requests /.well-known/openid-configuration /.well-known/oauth-authorization-server /.well-known/authway-config
+	@api path /api/* /flows/* /auth/* /admin/* /health /oauth2/token /oauth2/authorize /oauth2/approval-requests /.well-known/openid-configuration /.well-known/oauth-authorization-server /.well-known/authway-config
 	handle @api {
 		reverse_proxy {$AUTHWAY_API_UPSTREAM:api:8080}
 	}

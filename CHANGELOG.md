@@ -2,6 +2,30 @@
 
 ### Added
 
+- **A client can bring its own registration (OAuth Client ID Metadata
+  Document)** — a client such as an MCP client on someone's machine could only
+  sign people in after an administrator registered it. A client may now use the
+  https address of a document describing it as its `client_id`; a tenant lets
+  such clients in by the address prefixes an operator lists for it
+  (`PUT /api/v1/tenants/{id}/client-metadata-policy`, operators only, empty by
+  default). A
+  client let in is registered as a public client of that tenant, with the
+  audience and scopes the tenant set — never taken from the document — and kept
+  in step with its document; turning it off, or taking its prefix off the list,
+  ends it. Its document is read over https only, from public addresses, without
+  following redirects, within 5 KB and 5 seconds. A loopback redirect URI
+  without a port takes any port (RFC 8252). Discovery says
+  `client_id_metadata_document_supported` and `capabilities` says
+  `client_metadata_documents`. Not offered by the single-tenant edition.
+- **The authorization endpoint is the API's** — discovery's
+  `authorization_endpoint` is now the API's `/oauth2/authorize`, which sends
+  every request on to the authorization server's own unchanged (a client named
+  by its document is let in first). A client that kept the old address keeps
+  working. The discovery documents served at the issuer are the API's (the
+  routing in docs/DEPLOYMENT.md), and the on-premises bundle routes
+  `/oauth2/authorize` to the API. The authorization server keeps returning
+  from the login and consent steps to its own endpoint.
+
 - **A client can send its secret as HTTP Basic credentials** — a confidential
   client could only send its secret in the request body (`client_secret_post`),
   while RFC 6749 §2.3.1 requires a server that issues secrets to take HTTP
@@ -213,6 +237,11 @@
   the schema does not declare.
 
 ### Changed
+
+- **A `client_id` in the form of an address is refused when an administrator
+  registers a client** (`400 invalid_client_id`): such an id is the address of
+  a client's metadata document, registered from that document only, so no one
+  can take the place of the client it describes. Choose a name instead.
 
 - **An introspection answer is not cached on the way** — it now carries
   `Cache-Control: no-store`, as token responses do; a resource server still

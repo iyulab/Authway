@@ -130,6 +130,11 @@ func (d *Discovery) overlay(engine map[string]any) map[string]any {
 	doc["frontchannel_logout_supported"] = false
 	doc["frontchannel_logout_session_supported"] = false
 	doc["request_uri_parameter_supported"] = false
+	// The authorization endpoint is this API's (AuthorizationEndpoint): it
+	// lets in a client named by the address of its metadata document before
+	// the authorization server sees the request.
+	doc["authorization_endpoint"] = d.apiURL + "/oauth2/authorize"
+	doc["client_id_metadata_document_supported"] = true
 	doc["introspection_endpoint"] = d.apiURL + "/api/v1/oauth2/introspect"
 	doc["introspection_endpoint_auth_methods_supported"] = []string{client.AuthMethodSecretBasic, client.AuthMethodSecret}
 	if d.approvals {

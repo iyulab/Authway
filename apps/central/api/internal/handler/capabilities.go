@@ -79,6 +79,9 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //   - m2m_clients: a tenant's service credential issues machine-to-machine
 //     clients for the tenant's own APIs within what an administrator
 //     registered (/api/v1/m2m-clients, /api/v1/tenants/{id}/m2m-policy)
+//   - client_metadata_documents: a client may use the address of its
+//     metadata document as its client_id; a tenant that trusts the address
+//     lets it in (/api/v1/tenants/{id}/client-metadata-policy)
 //   - token_exchange: a client a user granted a delegation exchanges it at
 //     the token endpoint for an access token whose subject is the user and
 //     whose actor (act) is the client (RFC 8693)
@@ -100,24 +103,25 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //     — not offered
 func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{
-		"multi_tenant":            true,
-		"providers":               h.social.ConfiguredProviders(),
-		"magic_link":              true,
-		"mfa":                     []string{"totp"},
-		"signup_modes":            []string{tenant.SignupModeInviteOnly, tenant.SignupModeOpen},
-		"account_deletion":        true,
-		"custom_claims":           true,
-		"backchannel_logout":      true,
-		"token_introspection":     true,
-		"device_authorization":    true,
-		"terms_acceptance":        true,
-		"m2m_clients":             true,
-		"token_exchange":          h.exchanges,
-		"approval_requests":       h.approvals,
-		"passkeys":                h.passkeys,
-		"breached_password_check": h.breachedPasswords,
-		"webhooks":                true,
-		"client_provider_apps":    true,
-		"ciba":                    false,
+		"multi_tenant":              true,
+		"providers":                 h.social.ConfiguredProviders(),
+		"magic_link":                true,
+		"mfa":                       []string{"totp"},
+		"signup_modes":              []string{tenant.SignupModeInviteOnly, tenant.SignupModeOpen},
+		"account_deletion":          true,
+		"custom_claims":             true,
+		"backchannel_logout":        true,
+		"token_introspection":       true,
+		"device_authorization":      true,
+		"terms_acceptance":          true,
+		"m2m_clients":               true,
+		"client_metadata_documents": true,
+		"token_exchange":            h.exchanges,
+		"approval_requests":         h.approvals,
+		"passkeys":                  h.passkeys,
+		"breached_password_check":   h.breachedPasswords,
+		"webhooks":                  true,
+		"client_provider_apps":      true,
+		"ciba":                      false,
 	})
 }

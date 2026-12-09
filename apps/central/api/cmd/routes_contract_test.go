@@ -34,6 +34,8 @@ var outsideContract = map[string]string{
 	// approval request the contract describes in schema ApprovalRequest
 	// (docs/api/delegation.md).
 	"POST /oauth2/token":             "OAuth token endpoint",
+	"GET /oauth2/authorize":          "OAuth authorization endpoint (browser)",
+	"POST /oauth2/authorize":         "OAuth authorization endpoint (browser, form)",
 	"POST /oauth2/approval-requests": "approval request (schema ApprovalRequest)",
 	// Called by the authorization server alone, with the hook key.
 	"POST /internal/token-hook": "authorization server's token hook",

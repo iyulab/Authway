@@ -19,6 +19,7 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/crypto"
 	"authway/apps/central/api/pkg/delegation"
@@ -200,7 +201,12 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// service exists): a deleted client's trust at the authorization server
 	// goes with it.
 	var exchanger *delegation.Exchanger
+	// Whether a client registered from its metadata document may still be
+	// used is the admitter's to say (set below, once it exists); until then
+	// such a client may not.
+	var documentsVouch func(*client.Client) bool
 	clientService := client.NewService(db, zapLogger, hydraClient,
+		client.VouchedBy(func(c *client.Client) bool { return documentsVouch != nil && documentsVouch(c) }),
 		client.CallableAddresses(outbound.Policy{AllowPrivate: cfg.Security.AllowPrivateTargets}),
 		client.OnDeleted(func(clientID string) {
 			if exchanger == nil {
@@ -435,6 +441,20 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		tokenEndpoint.ExchangesDelegations(exchanger, newFeatureServices.AuditService)
 	}
 	app.Post("/oauth2/token", tokenEndpoint.Token)
+	// The authorization endpoint discovery advertises: every request goes on
+	// to the authorization server's, and a client named by the address of its
+	// metadata document is first registered with the tenant that trusts it
+	// (dev-docs/client-metadata-documents.md).
+	clientDocuments := clientdoc.NewStore(db, cfg.Security.AllowPrivateTargets)
+	clientAdmitter := clientdoc.NewAdmitter(db, clientDocuments, clientdoc.NewFetcher(outbound.Policy{AllowPrivate: cfg.Security.AllowPrivateTargets}), clientService, signInState, zapLogger)
+	documentsVouch = clientAdmitter.Vouches
+	authorizationEndpoint := handler.NewAuthorizationEndpoint(cfg.Hydra.PublicURL, strings.TrimRight(cfg.App.FrontendURL, "/")+"/error", clientAdmitter, zapLogger)
+	// Letting such a client in may read its document and register a loopback
+	// port, for anyone who sends the request: those requests are bounded per
+	// address, the rest pass untouched.
+	documentClientLimit := handler.OnlyForDocumentClients(ratelimitmw.FlowStartRateLimit(signInState))
+	app.Get("/oauth2/authorize", documentClientLimit, authorizationEndpoint.Authorize)
+	app.Post("/oauth2/authorize", documentClientLimit, authorizationEndpoint.Authorize)
 	if exchanger.OffersApprovals() {
 		app.Post("/oauth2/approval-requests", tokenEndpoint.ApprovalRequests)
 	}
@@ -641,6 +661,13 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	m2mHandler := m2m.NewHandler(m2mService, tenantService, auditService, zapLogger)
 	v1.Get("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Get)
 	v1.Put("/tenants/:id/m2m-policy", adminAuth, tenantscope.RequireOwnerOf("id"), m2mHandler.Put)
+	// The addresses of client metadata documents the tenant trusts, and what
+	// a client registered from one may ask for. Only an administrator sets it.
+	clientDocumentsHandler := clientdoc.NewHandler(clientDocuments, clientAdmitter, tenantService, auditService, zapLogger)
+	v1.Get("/tenants/:id/client-metadata-policy", adminAuth, tenantscope.RequireOwnerOf("id"), clientDocumentsHandler.Get)
+	// Trusting another publisher's addresses claims them for one tenant across
+	// the platform, so only an operator sets it.
+	v1.Put("/tenants/:id/client-metadata-policy", adminAuth, tenantscope.RequirePlatform(), clientDocumentsHandler.Put)
 
 	// The clients themselves: the tenant's service credential issues, lists and
 	// revokes them within that policy; an administrator may too.

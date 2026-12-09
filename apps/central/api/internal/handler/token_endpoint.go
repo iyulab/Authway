@@ -16,6 +16,7 @@ import (
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/serviceclient"
@@ -77,6 +78,18 @@ func (r registeredClients) Registration(clientID string) (string, []string, erro
 		return "", nil, errors.Join(err, scErr, mErr)
 	}
 	return "", nil, errors.Join(err, scErr)
+}
+
+// documentClients says whether a client registered from its metadata
+// document may still be used.
+type documentClients interface {
+	InForce(clientID string) bool
+}
+
+// InForce reports whether the client with that client_id may be used.
+func (r registeredClients) InForce(clientID string) bool {
+	cl, err := r.clients.GetByClientID(clientID)
+	return err == nil && r.clients.InForce(cl)
 }
 
 // Machine finds the machine-to-machine client with that id; m2m.ErrNotFound
@@ -490,6 +503,12 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 	}
 	if slices.Contains(call.Request.GrantTypes, grantTypeClientCredentials) && h.clients != nil {
 		return h.clientToken(c, call.Request.ClientID)
+	}
+	// A client named by its metadata document gets no token, a refreshed one
+	// included, once its document or its tenant no longer vouches for it.
+	if documents, ok := h.clients.(documentClients); ok && clientdoc.IsClientIDURL(call.Request.ClientID) && !documents.InForce(call.Request.ClientID) {
+		h.logger.Warn("Token hook refused a token: the client's metadata document no longer vouches for it", zap.String("client_id", call.Request.ClientID))
+		return c.SendStatus(fiber.StatusForbidden)
 	}
 	if !slices.Contains(call.Request.GrantTypes, hydra.JWTBearerGrant) {
 		return c.SendStatus(fiber.StatusNoContent)
