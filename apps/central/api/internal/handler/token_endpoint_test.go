@@ -48,7 +48,7 @@ func postToken(t *testing.T, app *fiber.App, body string, headers map[string]str
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestTokenHook_ChangesNothingForTheAuthorizationServerAndNothingForAnyoneEls
 		if key != "" {
 			req.Header.Set(TokenHookHeader, key)
 		}
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +191,7 @@ func TestTokenHook_RefusesAnAssertionGrantItCannotJudge(t *testing.T) {
 	req := httptest.NewRequest(fiber.MethodPost, "/internal/token-hook", strings.NewReader(`{"request":{"client_id":"c","grant_types":["urn:ietf:params:oauth:grant-type:jwt-bearer"],"payload":{"assertion":["x"]}}}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(TokenHookHeader, "hook-key")
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestTokenHook_AClientsOwnTokenGetsTheClientsTenant(t *testing.T) {
 		req := httptest.NewRequest(fiber.MethodPost, "/internal/token-hook", strings.NewReader(`{"request":{"client_id":"m2m","grant_types":["client_credentials"]}}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set(TokenHookHeader, "hook-key")
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -309,7 +309,7 @@ func TestTokenHook_RefusesAClientTokenWhoseClientIDHasTheFormOfAUserID(t *testin
 	req := httptest.NewRequest(fiber.MethodPost, "/internal/token-hook", strings.NewReader(`{"request":{"client_id":"6f1c1e0e-3b4a-4f2a-9d55-6a2b1c3d4e5f","grant_types":["client_credentials"]}}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(TokenHookHeader, "hook-key")
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

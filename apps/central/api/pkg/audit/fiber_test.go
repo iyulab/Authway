@@ -54,7 +54,7 @@ func TestEntryFromFiber_APIKeyFlow(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/probe", nil)
 	req.Header.Set("User-Agent", "audit-test/1.0")
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test failed: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestEntryFromFiber_AdminSessionFlow(t *testing.T) {
 	})
 
 	req := httptest.NewRequest("GET", "/probe", nil)
-	if _, err := app.Test(req); err != nil {
+	if _, err := app.Test(req, -1); err != nil {
 		t.Fatalf("app.Test failed: %v", err)
 	}
 }

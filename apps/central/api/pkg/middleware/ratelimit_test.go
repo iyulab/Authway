@@ -60,7 +60,7 @@ func TestRealClientIP_TrustsRightmostForwardedFor(t *testing.T) {
 			if tt.forwardFor != "" {
 				req.Header.Set("X-Forwarded-For", tt.forwardFor)
 			}
-			resp, err := app.Test(req)
+			resp, err := app.Test(req, -1)
 			if err != nil {
 				t.Fatalf("app.Test: %v", err)
 			}
@@ -122,7 +122,7 @@ func TestLoginRateLimit_BlocksAfterMaxAttemptsThenResetsOnSuccess(t *testing.T) 
 	doRequest := func() int {
 		req := httptest.NewRequest("POST", "/authenticate", nil)
 		req.RemoteAddr = "203.0.113.9:1234"
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatalf("app.Test: %v", err)
 		}
@@ -179,7 +179,7 @@ func TestLoginRateLimit_SuccessResetsCounter(t *testing.T) {
 		outcome <- succeed
 		req := httptest.NewRequest("POST", "/authenticate", nil)
 		req.RemoteAddr = "203.0.113.9:1234"
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatalf("app.Test: %v", err)
 		}
@@ -225,7 +225,7 @@ func TestRateLimit_CountsPerRouteNotPerPath(t *testing.T) {
 	statusFor := func(flow string) int {
 		req := httptest.NewRequest("POST", "/flows/"+flow+"/password", nil)
 		req.RemoteAddr = "203.0.113.9:1234"
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatalf("app.Test: %v", err)
 		}
@@ -295,7 +295,7 @@ func statusFrom(t *testing.T, app *fiber.App, method, path, ip string) *http.Res
 	t.Helper()
 	req := httptest.NewRequest(method, path, nil)
 	req.Header.Set("X-Forwarded-For", ip)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}

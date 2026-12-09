@@ -122,7 +122,7 @@ func doJSON(t *testing.T, app *fiber.App, path, body string) (int, map[string]an
 	t.Helper()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test error: %v", err)
 	}

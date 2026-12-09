@@ -71,7 +71,7 @@ func TestHandler_ScopesToTheCallersTenant(t *testing.T) {
 		if tenant != "" {
 			req.Header.Set("X-Test-Tenant", tenant)
 		}
-		res, err := app.Test(req)
+		res, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)
 		}

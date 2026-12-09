@@ -48,7 +48,7 @@ func get(t *testing.T, app *fiber.App, target, stateCookie string) *http.Respons
 	if stateCookie != "" {
 		req.AddCookie(&http.Cookie{Name: "oauth_state", Value: stateCookie})
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -124,7 +124,7 @@ func callbackAs(t *testing.T, app *fiber.App, state, token string) *http.Respons
 	if token != "" {
 		req.AddCookie(&http.Cookie{Name: invitationTokenCookie, Value: token})
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

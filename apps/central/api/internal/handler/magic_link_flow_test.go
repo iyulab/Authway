@@ -178,7 +178,7 @@ func TestMagicLink_SendCarriesTheLanguageOfTheRequest(t *testing.T) {
 		if header != "" {
 			req.Header.Set("Accept-Language", header)
 		}
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil || resp.StatusCode != fiber.StatusOK {
 			t.Fatalf("Accept-Language %q: status %v, error %v", header, resp.StatusCode, err)
 		}

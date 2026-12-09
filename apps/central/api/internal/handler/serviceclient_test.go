@@ -60,7 +60,7 @@ func TestServiceClientHandler_Create_ReturnsCredentialsOnce(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/tenants/"+tenantID.String()+"/service-clients", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestServiceClientHandler_Create_InvalidTenantID(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/tenants/not-a-uuid/service-clients", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestServiceClientHandler_List_ScopesToURLTenantAndOmitsSecrets(t *testing.T
 	app.Get("/api/v1/tenants/:id/service-clients", h.List)
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/"+tenantID.String()+"/service-clients", nil)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestServiceClientHandler_List_ClampsOutOfRangeLimit(t *testing.T) {
 	app.Get("/api/v1/tenants/:id/service-clients", h.List)
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/"+uuid.New().String()+"/service-clients?limit=500", nil)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestServiceClientHandler_List_InvalidTenantID(t *testing.T) {
 	app.Get("/api/v1/tenants/:id/service-clients", h.List)
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/not-a-uuid/service-clients", nil)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestServiceClientHandler_Revoke_ScopesToURLTenant(t *testing.T) {
 	app.Delete("/api/v1/tenants/:id/service-clients/:service_client_id", h.Revoke)
 
 	req := httptest.NewRequest("DELETE", "/api/v1/tenants/"+tenantID.String()+"/service-clients/"+scID.String(), nil)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestServiceClientHandler_Revoke_InvalidTenantID(t *testing.T) {
 	app.Delete("/api/v1/tenants/:id/service-clients/:service_client_id", h.Revoke)
 
 	req := httptest.NewRequest("DELETE", "/api/v1/tenants/not-a-uuid/service-clients/"+uuid.New().String(), nil)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestServiceClientHandler_Revoke_InvalidServiceClientID(t *testing.T) {
 	app.Delete("/api/v1/tenants/:id/service-clients/:service_client_id", h.Revoke)
 
 	req := httptest.NewRequest("DELETE", "/api/v1/tenants/"+uuid.New().String()+"/service-clients/not-a-uuid", nil)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}

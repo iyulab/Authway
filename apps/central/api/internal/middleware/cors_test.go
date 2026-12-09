@@ -44,7 +44,7 @@ func preflight(t *testing.T, app *fiber.App, method, path, origin string) *http.
 	req.Header.Set("Origin", origin)
 	req.Header.Set("Access-Control-Request-Method", method)
 	req.Header.Set("Access-Control-Request-Headers", "authorization,"+strings.ToLower(tenantscope.Header))
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestCORS_ARegisteredOriginReachesTheUserTokenRoutesOnly(t *testing.T) {
 	// The answer itself carries the header too, or the page cannot read it.
 	req := httptest.NewRequest(fiber.MethodGet, "/api/v1/profile/me", nil)
 	req.Header.Set("Origin", registeredOrigin)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCORS_AnUnregisteredOriginReachesOnlyThePublicDocuments(t *testing.T) {
 	for _, path := range publicDocuments {
 		req := httptest.NewRequest(fiber.MethodGet, path, nil)
 		req.Header.Set("Origin", strangerOrigin)
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -155,7 +155,7 @@ func TestCORS_AnyOriginExchangesAtTheTokenEndpointWithoutCookies(t *testing.T) {
 	}
 	req := httptest.NewRequest(fiber.MethodPost, "/oauth2/token", nil)
 	req.Header.Set("Origin", strangerOrigin)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

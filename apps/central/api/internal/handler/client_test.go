@@ -50,7 +50,7 @@ func TestCreate_ScopedActor_IgnoresBodyTenantIDAndPrivilegedFields(t *testing.T)
 	req := httptest.NewRequest("POST", "/clients", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestCreate_ScopedActor_RejectsClientCredentialsGrantType(t *testing.T) {
 	req := httptest.NewRequest("POST", "/clients", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestCreate_AdminActor_FullRequestStillWorks(t *testing.T) {
 	req := httptest.NewRequest("POST", "/clients", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}

@@ -55,7 +55,7 @@ func TestMFAHandlers_AcceptUUIDLocals(t *testing.T) {
 			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 			r.Header.Set("Content-Type", "application/json")
 
-			resp, err := app.Test(r)
+			resp, err := app.Test(r, -1)
 			if err != nil {
 				t.Fatalf("app.Test panicked/errored (the exact failure mode of the original bug): %v", err)
 			}

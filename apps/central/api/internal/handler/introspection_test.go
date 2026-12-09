@@ -99,7 +99,7 @@ func introspect(t *testing.T, app *fiber.App, authorization string, form url.Val
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

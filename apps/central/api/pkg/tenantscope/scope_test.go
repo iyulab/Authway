@@ -117,7 +117,7 @@ func guarded(t *testing.T, s Scope, header string, route string, mw fiber.Handle
 		if route == "/t" && header != "" {
 			req.Header.Set(Header, header)
 		}
-		res, err := app.Test(req)
+		res, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)
 		}

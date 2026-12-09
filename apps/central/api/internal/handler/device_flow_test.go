@@ -31,7 +31,7 @@ func submitDeviceCode(t *testing.T, accepter UserCodeAccepter, path, body string
 	app.Post("/api/v1/device-flows/:flow", NewDeviceFlowHandler(accepter, zap.NewNop()).SubmitUserCode)
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	res, err := app.Test(req)
+	res, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -29,7 +29,7 @@ func TestMFAHandlers_ChangingAFactorThatIsOnNeedsProof(t *testing.T) {
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)
 		}

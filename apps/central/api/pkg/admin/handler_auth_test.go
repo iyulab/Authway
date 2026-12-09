@@ -115,7 +115,7 @@ func TestAdminConsoleAuth_FailClosed_NoAPIKey(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/protected", nil)
 	req.Header.Set("Authorization", "Bearer sess")
-	resp, _ := app.Test(req)
+	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusServiceUnavailable {
 		t.Fatalf("want 503, got %d", resp.StatusCode)
 	}
@@ -127,7 +127,7 @@ func TestAdminConsoleAuth_AcceptsAPIKey(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/protected", nil)
 	req.Header.Set("Authorization", "Bearer api-key-xyz")
-	resp, _ := app.Test(req)
+	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusOK {
 		t.Fatalf("want 200, got %d", resp.StatusCode)
 	}
@@ -140,7 +140,7 @@ func TestAdminConsoleAuth_AcceptsValidSessionToken(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/protected", nil)
 	req.Header.Set("Authorization", "Bearer sess-abc")
-	resp, _ := app.Test(req)
+	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusOK {
 		t.Fatalf("want 200 (session), got %d", resp.StatusCode)
 	}
@@ -153,7 +153,7 @@ func TestAdminConsoleAuth_RejectsInvalidToken(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/protected", nil)
 	req.Header.Set("Authorization", "Bearer not-a-valid-thing")
-	resp, _ := app.Test(req)
+	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusUnauthorized {
 		t.Fatalf("want 401, got %d", resp.StatusCode)
 	}
@@ -164,7 +164,7 @@ func TestAdminConsoleAuth_NoAuthHeader(t *testing.T) {
 	app := newTestApp(h)
 
 	req := httptest.NewRequest("GET", "/protected", nil)
-	resp, _ := app.Test(req)
+	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusUnauthorized {
 		t.Fatalf("want 401, got %d", resp.StatusCode)
 	}
@@ -202,7 +202,7 @@ func TestAdminConsoleAuth_LogsAuditOnFailure(t *testing.T) {
 			if tc.tenantHeader != "" {
 				req.Header.Set("X-Tenant-ID", tc.tenantHeader)
 			}
-			resp, _ := app.Test(req)
+			resp, _ := app.Test(req, -1)
 			if resp.StatusCode != tc.wantStatus {
 				t.Fatalf("status: want %d, got %d", tc.wantStatus, resp.StatusCode)
 			}
@@ -239,7 +239,7 @@ func TestGetClientAuth_AcceptsExistingAdminAPIKey(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/protected", nil)
 	req.Header.Set("Authorization", "Bearer api-key-xyz")
-	resp, _ := app.Test(req)
+	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusOK {
 		t.Fatalf("status = %d, want 200 for a valid admin API key", resp.StatusCode)
 	}
@@ -256,7 +256,7 @@ func TestGetClientAuth_RejectsGarbageToken(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/protected", nil)
 	req.Header.Set("Authorization", "Bearer garbage-token")
-	resp, _ := app.Test(req)
+	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401 for a token that is neither the API key, a valid session, nor introspectable", resp.StatusCode)
 	}
@@ -342,7 +342,7 @@ func TestGetClientAuth_ServiceClientActsInItsOwnTenant(t *testing.T) {
 			if tc.header != "" {
 				req.Header.Set(tenantscope.Header, tc.header)
 			}
-			resp, err := app.Test(req)
+			resp, err := app.Test(req, -1)
 			if err != nil {
 				t.Fatalf("app.Test: %v", err)
 			}
@@ -430,7 +430,7 @@ func TestGetClientAuth_ServiceClient(t *testing.T) {
 
 			req := httptest.NewRequest("GET", "/protected", nil)
 			req.Header.Set("Authorization", "Bearer anything")
-			resp, err := app.Test(req)
+			resp, err := app.Test(req, -1)
 			if err != nil {
 				t.Fatalf("app.Test: %v", err)
 			}

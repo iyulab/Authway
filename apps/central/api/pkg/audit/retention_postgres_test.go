@@ -136,7 +136,7 @@ func TestPurge_WithoutRetentionDaysKeepsWhatTheTenantKeeps(t *testing.T) {
 		t.Helper()
 		req := httptest.NewRequest(fiber.MethodDelete, "/purge", nil)
 		req.Header.Set(tenantscope.Header, tenantID.String())
-		res, err := app.Test(req)
+		res, err := app.Test(req, -1)
 		if err != nil || res.StatusCode != fiber.StatusOK {
 			body, _ := io.ReadAll(res.Body)
 			t.Fatalf("purge: %v %d %s", err, res.StatusCode, body)

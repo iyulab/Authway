@@ -86,7 +86,7 @@ func call(t *testing.T, app *fiber.App, header string) (int, string) {
 	if header != "" {
 		req.Header.Set(tenantscope.Header, header)
 	}
-	res, err := app.Test(req)
+	res, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestEveryLegSetsAScope(t *testing.T) {
 	for _, token := range []string{"api-key-xyz", "session-token", "console-token"} {
 		req := httptest.NewRequest("GET", "/protected", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
-		res, err := app.Test(req)
+		res, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +191,7 @@ func TestEveryLegSetsAScope(t *testing.T) {
 	scApp := consoleApp(h, h.GetClientAuth(hydra.NewClient(srv.URL), svc, "admin.claims:write"))
 	req := httptest.NewRequest("GET", "/protected", nil)
 	req.Header.Set("Authorization", "Bearer service-token")
-	res, err := scApp.Test(req)
+	res, err := scApp.Test(req, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
