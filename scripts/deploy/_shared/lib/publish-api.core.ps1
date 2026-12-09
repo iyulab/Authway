@@ -47,6 +47,7 @@ try {
     Test-DeploySecrets -EnvVars $envVars -RequiredKeys @('ADMIN_API_KEY', 'AUTHWAY_TOTP_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AUTHWAY_ADMIN_PASSWORD', 'AUTHWAY_DATABASE_PASSWORD', 'AUTHWAY_REDIS_PASSWORD', 'AUTHWAY_HYDRA_TOKEN_HOOK_KEY', 'HYDRA_PUBLIC_INTERNAL_URL')
 
     Set-AzureSubscription -EnvVars $envVars
+    $ReplicaArgs = @(Get-ReplicaCeilingArgs -EnvVars $envVars)
 } catch {
     Write-Host "❌ preflight 실패: $_" -ForegroundColor Red
     exit 1
@@ -183,6 +184,7 @@ try {
         --name $CONTAINER_APP_API `
         --resource-group $RESOURCE_GROUP `
         --image $ImageName `
+        @ReplicaArgs `
         --set-env-vars `
             "AUTHWAY_APP_ENVIRONMENT=$($envVars['APP_ENVIRONMENT'])" `
             "PORT=8080" `

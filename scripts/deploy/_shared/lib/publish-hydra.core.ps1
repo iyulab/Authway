@@ -31,6 +31,7 @@ try {
     Assert-CiNotRed -ProjectRoot (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path
     Test-DeploySecrets -EnvVars $envVars -RequiredKeys @('HYDRA_SECRETS_SYSTEM', 'ACR_USERNAME', 'ACR_PASSWORD', 'AUTHWAY_DATABASE_PASSWORD', 'AUTHWAY_HYDRA_TOKEN_HOOK_KEY')
     Set-AzureSubscription -EnvVars $envVars
+    $ReplicaArgs = @(Get-ReplicaCeilingArgs -EnvVars $envVars)
 } catch {
     Write-Host "❌ preflight 실패: $_" -ForegroundColor Red
     exit 1
@@ -158,6 +159,7 @@ try {
             --image "iyulabimages.azurecr.io/hydra:v26.2.0" `
             --command "hydra" `
             --args "serve" "all" `
+            @ReplicaArgs `
             --set-env-vars `
                 "DSN=secretref:dsn" `
                 "SECRETS_SYSTEM=secretref:secrets-system" `
@@ -195,6 +197,7 @@ try {
                 --image "iyulabimages.azurecr.io/hydra:v26.2.0" `
                 --command "hydra" `
                 --args "serve" "admin" `
+                @ReplicaArgs `
                 --set-env-vars `
                     "DSN=secretref:dsn" `
                     "SECRETS_SYSTEM=secretref:secrets-system" `

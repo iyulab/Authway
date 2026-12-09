@@ -128,3 +128,27 @@ function Set-AzureSubscription {
         throw "active subscription mismatch: expected=$AZURE_SUBSCRIPTION_ID actual=$activeSub"
     }
 }
+
+# ============================================================
+# Replica ceiling
+# ============================================================
+# CONTAINER_APP_MAX_REPLICAS caps how many replicas each app of the
+# deployment may run. Database connections scale with replicas, so a
+# deployment on a shared database server whose connection share is fixed sets
+# it (the share is only a ceiling when the replica count is). Absent, the apps
+# keep the ceiling they already have. Returns the arguments for
+# `az containerapp update`, or none.
+# ============================================================
+function Get-ReplicaCeilingArgs {
+    param(
+        [Parameter(Mandatory = $true)]
+        [hashtable]$EnvVars
+    )
+
+    $ceiling = $EnvVars['CONTAINER_APP_MAX_REPLICAS']
+    if (-not $ceiling) { return @() }
+    if ($ceiling -notmatch '^[1-9][0-9]*$') {
+        throw "CONTAINER_APP_MAX_REPLICAS must be a positive whole number (got '$ceiling')"
+    }
+    return @('--max-replicas', $ceiling)
+}
