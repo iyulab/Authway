@@ -3,7 +3,7 @@
 **Question:** how does a tenant's own backend give its services and partners
 credentials for the tenant's own APIs, and what keeps those credentials from
 reaching further than the tenant allowed?
-**Level:** L3 · **Baseline:** `d4c010c` (`apps/central/api/pkg/m2m`) · **Source:** this
+**Level:** L3 · **Baseline:** `a0ad4be` (`apps/central/api/pkg/m2m`) · **Source:** this
 page; behavior is pinned by the conformance scenarios for the machine-to-machine
 policy and clients, and the contract is `packages/contract/openapi.yaml`
 
