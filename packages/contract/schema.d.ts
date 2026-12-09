@@ -2569,6 +2569,15 @@ export interface components {
             audience: string[];
             /** @description The scopes a client let in may ask for. */
             scopes: string[];
+            /**
+             * @description The access token format of a client let in: jwt follows the
+             *     resource server profile (JwtAccessToken), as a resource server
+             *     that validates tokens itself needs; opaque pins the revocable
+             *     format; an empty string, or leaving it out, is the deployment
+             *     default. Changing it changes the clients the policy covers.
+             * @enum {string}
+             */
+            access_token_strategy?: "" | "jwt" | "opaque";
         };
         M2MPolicy: {
             resources: components["schemas"]["M2MResource"][];

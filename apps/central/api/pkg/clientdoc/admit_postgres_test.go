@@ -94,7 +94,9 @@ func (dbClients) Enabled(c *client.Client) bool { return c.Active }
 
 type fakeCounter struct{ n atomic.Int64 }
 
-func (f *fakeCounter) Hit(context.Context, string, time.Duration) (int64, error) { return f.n.Add(1), nil }
+func (f *fakeCounter) Hit(context.Context, string, time.Duration) (int64, error) {
+	return f.n.Add(1), nil
+}
 
 // publisher serves one document, answering what status says.
 type publisher struct {

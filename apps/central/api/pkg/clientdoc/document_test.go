@@ -243,3 +243,18 @@ func TestFetch_SaysWhichRefusalsAreTransient(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalize_TakesAKnownAccessTokenFormatOnly(t *testing.T) {
+	s := NewStore(nil, false)
+	for _, strategy := range []string{"", "jwt", "opaque"} {
+		p, err := s.normalize(Policy{Prefixes: []string{"https://client.example/"}, AccessTokenStrategy: strategy})
+		if err != nil || p.AccessTokenStrategy != strategy {
+			t.Errorf("%q: got %q, %v", strategy, p.AccessTokenStrategy, err)
+		}
+	}
+	for _, strategy := range []string{"JWT", "none", " jwt"} {
+		if _, err := s.normalize(Policy{AccessTokenStrategy: strategy}); err == nil {
+			t.Errorf("%q was taken", strategy)
+		}
+	}
+}

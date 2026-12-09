@@ -27,6 +27,10 @@ type Policy struct {
 	Prefixes []string `json:"prefixes"`
 	Audience []string `json:"audience"`
 	Scopes   []string `json:"scopes"`
+	// AccessTokenStrategy is the access token format the tenant's resource
+	// servers take from such a client: "jwt", "opaque", or "" for the
+	// deployment's own — as on a registered client.
+	AccessTokenStrategy string `json:"access_token_strategy"`
 }
 
 // DefaultScopes are the scopes a client is registered with when the tenant
@@ -35,11 +39,13 @@ var DefaultScopes = []string{"openid", "offline_access", "email", "profile"}
 
 // StoredPolicy is a tenant's policy as the database keeps it.
 type StoredPolicy struct {
-	TenantID  uuid.UUID      `gorm:"type:uuid;primaryKey"`
-	Prefixes  pq.StringArray `gorm:"type:text[];not null"`
-	Audience  pq.StringArray `gorm:"type:text[];not null"`
-	Scopes    pq.StringArray `gorm:"type:text[];not null"`
-	UpdatedAt time.Time      `gorm:"not null"`
+	TenantID uuid.UUID      `gorm:"type:uuid;primaryKey"`
+	Prefixes pq.StringArray `gorm:"type:text[];not null"`
+	Audience pq.StringArray `gorm:"type:text[];not null"`
+	Scopes   pq.StringArray `gorm:"type:text[];not null"`
+	// AccessTokenStrategy: see Policy.
+	AccessTokenStrategy string    `gorm:"not null;default:''"`
+	UpdatedAt           time.Time `gorm:"not null"`
 }
 
 func (StoredPolicy) TableName() string { return "tenant_client_metadata_policy" }
@@ -75,7 +81,7 @@ func (s *Store) Get(ctx context.Context, tenantID uuid.UUID) (Policy, error) {
 }
 
 func (r StoredPolicy) policy() Policy {
-	return Policy{Prefixes: nonNil(r.Prefixes), Audience: nonNil(r.Audience), Scopes: nonNil(r.Scopes)}
+	return Policy{Prefixes: nonNil(r.Prefixes), Audience: nonNil(r.Audience), Scopes: nonNil(r.Scopes), AccessTokenStrategy: r.AccessTokenStrategy}
 }
 
 func nonNil(list []string) []string {
@@ -111,7 +117,7 @@ func (s *Store) Replace(ctx context.Context, tenantID uuid.UUID, p Policy) (Poli
 				}
 			}
 		}
-		row := StoredPolicy{TenantID: tenantID, Prefixes: p.Prefixes, Audience: p.Audience, Scopes: p.Scopes, UpdatedAt: time.Now()}
+		row := StoredPolicy{TenantID: tenantID, Prefixes: p.Prefixes, Audience: p.Audience, Scopes: p.Scopes, AccessTokenStrategy: p.AccessTokenStrategy, UpdatedAt: time.Now()}
 		return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error
 	})
 	if err != nil {
@@ -122,7 +128,12 @@ func (s *Store) Replace(ctx context.Context, tenantID uuid.UUID, p Policy) (Poli
 
 // normalize checks a policy and puts it in its stored shape.
 func (s *Store) normalize(p Policy) (Policy, error) {
-	out := Policy{Prefixes: []string{}, Audience: []string{}, Scopes: []string{}}
+	out := Policy{Prefixes: []string{}, Audience: []string{}, Scopes: []string{}, AccessTokenStrategy: p.AccessTokenStrategy}
+	switch p.AccessTokenStrategy {
+	case "", "jwt", "opaque":
+	default:
+		return Policy{}, &InvalidError{Reason: `The access token strategy is "jwt", "opaque", or empty for the deployment's own.`}
+	}
 	for _, prefix := range p.Prefixes {
 		if err := s.checkPrefix(prefix); err != nil {
 			return Policy{}, err

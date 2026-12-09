@@ -52,7 +52,7 @@ describe.skipIf(!(await provider.offers('client_metadata_documents')))('clients 
   const registration = async (clientId: string) => {
     const res = await provider.admin(`/api/v1/clients?tenant_id=${tenant}&limit=100`)
     expect(res.status).toBe(200)
-    const page = (await res.json()) as { clients: { id: string; client_id: string; name: string; active: boolean; metadata_document_read_at: string | null; audience?: string[] }[] }
+    const page = (await res.json()) as { clients: { id: string; client_id: string; name: string; active: boolean; metadata_document_read_at: string | null; audience?: string[]; access_token_strategy?: string | null }[] }
     return page.clients.find((c) => c.client_id === clientId)
   }
 
@@ -105,7 +105,7 @@ describe.skipIf(!(await provider.offers('client_metadata_documents')))('clients 
   })
 
   it('lets a trusted client sign a person in, registered with what the tenant set', async () => {
-    const set = await policy(tenant, { prefixes: [base], audience: [AUDIENCE], scopes: WITH_REFRESH })
+    const set = await policy(tenant, { prefixes: [base], audience: [AUDIENCE], scopes: WITH_REFRESH, access_token_strategy: 'jwt' })
     await conform('PUT', '/api/v1/tenants/{id}/client-metadata-policy', set.clone())
     expect(set.status, await set.clone().text()).toBe(200)
     const read = await provider.admin(`/api/v1/tenants/${tenant}/client-metadata-policy`)
@@ -126,6 +126,9 @@ describe.skipIf(!(await provider.offers('client_metadata_documents')))('clients 
     expect(registered!.metadata_document_read_at).not.toBeNull()
     expect(registered!.name).toBe(`Conformance tool (${new URL(base).host})`)
     expect(registered!.audience).toEqual([AUDIENCE])
+    // The tenant's resource servers validate tokens themselves: the format is the tenant's.
+    expect(registered!.access_token_strategy).toBe('jwt')
+    expect(outcome.tokens.access_token.split('.')).toHaveLength(3)
 
     const refreshed = await provider.refresh(tool, outcome.tokens.refresh_token!)
     expect(refreshed.status, refreshed.error).toBe(200)
@@ -161,11 +164,13 @@ describe.skipIf(!(await provider.offers('client_metadata_documents')))('clients 
     expect(outcome.kind, JSON.stringify(outcome)).toBe('code')
     if (outcome.kind !== 'code') return
 
-    const narrowed = await policy(tenant, { prefixes: [`${base}tool.json`], audience: [`${AUDIENCE}/v2`], scopes: WITH_REFRESH })
+    const narrowed = await policy(tenant, { prefixes: [`${base}tool.json`], audience: [`${AUDIENCE}/v2`], scopes: WITH_REFRESH, access_token_strategy: 'opaque' })
     expect(narrowed.status).toBe(200)
     expect((await registration(tool.clientId))!.active).toBe(false)
     // A client the policy still trusts takes what it sets now.
-    expect((await registration(`${base}tool.json`))!.audience).toEqual([`${AUDIENCE}/v2`])
+    const stays = (await registration(`${base}tool.json`))!
+    expect(stays.audience).toEqual([`${AUDIENCE}/v2`])
+    expect(stays.access_token_strategy).toBe('opaque')
     expect((await provider.refresh(tool, outcome.tokens.refresh_token!)).status).toBeGreaterThanOrEqual(400)
     const again = await provider.authorize(tool)
     expect(again.searchParams.get('error')).toBe('invalid_client')

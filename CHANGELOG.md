@@ -10,7 +10,8 @@
   (`PUT /api/v1/tenants/{id}/client-metadata-policy`, operators only, empty by
   default). A
   client let in is registered as a public client of that tenant, with the
-  audience and scopes the tenant set — never taken from the document — and kept
+  audience, scopes and access token format the tenant set — never taken from
+  the document — and kept
   in step with its document; turning it off, or taking its prefix off the list,
   ends it. Its document is read over https only, from public addresses, without
   following redirects, within 5 KB and 5 seconds. A loopback redirect URI

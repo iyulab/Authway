@@ -4210,6 +4210,15 @@ components:
           maxItems: 50
           items: { type: string, maxLength: 100 }
           description: The scopes a client let in may ask for.
+        access_token_strategy:
+          description: |
+            The access token format of a client let in: jwt follows the
+            resource server profile (JwtAccessToken), as a resource server
+            that validates tokens itself needs; opaque pins the revocable
+            format; an empty string, or leaving it out, is the deployment
+            default. Changing it changes the clients the policy covers.
+          type: string
+          enum: ['', jwt, opaque]
 
     M2MPolicy:
       type: object

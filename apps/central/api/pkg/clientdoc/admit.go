@@ -195,6 +195,7 @@ func (a *Admitter) Admit(ctx context.Context, clientID, redirectURI, from string
 			GrantTypes:              doc.GrantTypes,
 			Scopes:                  policy.Scopes,
 			Audience:                policy.Audience,
+			AccessTokenStrategy:     policy.AccessTokenStrategy,
 			TokenEndpointAuthMethod: client.AuthMethodNone,
 		})
 		if err != nil {
@@ -203,11 +204,12 @@ func (a *Admitter) Admit(ctx context.Context, clientID, redirectURI, from string
 		return a.markRead(created.ID, now, keep, ports)
 	}
 	_, status, err := a.clients.Update(existing.ID, &client.UpdateClientRequest{
-		Name:         doc.DisplayName(),
-		RedirectURIs: redirects,
-		GrantTypes:   doc.GrantTypes,
-		Scopes:       policy.Scopes,
-		Audience:     nonNil(policy.Audience),
+		Name:                doc.DisplayName(),
+		RedirectURIs:        redirects,
+		GrantTypes:          doc.GrantTypes,
+		Scopes:              policy.Scopes,
+		Audience:            nonNil(policy.Audience),
+		AccessTokenStrategy: &policy.AccessTokenStrategy,
 	})
 	if err != nil {
 		return fmt.Errorf("bringing a client up to date with its metadata document: %w", err)
@@ -348,10 +350,11 @@ func (a *Admitter) Apply(ctx context.Context, tenantID uuid.UUID, policy Policy)
 	for _, c := range listed {
 		req := &client.UpdateClientRequest{Active: &off}
 		if policy.Covers(c.ClientID) {
-			if slices.Equal([]string(c.Scopes), policy.Scopes) && slices.Equal([]string(c.Audience), policy.Audience) {
+			if slices.Equal([]string(c.Scopes), policy.Scopes) && slices.Equal([]string(c.Audience), policy.Audience) &&
+				strategyOf(&c) == policy.AccessTokenStrategy {
 				continue
 			}
-			req = &client.UpdateClientRequest{Scopes: policy.Scopes, Audience: nonNil(policy.Audience)}
+			req = &client.UpdateClientRequest{Scopes: policy.Scopes, Audience: nonNil(policy.Audience), AccessTokenStrategy: &policy.AccessTokenStrategy}
 		}
 		if _, status, err := a.clients.Update(c.ID, req); err != nil {
 			return turned, changed, err
@@ -371,4 +374,13 @@ func fnv32(s string) uint32 {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(s))
 	return h.Sum32()
+}
+
+// strategyOf is a client's access token strategy, "" when it inherits the
+// deployment's.
+func strategyOf(c *client.Client) string {
+	if c.AccessTokenStrategy == nil {
+		return ""
+	}
+	return *c.AccessTokenStrategy
 }

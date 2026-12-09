@@ -64,10 +64,11 @@ application's sign-in passes the API once.
   set, so the tenant a client signs in to is never a guess. Because a prefix
   claims another publisher's addresses for one tenant across the platform, only
   an operator of the platform sets the list; the tenant's owners read it.
-- **The tenant decides what the client may ask for.** The audience and scopes of
-  the registration come from the tenant's list, never from the document: a
-  client cannot grant itself an API. Changing the list changes the clients it
-  still covers at once.
+- **The tenant decides what the client may ask for.** The audience, the scopes
+  and the access token format of the registration come from the tenant's list,
+  never from the document: a client cannot grant itself an API, and a resource
+  server that validates tokens itself gets the JWT it needs. Changing the list
+  changes the clients it still covers at once.
 - **The document is the client's word for itself, checked.** Its `client_id` is
   the URL exactly; it has at least one redirect URI; it asks for no secret
   (`token_endpoint_auth_method` is `none`, a public client with PKCE); its grant
