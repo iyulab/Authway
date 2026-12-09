@@ -355,11 +355,15 @@ func (s *service) signIn(magicLink *MagicLink) (*MagicLink, *user.User, error) {
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to create user: %w", err)
 		}
-		s.markEmailVerified(u)
+		if err := s.markEmailVerified(u); err != nil {
+			return nil, nil, err
+		}
 		s.logger.Info("Created user via magic link", zap.String("user_id", u.ID.String()), zap.String("email", u.Email))
 	} else {
 		if !u.EmailVerified {
-			s.markEmailVerified(u)
+			if err := s.markEmailVerified(u); err != nil {
+				return nil, nil, err
+			}
 		}
 		s.logger.Info("User authenticated via magic link", zap.String("user_id", u.ID.String()), zap.String("email", u.Email))
 	}
@@ -367,14 +371,17 @@ func (s *service) signIn(magicLink *MagicLink) (*MagicLink, *user.User, error) {
 }
 
 // markEmailVerified records that the user proved control of the address by
-// following the link. A failure is logged, not fatal: the sign-in itself is
-// valid either way.
-func (s *service) markEmailVerified(u *user.User) {
+// following the link. The sign-in fails when it cannot be recorded: a proved
+// address is what makes the account the person's (an administrator may give a
+// sign-in ticket to a person's account only until it has a way in of its own),
+// so it is never left unrecorded behind a sign-in that went through.
+func (s *service) markEmailVerified(u *user.User) error {
 	if err := s.userService.UpdateEmailVerified(u.ID, true); err != nil {
 		s.logger.Error("Failed to mark email verified after magic link", zap.String("user_id", u.ID.String()), zap.Error(err))
-		return
+		return fmt.Errorf("failed to record the proved address: %w", err)
 	}
 	u.EmailVerified = true
+	return nil
 }
 
 func (s *service) CleanupExpired() (int64, error) {

@@ -402,3 +402,40 @@ func TestSendMagicLink_IsWrittenInTheLocaleOfTheRequest(t *testing.T) {
 		t.Errorf("sent in %q, want ko", f.sender.lastLocale)
 	}
 }
+
+// failingVerification is a user service whose record of a proved address fails.
+type failingVerification struct{ user.Service }
+
+func (failingVerification) UpdateEmailVerified(uuid.UUID, bool) error {
+	return fmt.Errorf("database unavailable")
+}
+
+// A proved address is what makes an account the person's (an administrator's
+// sign-in tickets stop there), so a sign-in whose proof cannot be recorded
+// does not go through.
+func TestVerifyMagicLink_FailsWhenTheProvedAddressCannotBeRecorded(t *testing.T) {
+	f := newFixture(t)
+	users := user.NewService(f.db, zap.NewNop())
+	email := fmt.Sprintf("unrecorded-%s@example.com", uuid.New().String()[:8])
+	u, err := users.Create(f.tenant.ID, &user.CreateUserRequest{Email: email, Name: "Created"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	defer f.db.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
+
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+	cipher, err := crypto.NewCipher(base64.StdEncoding.EncodeToString(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(f.db, failingVerification{users}, f.invitation, f.sender, zap.NewNop(), "http://localhost:3001", cipher, func(uuid.UUID) string { return "" })
+	if _, err := svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if _, _, err := svc.VerifyMagicLink(f.lastToken(t)); err == nil {
+		t.Fatal("the sign-in went through with its proved address unrecorded")
+	}
+}
