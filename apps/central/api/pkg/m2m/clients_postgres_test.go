@@ -315,3 +315,43 @@ func TestMetadataCarriedInTokensIsChecked(t *testing.T) {
 		t.Fatalf("refused metadata leaves no client behind, got %d", held)
 	}
 }
+
+// A tenant turned off stops its machine-to-machine clients as it stops its
+// applications: none is issued, and the ones it holds may be given no token
+// (the token hook and introspection ask StillAllowed) until it is on again.
+func TestATenantTurnedOffStopsItsClients(t *testing.T) {
+	f := newFixture(t, 1000)
+	f.register(t, twoAPIs)
+	ctx := context.Background()
+	row, _, err := f.issuer.Issue(ctx, f.tenant, nil, IssueRequest{Name: "k", Audience: []string{"https://a.example.test"}})
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	if ok, err := f.issuer.StillAllowed(ctx, row); err != nil || !ok {
+		t.Fatalf("a client of a tenant that is on may be given a token: %v %v", ok, err)
+	}
+
+	if err := f.db.Exec("UPDATE tenants SET active = false WHERE id = ?", f.tenant).Error; err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.issuer.StillAllowed(ctx, row); err != nil || ok {
+		t.Fatalf("a client of a tenant turned off was still allowed: %v %v", ok, err)
+	}
+	var notAllowed *NotAllowedError
+	if _, _, err := f.issuer.Issue(ctx, f.tenant, nil, IssueRequest{Name: "k2", Audience: []string{"https://a.example.test"}}); !errors.As(err, &notAllowed) {
+		t.Fatalf("a tenant turned off issued a client: %v", err)
+	}
+
+	if err := f.db.Exec("UPDATE tenants SET active = true WHERE id = ?", f.tenant).Error; err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.issuer.StillAllowed(ctx, row); err != nil || !ok {
+		t.Fatalf("turned on again, its client may be given a token: %v %v", ok, err)
+	}
+	if err := f.db.Exec("UPDATE tenants SET deleted_at = now() WHERE id = ?", f.tenant).Error; err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := f.issuer.StillAllowed(ctx, row); ok {
+		t.Fatal("a client of a deleted tenant was still allowed")
+	}
+}

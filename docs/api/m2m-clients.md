@@ -157,7 +157,8 @@ token it already holds is answered `active: false` at its next introspection. Th
 same happens to a client whose life has ended, and to a client the tenant's
 registration no longer covers — remove an audience from the policy, or a scope
 from it, and the clients issued for it stop at their next token and their next
-introspection. A tenant is not deleted while it holds a client that is not
+introspection. Turning the tenant off stops all of its clients the same way, and
+issues none (`403 not_allowed`) until it is on again. A tenant is not deleted while it holds a client that is not
 revoked (`409 tenant_has_m2m_clients`).
 
 **Replacing a secret.** Issue a new client and revoke the old one once its

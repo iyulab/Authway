@@ -266,6 +266,11 @@ func (i *issuer) Issue(ctx context.Context, tenantID uuid.UUID, issuedBy *uuid.U
 		return nil, nil, &InvalidError{Reason: "token_endpoint_auth_method must be client_secret_post or client_secret_basic"}
 	}
 
+	if on, err := i.tenantOn(ctx, tenantID); err != nil {
+		return nil, nil, err
+	} else if !on {
+		return nil, nil, &NotAllowedError{Reason: "the tenant is turned off"}
+	}
 	doc, err := i.policy.Get(ctx, tenantID)
 	if err != nil {
 		return nil, nil, err
@@ -458,6 +463,15 @@ func (i *issuer) Revoke(ctx context.Context, tenantID, id uuid.UUID) error {
 	return nil
 }
 
+// tenantOn reports whether a tenant is on and not deleted.
+func (i *issuer) tenantOn(ctx context.Context, tenantID uuid.UUID) (bool, error) {
+	var active []bool
+	if err := i.db.WithContext(ctx).Table("tenants").Where("id = ? AND deleted_at IS NULL", tenantID).Pluck("active", &active).Error; err != nil {
+		return false, fmt.Errorf("failed to read the tenant: %w", err)
+	}
+	return len(active) == 1 && active[0], nil
+}
+
 func (i *issuer) ByHydraClientID(hydraClientID string) (*Client, error) {
 	var c Client
 	err := i.db.Where("hydra_client_id = ?", hydraClientID).Take(&c).Error
@@ -471,6 +485,11 @@ func (i *issuer) ByHydraClientID(hydraClientID string) (*Client, error) {
 }
 
 func (i *issuer) StillAllowed(ctx context.Context, c *Client) (bool, error) {
+	// A tenant turned off or deleted stops its clients as it stops its
+	// applications: no token, and the ones out there are answered inactive.
+	if on, err := i.tenantOn(ctx, c.TenantID); err != nil || !on {
+		return false, err
+	}
 	doc, err := i.policy.Get(ctx, c.TenantID)
 	if err != nil {
 		return false, err
