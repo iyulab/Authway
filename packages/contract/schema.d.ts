@@ -3306,9 +3306,21 @@ export interface components {
             /**
              * @description The resource servers the token is for: those the client is
              *     registered for (`audience` of the client), or the ones among
-             *     them the authorization request named. A resource server
-             *     accepts a token only when `aud` contains its own identifier;
-             *     it is empty for a client registered for none.
+             *     them the authorization request named (`audience`, or
+             *     `resource` — RFC 8707). Every token of the grant, a refreshed
+             *     one included, has the same `aud`. A resource server accepts a
+             *     token only when `aud` contains its own identifier; it is empty
+             *     for a client registered for none.
+             *
+             *     A `resource` value is an absolute URI without a fragment that
+             *     is one of the client's registered audiences, compared as an
+             *     exact string; any other is refused with `invalid_target` — at
+             *     the authorization request before anyone signs in, at the token
+             *     endpoint in the token response. A token request that sends
+             *     `resource` names exactly the grant's resource servers (a token
+             *     for fewer is asked for at the authorization request), or is
+             *     refused with `invalid_target`. A token exchange does not take
+             *     `resource`.
              */
             aud?: string[];
         };
@@ -3342,7 +3354,9 @@ export interface components {
             /**
              * @description The resource servers the token is for: those the client is
              *     registered for, or the ones among them the token request named
-             *     (`audience` parameter). Empty for a client registered for none.
+             *     (`audience`, or `resource` — RFC 8707, refused with
+             *     `invalid_target` as for a user's token). Empty for a client
+             *     registered for none.
              */
             aud?: string[];
         };

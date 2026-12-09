@@ -459,6 +459,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	m2mIssuer := m2m.NewIssuer(db, m2mService, hydraClient, cfg.Limits.M2MClientsPerTenant, zapLogger)
 	registrations := handler.RegisteredClients(clientService, serviceClientService, m2mIssuer)
 	tokenEndpoint := handler.NewTokenEndpoint(cfg.Hydra.EngineURL(), registrations, zapLogger)
+	tokenEndpoint.ReadsAudiencesWith(hydraClient)
 	// A client exchanges a delegation there (RFC 8693): the authorization
 	// server issues the token by its assertion grant, on an assertion signed
 	// with a key kept in the database. Without the key, no exchange.

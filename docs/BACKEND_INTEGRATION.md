@@ -73,6 +73,17 @@ that signs users in and a machine-to-machine client alike; a token request
 that names some of them (`audience` parameter) gets those only. See
 [client management](api/client-management.md#clients-whose-tokens-go-to-an-api-audience).
 
+A client may name them with the standard `resource` parameter instead
+(RFC 8707 resource indicators, which MCP clients send). Each value must be one
+of the client's registered audiences written exactly — `https://api.example`
+and `https://api.example/` are different — and an absolute URI; anything else
+is refused with `invalid_target`. Named at the authorization request, it fixes
+the `aud` of every token of that sign-in, refreshed ones included; a code
+exchange or refresh that sends `resource` must name the same resource servers.
+Getting it wrong can cost the sign-in: such a code exchange, or such a refresh
+by a client with credentials, may spend the code or the refresh token and hand
+over no token. Send the values the authorization request sent, or none.
+
 Existing clients can be switched with `PUT /api/v1/clients/{id}`
 (`"access_token_strategy": "jwt"`), or in the Admin Console under
 **Access Token Format**. Sending `""` clears the setting and returns the client to

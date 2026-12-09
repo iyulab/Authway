@@ -397,21 +397,23 @@ func issuedFor(u *user.User) claims.Issued {
 
 // grantedAudience is the audience of the access token a consent grants: the
 // resource servers the client is registered for. A request that names some of
-// them gets those only. The authorization server takes whatever audience the
-// consent grants, so nothing the client is not registered for is granted
-// here.
+// them — with audience, with resource indicators (RFC 8707), or both — gets
+// those only. The authorization server takes whatever audience the consent
+// grants, so nothing the client is not registered for is granted here; a
+// resource indicator it is not registered for was refused at the login step.
 func grantedAudience(consentReq *hydra.ConsentRequest) []string {
 	if consentReq.Client == nil {
 		return nil
 	}
 	registered := consentReq.Client.Audience
-	if len(consentReq.RequestedAudience) == 0 {
+	requested := append(slices.Clone(consentReq.RequestedAudience), resourcesIn(consentReq.RequestURL)...)
+	if len(requested) == 0 {
 		return registered
 	}
 	var granted []string
-	for _, requested := range consentReq.RequestedAudience {
-		if slices.Contains(registered, requested) {
-			granted = append(granted, requested)
+	for _, r := range requested {
+		if slices.Contains(registered, r) && !slices.Contains(granted, r) {
+			granted = append(granted, r)
 		}
 	}
 	return granted
@@ -502,7 +504,7 @@ func (h *AuthHandler) GetConsentFlow(c *fiber.Ctx) error {
 	if err != nil {
 		return respondFlowLookupError(c, err)
 	}
-	if redirectTo, ended, err := h.consentForClientTurnedOff(challenge, consentReq); err != nil {
+	if redirectTo, ended, err := h.consentRefused(challenge, consentReq); err != nil {
 		return respondFlowLookupError(c, err)
 	} else if ended {
 		return c.JSON(fiber.Map{"next": nextRedirect, "redirect_to": redirectTo})
@@ -553,7 +555,7 @@ func (h *AuthHandler) ConsentWithoutScreen(c *fiber.Ctx, flow string) (string, b
 	if err != nil {
 		return "", false
 	}
-	if redirectTo, ended, err := h.consentForClientTurnedOff(flow, consentReq); err != nil || ended {
+	if redirectTo, ended, err := h.consentRefused(flow, consentReq); err != nil || ended {
 		return redirectTo, ended
 	}
 	userID, err := uuid.Parse(consentReq.Subject)
@@ -643,7 +645,7 @@ func (h *AuthHandler) AcceptConsent(c *fiber.Ctx) error {
 	if err != nil {
 		return respondFlowLookupError(c, err)
 	}
-	if redirectTo, ended, err := h.consentForClientTurnedOff(challenge, consentReq); err != nil {
+	if redirectTo, ended, err := h.consentRefused(challenge, consentReq); err != nil {
 		return respondFlowLookupError(c, err)
 	} else if ended {
 		return c.JSON(fiber.Map{"next": nextRedirect, "redirect_to": redirectTo})

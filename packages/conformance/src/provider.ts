@@ -66,6 +66,8 @@ export interface LoginAttempt {
   remember?: boolean
   /** The user ticks "remember this choice" on the consent screen. */
   rememberConsent?: boolean
+  /** Further parameters of the token request that exchanges the code. */
+  tokenParams?: Record<string, string>
 }
 
 /** The provider's answer to an authorization request that must not show the user anything (`prompt=none`). */
@@ -230,12 +232,19 @@ export class Provider {
   }
 
   /** Exchanges a refresh token at the token endpoint (a public client: no secret). */
-  async refresh(client: TestClient, refreshToken: string): Promise<{ status: number; tokens?: Tokens; error?: string }> {
+  async refresh(
+    client: TestClient,
+    refreshToken: string,
+    /** Further parameters of the token request; a repeated parameter is given as a list. */
+    extra: Record<string, string | string[]> = {},
+  ): Promise<{ status: number; tokens?: Tokens; error?: string }> {
     const d = await this.discovery()
+    const form = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: client.clientId })
+    for (const [name, value] of Object.entries(extra)) for (const v of [value].flat()) form.append(name, v)
     const res = await fetch(d.token_endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: client.clientId }),
+      body: form,
     })
     const body = (await res.json()) as Tokens & { error?: string }
     return res.ok ? { status: res.status, tokens: body } : { status: res.status, error: body.error }
@@ -527,6 +536,46 @@ export class Provider {
    */
   async authorize(client: TestClient, scopes = ['openid', 'profile', 'email'], browser = new Browser()): Promise<URL> {
     return this.afterLogin(browser, await this.authorizeUrl(client, scopes, createPkce()))
+  }
+
+  /**
+   * Opens an authorization request the provider is expected to refuse before
+   * anyone signs in, and answers where the browser ends: the application's
+   * redirect, carrying the error. A provider may refuse it at its own
+   * authorization endpoint, or send the browser to the login screen and refuse
+   * it when the screen asks what to show.
+   */
+  async refusedAuthorization(client: TestClient, extra: Record<string, string>, scopes = ['openid', 'profile', 'email']): Promise<URL> {
+    const browser = new Browser()
+    let stop = await this.afterLogin(browser, await this.authorizeUrl(client, scopes, createPkce(), extra))
+    if (stop.searchParams.has('flow') && !stop.searchParams.has('error')) {
+      const res = await browser.fetch(this.loginFlowUrl(this.loginFlowFrom(stop)))
+      await conform('GET', '/api/v1/login-flows/{flow}', res.clone())
+      const step = (await res.json()) as { next?: string; redirect_to?: string }
+      if (step.next !== 'redirect' || !step.redirect_to) throw new Error(`The login screen was told: ${step.next}`)
+      stop = await this.afterLogin(browser, step.redirect_to)
+    }
+    return stop
+  }
+
+  /**
+   * Opens an authorization request and, where the provider shows the login
+   * screen, signs in on it without the screen first asking what to show — as
+   * a caller that posts to the flow directly would. Answers where the request
+   * ended: the provider's refusal at the authorization request, or the
+   * outcome of the sign-in.
+   */
+  async signInWithoutAsking(
+    client: TestClient,
+    user: TestUser,
+    extra: Record<string, string>,
+    scopes = ['openid', 'profile', 'email'],
+  ): Promise<{ refusedAt: URL } | { outcome: LoginOutcome }> {
+    const browser = new Browser()
+    const pkce = createPkce()
+    const stop = await this.afterLogin(browser, await this.authorizeUrl(client, scopes, pkce, extra))
+    if (!stop.searchParams.has('flow') || stop.searchParams.has('error')) return { refusedAt: stop }
+    return { outcome: await this.continueLogin({ client, scopes, browser, pkce, flow: this.loginFlowFrom(stop) }, user) }
   }
 
   /** The address of an authorization-code + PKCE request; `extra` adds request parameters. */
@@ -846,7 +895,7 @@ export class Provider {
     const code = next.searchParams.get('code')
     if (!code) throw new Error(`Authorization did not return a code: ${next}`)
 
-    const tokens = await this.exchangeCode(client, pkce, code)
+    const tokens = await this.exchangeCode(client, pkce, code, attempt.tokenParams)
     const info = await this.userinfo(tokens.access_token)
     if (info.status !== 200) throw new Error(`userinfo rejected a fresh token: ${info.status}`)
     return { kind: 'code', code, tokens, sub: (info.body as { sub: string }).sub, browser, consent }
@@ -859,10 +908,16 @@ export class Provider {
    * screen asks what to show, as it does for every flow, and is told to
    * continue without a form.
    */
-  async reauthorize(browser: Browser, client: TestClient, scopes = ['openid', 'profile', 'email']): Promise<Tokens> {
-    const reached = await this.pastTheLoginStep(browser, client, scopes)
+  async reauthorize(
+    browser: Browser,
+    client: TestClient,
+    scopes = ['openid', 'profile', 'email'],
+    /** Further parameters of the authorization request, and of the token request that exchanges the code. */
+    params: { authorize?: Record<string, string>; token?: Record<string, string> } = {},
+  ): Promise<Tokens> {
+    const reached = await this.pastTheLoginStep(browser, client, scopes, params.authorize)
     if (!reached) throw new Error('The session was not reused — the user was asked to sign in')
-    const outcome = await this.fromConsentOn(reached.attempt, reached.stop, 200)
+    const outcome = await this.fromConsentOn({ ...reached.attempt, tokenParams: params.token }, reached.stop, 200)
     if (outcome.kind !== 'code') throw new Error(`Reusing the session failed: ${JSON.stringify(outcome)}`)
     return outcome.tokens
   }
@@ -882,10 +937,12 @@ export class Provider {
     browser: Browser,
     client: TestClient,
     scopes = ['openid', 'profile', 'email'],
+    /** Further parameters of the authorization request. */
+    extra: Record<string, string> = {},
   ): Promise<{ attempt: LoginAttempt; stop: URL } | undefined> {
     const pkce = createPkce()
     const attempt: LoginAttempt = { client, scopes, browser, pkce, flow: '' }
-    const stop = await this.afterLogin(browser, await this.authorizeUrl(client, scopes, pkce))
+    const stop = await this.afterLogin(browser, await this.authorizeUrl(client, scopes, pkce, extra))
     if (!stop.searchParams.has('flow') || stop.pathname.endsWith('/consent')) return { attempt, stop }
     // The login screen was opened: it asks what to show.
     const flow = this.loginFlowFrom(stop)
@@ -929,7 +986,8 @@ export class Provider {
     return { kind: 'code', tokens, sub: (info.body as { sub: string }).sub }
   }
 
-  private async exchangeCode(client: TestClient, pkce: Pkce, code: string): Promise<Tokens> {
+  /** Exchanges a code; a refusal is thrown with the token endpoint's answer in the message. */
+  private async exchangeCode(client: TestClient, pkce: Pkce, code: string, extra: Record<string, string> = {}): Promise<Tokens> {
     const d = await this.discovery()
     const tokenRes = await fetch(d.token_endpoint, {
       method: 'POST',
@@ -940,6 +998,7 @@ export class Provider {
         redirect_uri: client.redirectUri ?? REDIRECT_URI,
         code_verifier: pkce.verifier,
         ...(await this.clientAuth(client)),
+        ...extra,
       }),
     })
     if (!tokenRes.ok) throw new Error(`Token exchange failed: ${tokenRes.status} ${await tokenRes.text()}`)
@@ -950,10 +1009,21 @@ export class Provider {
   async login(
     client: TestClient,
     user: TestUser,
-    options: { scopes?: string[]; remember?: boolean; rememberConsent?: boolean } = {},
+    options: {
+      scopes?: string[]
+      remember?: boolean
+      rememberConsent?: boolean
+      /** Further parameters of the authorization request. */
+      authorizeParams?: Record<string, string>
+      /** Further parameters of the token request that exchanges the code. */
+      tokenParams?: Record<string, string>
+    } = {},
   ): Promise<LoginOutcome> {
-    const attempt = await this.startLogin(client, options.scopes)
-    return this.continueLogin({ ...attempt, remember: options.remember, rememberConsent: options.rememberConsent }, user)
+    const attempt = await this.startLogin(client, options.scopes, new Browser(), options.authorizeParams)
+    return this.continueLogin(
+      { ...attempt, remember: options.remember, rememberConsent: options.rememberConsent, tokenParams: options.tokenParams },
+      user,
+    )
   }
 
   async userinfo(accessToken: string): Promise<{ status: number; body: unknown }> {

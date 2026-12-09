@@ -45,6 +45,13 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 		}
 		return c.JSON(fiber.Map{"next": nextRedirect, "redirect_to": resp.RedirectTo})
 	}
+	if refusal := targetRefusal(resourcesIn(loginReq.RequestURL), requestedClient.Audience); refusal != "" {
+		resp, err := h.hydraClient.RejectLoginRequest(flow, errInvalidTarget, refusal)
+		if err != nil {
+			return respondFlowLookupError(c, err)
+		}
+		return c.JSON(fiber.Map{"next": nextRedirect, "redirect_to": resp.RedirectTo})
+	}
 
 	if step, settled, err := h.loginWithoutForm(c.Context(), flow, loginReq, requestedClient.TenantID); err != nil {
 		return respondFlowLookupError(c, err)
@@ -77,17 +84,28 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 // a flow already under way is ended here, at the login or the consent step.
 const clientTurnedOff = "This application is turned off."
 
-// consentForClientTurnedOff ends a consent flow whose client is turned off,
-// answering the address the browser goes to. ended=false when it is on.
-func (h *AuthHandler) consentForClientTurnedOff(challenge string, consentReq *hydra.ConsentRequest) (redirectTo string, ended bool, err error) {
+// consentRefused ends a consent flow that is not to be granted, answering the
+// address the browser goes to: its client is turned off, or the request names
+// a resource server the client may not have. The login step refuses both
+// already; a flow that reached consent without the screen asking it is
+// refused here. ended=false when the consent may go on.
+func (h *AuthHandler) consentRefused(challenge string, consentReq *hydra.ConsentRequest) (redirectTo string, ended bool, err error) {
 	if consentReq.Client == nil {
 		return "", false, nil
 	}
 	client, err := h.clientService.GetByClientID(consentReq.Client.ClientID)
-	if err != nil || h.clientService.InForce(client) {
+	if err != nil {
 		return "", false, nil
 	}
-	resp, err := h.hydraClient.RejectConsentRequest(challenge, "unauthorized_client", clientTurnedOff)
+	code, description := "", ""
+	if !h.clientService.InForce(client) {
+		code, description = "unauthorized_client", clientTurnedOff
+	} else if refusal := targetRefusal(resourcesIn(consentReq.RequestURL), client.Audience); refusal != "" {
+		code, description = errInvalidTarget, refusal
+	} else {
+		return "", false, nil
+	}
+	resp, err := h.hydraClient.RejectConsentRequest(challenge, code, description)
 	if err != nil {
 		return "", false, err
 	}
@@ -137,6 +155,15 @@ func (h *AuthHandler) LoginWithoutScreen(c *fiber.Ctx, flow string) (string, boo
 	}
 	if !h.clientService.InForce(requestedClient) {
 		resp, err := h.hydraClient.RejectLoginRequest(flow, "unauthorized_client", clientTurnedOff)
+		if err != nil {
+			return "", false
+		}
+		return resp.RedirectTo, true
+	}
+	// A resource server the application may not name is refused before
+	// anyone is asked to sign in (RFC 8707 section 2).
+	if refusal := targetRefusal(resourcesIn(loginReq.RequestURL), requestedClient.Audience); refusal != "" {
+		resp, err := h.hydraClient.RejectLoginRequest(flow, errInvalidTarget, refusal)
 		if err != nil {
 			return "", false
 		}

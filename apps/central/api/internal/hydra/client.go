@@ -534,6 +534,9 @@ type ConsentRequest struct {
 	ACR               string         `json:"acr"`
 	Context           map[string]any `json:"context"`
 	Skip              bool           `json:"skip"`
+	// RequestURL is the authorization request's address, with the parameters
+	// the authorization server does not read itself (resource).
+	RequestURL string `json:"request_url"`
 }
 
 type AcceptConsentRequest struct {
@@ -895,6 +898,26 @@ func (c *Client) IntrospectToken(token string) (*IntrospectResponse, error) {
 	}
 
 	return &introspectResp, nil
+}
+
+// TokenFacts is what the authorization server says of a token it issued.
+type TokenFacts struct {
+	// Audience is the resource servers it is for; a refresh token's is its
+	// grant's.
+	Audience []string
+	// ClientID is the client it was issued to.
+	ClientID string
+	Active   bool
+}
+
+// AudienceOf reads what the authorization server says of a token it issued
+// — an access token or a refresh token.
+func (c *Client) AudienceOf(token string) (TokenFacts, error) {
+	introspected, err := c.IntrospectToken(token)
+	if err != nil {
+		return TokenFacts{}, err
+	}
+	return TokenFacts{Audience: introspected.Audience, ClientID: introspected.ClientID, Active: introspected.Active}, nil
 }
 
 // LogoutRequest is Hydra's view of an RP- or browser-initiated logout.

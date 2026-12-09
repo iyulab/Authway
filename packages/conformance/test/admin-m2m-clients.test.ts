@@ -81,7 +81,7 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
   const issue = (token: string, body: unknown) => as(token, '/api/v1/m2m-clients', { method: 'POST', body: JSON.stringify(body) })
   const listAll = async (token: string) => (await (await as(token, '/api/v1/m2m-clients?limit=100')).json()) as { clients: M2MClient[]; total: number }
 
-  async function clientToken(c: Credentials, how: 'body' | 'basic' = 'body'): Promise<Response> {
+  async function clientToken(c: Credentials, how: 'body' | 'basic' = 'body', extra: [string, string][] = []): Promise<Response> {
     const { token_endpoint } = await provider.discovery()
     const encoded = (v: string) => new URLSearchParams({ v }).toString().slice(2)
     return fetch(token_endpoint, {
@@ -90,18 +90,21 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
         'Content-Type': 'application/x-www-form-urlencoded',
         ...(how === 'basic' ? { Authorization: `Basic ${btoa(`${encoded(c.client_id)}:${encoded(c.client_secret)}`)}` } : {}),
       },
-      body: new URLSearchParams(
-        how === 'basic' ? { grant_type: 'client_credentials' } : { grant_type: 'client_credentials', client_id: c.client_id, client_secret: c.client_secret },
-      ),
+      body: new URLSearchParams([
+        ...Object.entries(
+          how === 'basic' ? { grant_type: 'client_credentials' } : { grant_type: 'client_credentials', client_id: c.client_id, client_secret: c.client_secret },
+        ),
+        ...extra,
+      ]),
     })
   }
 
   // What a resource server asks to know whether a token is still good.
-  async function introspect(token: string): Promise<Record<string, unknown>> {
+  async function introspect(token: string, by: Credentials = resourceServer.credentials): Promise<Record<string, unknown>> {
     const res = await fetch(`${config.api}/api/v1/oauth2/introspect`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token, client_id: resourceServer.credentials.client_id, client_secret: resourceServer.credentials.client_secret }),
+      body: new URLSearchParams({ token, client_id: by.client_id, client_secret: by.client_secret }),
     })
     expect(res.status, await res.clone().text()).toBe(200)
     return (await res.json()) as Record<string, unknown>
@@ -309,5 +312,43 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
 
     const refused = await issue(credential, { name: 'jwt key', audience: [API_A], token_endpoint_auth_method: 'private_key_jwt' })
     expect(refused.status).toBe(400)
+  })
+
+  // RFC 8707: the client names which of its APIs the token is for; the scopes
+  // it was issued with still come with it when it names none.
+  it('issues a token for the one API a resource indicator names, with the scopes the client was issued', async () => {
+    // A tenant of its own: the scenarios above hold theirs at its limit.
+    const own = await newTenant()
+    const set = await policy(own, [
+      { audience: API_A, scopes: ['shared'] },
+      { audience: API_B, scopes: ['shared'] },
+    ])
+    expect(set.status, await set.clone().text()).toBe(200)
+    const ownCredential = await bearer(own, ['admin.m2m-clients:write'])
+    // A resource server asks about the tokens of its own tenant only.
+    const rs = await adminIn(own, '/api/v1/clients', {
+      method: 'POST',
+      body: JSON.stringify({ tenant_id: own, name: `conformance-m2m-rs-${randomToken(4)}`, public: false, grant_types: ['client_credentials'], scopes: ['openid'] }),
+    })
+    expect(rs.status, await rs.clone().text()).toBe(201)
+    const ownServer = (await rs.json()) as { client: { id: string; client_id: string }; credentials: { client_secret: string } }
+    const ownServerCredentials = { client_id: ownServer.client.client_id, client_secret: ownServer.credentials.client_secret }
+    const res = await issue(ownCredential, { name: 'two apis', audience: [API_A, API_B], scopes: ['shared'] })
+    expect(res.status, await res.clone().text()).toBe(201)
+    const issued = (await res.json()) as Issued
+
+    const token = await clientToken(issued.credentials, 'body', [['resource', API_B]])
+    expect(token.status, await token.clone().text()).toBe(200)
+    const answer = await introspect(((await token.json()) as { access_token: string }).access_token, ownServerCredentials)
+    expect(answer.active).toBe(true)
+    expect(answer.aud).toEqual([API_B])
+    expect(answer.scope).toBe('shared')
+
+    const refused = await clientToken(issued.credentials, 'body', [['resource', 'https://unregistered.example.test']])
+    expect(refused.status).toBe(400)
+    expect(((await refused.json()) as { error: string }).error).toBe('invalid_target')
+    const revoked = await as(ownCredential, `/api/v1/m2m-clients/${issued.client.id}`, { method: 'DELETE' })
+    expect(revoked.status, await revoked.clone().text()).toBe(204)
+    expect((await adminIn(own, `/api/v1/clients/${ownServer.client.id}`, { method: 'DELETE' })).status).toBeLessThan(300)
   })
 })

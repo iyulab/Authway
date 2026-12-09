@@ -18,11 +18,13 @@ func TestGrantedAudience(t *testing.T) {
 		want string
 	}{
 		"nothing requested: all the client is registered for": {&hydra.ConsentRequest{Client: client}, "https://api.a,https://api.b"},
-		"one requested":               {&hydra.ConsentRequest{Client: client, RequestedAudience: []string{"https://api.b"}}, "https://api.b"},
-		"one of two not registered":   {&hydra.ConsentRequest{Client: client, RequestedAudience: []string{"https://api.b", "https://api.other"}}, "https://api.b"},
-		"only unregistered requested": {&hydra.ConsentRequest{Client: client, RequestedAudience: []string{"https://api.other"}}, ""},
-		"a client with none":          {&hydra.ConsentRequest{Client: &hydra.OAuth2Client{}}, ""},
-		"no client in the request":    {&hydra.ConsentRequest{}, ""},
+		"one requested":                     {&hydra.ConsentRequest{Client: client, RequestedAudience: []string{"https://api.b"}}, "https://api.b"},
+		"one of two not registered":         {&hydra.ConsentRequest{Client: client, RequestedAudience: []string{"https://api.b", "https://api.other"}}, "https://api.b"},
+		"only unregistered requested":       {&hydra.ConsentRequest{Client: client, RequestedAudience: []string{"https://api.other"}}, ""},
+		"a client with none":                {&hydra.ConsentRequest{Client: &hydra.OAuth2Client{}}, ""},
+		"one named as a resource indicator": {&hydra.ConsentRequest{Client: client, RequestURL: "https://issuer/oauth2/auth?client_id=app&resource=https%3A%2F%2Fapi.b"}, "https://api.b"},
+		"audience and resource together":    {&hydra.ConsentRequest{Client: client, RequestedAudience: []string{"https://api.a"}, RequestURL: "https://issuer/oauth2/auth?resource=https%3A%2F%2Fapi.b&resource=https%3A%2F%2Fapi.a"}, "https://api.a,https://api.b"},
+		"no client in the request":          {&hydra.ConsentRequest{}, ""},
 	} {
 		if got := strings.Join(grantedAudience(tc.req), ","); got != tc.want {
 			t.Errorf("%s: granted %q, want %q", name, got, tc.want)

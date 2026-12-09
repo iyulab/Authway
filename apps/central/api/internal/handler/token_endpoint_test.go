@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,7 +13,10 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/lib/pq"
 	"go.uber.org/zap"
+
+	"authway/apps/central/api/pkg/m2m"
 )
 
 // engineSeen is what the stand-in authorization server received.
@@ -212,14 +216,17 @@ func TestPayloadValueReadsAStringOrAList(t *testing.T) {
 	}
 }
 
-// stubRegistrations answers one registered client, "m2m".
+// stubRegistrations answers one registered client, "m2m", public, and one
+// with credentials, "confidential", registered for the same.
 type stubRegistrations struct{ err error }
+
+func (s stubRegistrations) IsPublic(clientID string) bool { return clientID == "m2m" }
 
 func (s stubRegistrations) Registration(clientID string) (string, []string, error) {
 	if s.err != nil {
 		return "", nil, s.err
 	}
-	if clientID != "m2m" {
+	if clientID != "m2m" && clientID != "confidential" {
 		return "", nil, errors.New("not registered")
 	}
 	return "tenant-1", []string{"https://orders.example", "https://billing.example"}, nil
@@ -262,6 +269,50 @@ func TestTokenEndpoint_AClientsOwnTokenIsForItsRegisteredAudienceWhenTheRequestN
 				t.Errorf("grant_type lost: %q", seen.body)
 			}
 		})
+	}
+}
+
+// issuedMachine is stubRegistrations with "m2m" issued by its tenant for one
+// scope.
+type issuedMachine struct{ stubRegistrations }
+
+func (issuedMachine) Allowed(context.Context, *m2m.Client) (bool, error) { return true, nil }
+
+func (issuedMachine) Machine(clientID string) (*m2m.Client, error) {
+	if clientID != "m2m" {
+		return nil, errors.New("not issued")
+	}
+	return &m2m.Client{Scopes: pq.StringArray{"orders.read"}}, nil
+}
+
+// A machine client that names its resource server (RFC 8707) and no scope
+// still gets the scopes it was issued with, as it does when it names neither.
+func TestTokenEndpoint_AMachineClientNamingItsResourceStillGetsItsIssuedScopes(t *testing.T) {
+	seen := &engineSeen{}
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		seen.body = string(b)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(engine.Close)
+	app := fiber.New()
+	app.Post("/oauth2/token", NewTokenEndpoint(engine.URL, issuedMachine{}, zap.NewNop()).Token)
+
+	for _, body := range []string{
+		"grant_type=client_credentials&client_id=m2m&client_secret=s",
+		"grant_type=client_credentials&client_id=m2m&client_secret=s&resource=https%3A%2F%2Forders.example",
+	} {
+		postToken(t, app, body, nil)
+		form, err := url.ParseQuery(seen.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := form.Get("scope"); got != "orders.read" {
+			t.Errorf("%s: scope reached the engine as %q, want the issued one", body, got)
+		}
+		if form.Has("resource") {
+			t.Errorf("%s: resource reached the engine: %q", body, seen.body)
+		}
 	}
 }
 

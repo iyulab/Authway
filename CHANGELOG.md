@@ -114,6 +114,24 @@
   routing in docs/DEPLOYMENT.md), and the on-premises bundle routes
   `/oauth2/authorize` to the API. The authorization server keeps returning
   from the login and consent steps to its own endpoint.
+- **Resource indicators (RFC 8707)** — a client can name the resource server a
+  token is for with the standard `resource` parameter, which MCP clients send
+  at the authorization request, the code exchange and every refresh. It was
+  passed over: the token named the client's registered audiences whatever the
+  request said. Now a `resource` value is one of the client's registered
+  audiences, compared as an exact string, and the token's `aud` is what the
+  authorization request named, for every token of the grant. A value that is
+  not registered, not an absolute URI or has a fragment is refused with
+  `invalid_target` — at the application's redirect URI before anyone signs in,
+  or in the token response. A token request that sends `resource` names the
+  grant's resource servers exactly; a token for fewer is asked for at the
+  authorization request. A token exchange does not take `resource`.
+  **To check before upgrading**: a client that already sends `resource` gets
+  `invalid_target` unless the value equals one of its registered audiences
+  character for character. A code exchange, or a refresh by a client with
+  credentials, that names other resource servers than the grant's can spend
+  the code or the refresh token without handing over a token: the client
+  signs the person in again.
 
 - **A client can send its secret as HTTP Basic credentials** — a confidential
   client could only send its secret in the request body (`client_secret_post`),

@@ -61,6 +61,19 @@ type registeredClients struct {
 	machines MachineClients
 }
 
+// IsPublic reports whether clientID is registered as a public client — one
+// that holds no credentials. A service credential never is.
+func (r registeredClients) IsPublic(clientID string) bool {
+	cl, err := r.clients.GetByClientID(clientID)
+	return err == nil && cl.Public
+}
+
+// publicClients tells a public client — one with no credentials, whose
+// refresh token is all it takes to use it — from one that has them.
+type publicClients interface {
+	IsPublic(clientID string) bool
+}
+
 func (r registeredClients) Registration(clientID string) (string, []string, error) {
 	cl, err := r.clients.GetByClientID(clientID)
 	if err == nil {
@@ -134,6 +147,24 @@ type TokenEndpoint struct {
 	exchanger   *delegation.Exchanger
 	audit       audit.Service
 	clients     ClientRegistrations
+	audiences   TokenAudiences
+}
+
+// TokenAudiences reads what the authorization server says of a token it
+// issued (hydra.TokenFacts): which resource servers it is for, which client
+// holds it, and whether it is still active.
+type TokenAudiences interface {
+	AudienceOf(token string) (hydra.TokenFacts, error)
+}
+
+// ReadsAudiencesWith has the endpoint check a public client's refresh request
+// that names resource servers (RFC 8707) against the grant before the refresh
+// token is spent, and read an opaque access token's audience. Without it, such
+// a refresh naming other resource servers than its grant is refused only after
+// the authorization server rotated the refresh token, and an opaque access
+// token cannot be checked at all.
+func (h *TokenEndpoint) ReadsAudiencesWith(a TokenAudiences) {
+	h.audiences = a
 }
 
 // ExchangesDelegations has the endpoint answer token exchange (RFC 8693) of a
@@ -188,6 +219,9 @@ var returnedResponseHeaders = []string{
 // The request body is never logged: it carries client secrets, codes and
 // refresh tokens.
 func (h *TokenEndpoint) Token(c *fiber.Ctx) error {
+	if form := tokenForm(c); len(form[resourceParameter]) > 0 {
+		return h.withResources(c, form)
+	}
 	// Anything that is not a token exchange is the authorization server's to
 	// judge, a malformed request included.
 	switch grantType(c) {
@@ -202,7 +236,7 @@ func (h *TokenEndpoint) Token(c *fiber.Ctx) error {
 		}
 		return h.approved(c)
 	case grantTypeClientCredentials:
-		return h.forward(c, h.withRegisteredAudience(c))
+		return h.forward(c, h.withRegisteredAudience(c, c.Body()))
 	}
 	return h.forward(c, c.Body())
 }
@@ -217,14 +251,14 @@ func (h *TokenEndpoint) Token(c *fiber.Ctx) error {
 // A machine-to-machine client that names no scope gets the ones it was issued
 // with, as it gets its audience: the tenant's service issued it for those, and
 // a token with none would be good for nothing.
-func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx) []byte {
-	form, err := url.ParseQuery(string(c.Body()))
+func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx, body []byte) []byte {
+	form, err := url.ParseQuery(string(body))
 	if h.clients == nil || err != nil {
-		return c.Body()
+		return body
 	}
 	clientID := delegation.ClientFromRequest(c.Get(fiber.HeaderAuthorization), form)
 	if clientID == "" {
-		return c.Body()
+		return body
 	}
 	changed := false
 	if !form.Has("audience") {
@@ -244,7 +278,7 @@ func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx) []byte {
 		}
 	}
 	if !changed {
-		return c.Body()
+		return body
 	}
 	return []byte(form.Encode())
 }
@@ -335,14 +369,145 @@ func (h *TokenEndpoint) logExchange(c *fiber.Ctx, action audit.AuditAction, d *d
 // grantType reads grant_type from a form body (RFC 6749 section 3.2), or ""
 // when the body is not a form.
 func grantType(c *fiber.Ctx) string {
+	return tokenForm(c).Get("grant_type")
+}
+
+// tokenForm reads a token request's form body (RFC 6749 section 3.2), or nil
+// when the body is not a form.
+func tokenForm(c *fiber.Ctx) url.Values {
 	if !strings.HasPrefix(c.Get(fiber.HeaderContentType), fiber.MIMEApplicationForm) {
-		return ""
+		return nil
 	}
 	form, err := url.ParseQuery(string(c.Body()))
 	if err != nil {
-		return ""
+		return nil
 	}
-	return form.Get("grant_type")
+	return form
+}
+
+// withResources answers a token request that names resource servers
+// (resource, RFC 8707). Each is one the client is registered for. A client's
+// own token is for those; a token of a grant — a code, a refresh token, a
+// device code — is for the resource servers the grant holds, which the
+// request names exactly: the authorization server fixes a grant's audience
+// and cannot narrow it here, so a request it would not honor is refused
+// rather than answered with a token for other resource servers. A grant that
+// acts for someone else does not take resource indicators.
+func (h *TokenEndpoint) withResources(c *fiber.Ctx, form url.Values) error {
+	resources := form[resourceParameter]
+	grant := form.Get("grant_type")
+	if grant == grantTypeTokenExchange || grant == delegation.ApprovalGrant {
+		return tokenError(c, fiber.StatusBadRequest, errInvalidTarget, "This grant does not take resource indicators.")
+	}
+	registered, known := h.registeredAudience(c, form)
+	if !known {
+		registered = resources
+	}
+	if refusal := targetRefusal(resources, registered); refusal != "" {
+		return tokenError(c, fiber.StatusBadRequest, errInvalidTarget, refusal)
+	}
+
+	if grant == grantTypeClientCredentials {
+		for _, r := range resources {
+			if !slices.Contains(form["audience"], r) {
+				form.Add("audience", r)
+			}
+		}
+		form.Del(resourceParameter)
+		// The resource indicators stand for the audience; the scopes the
+		// client was issued with still apply when it names none.
+		return h.forward(c, h.withRegisteredAudience(c, []byte(form.Encode())))
+	}
+
+	// A public client's refresh token is all it takes to use it, so reading
+	// its grant before the authorization server does tells its holder nothing
+	// a refresh would not. A client with credentials has not been
+	// authenticated yet here — leaving them out of the request does not make
+	// it public: its refresh is judged by what is issued, or the endpoint
+	// would tell whoever holds the token whether it is live and what it is
+	// for.
+	if grant == "refresh_token" && h.audiences != nil && presentsNoCredentials(c, form) && h.registeredPublic(form.Get("client_id")) {
+		held, err := h.audiences.AudienceOf(form.Get("refresh_token"))
+		if err != nil {
+			return tokenError(c, fiber.StatusServiceUnavailable, "temporarily_unavailable", "The authorization server did not answer.")
+		}
+		// An inactive refresh token, or another client's, is the
+		// authorization server's to refuse.
+		if held.Active && held.ClientID == form.Get("client_id") && !sameTargets(held.Audience, resources) {
+			return tokenError(c, fiber.StatusBadRequest, errInvalidTarget, refusedNarrowing)
+		}
+	}
+
+	status, headers, answer, err := h.send(c, c.Body())
+	if err != nil {
+		return tokenError(c, fiber.StatusServiceUnavailable, "temporarily_unavailable", "The authorization server did not answer.")
+	}
+	if status == fiber.StatusOK {
+		var issued struct {
+			AccessToken string `json:"access_token"`
+		}
+		_ = json.Unmarshal(answer, &issued)
+		audience, read := h.accessTokenAudience(issued.AccessToken)
+		if !read {
+			return tokenError(c, fiber.StatusBadGateway, "server_error", "The issued token's resource servers could not be read.")
+		}
+		// The token is not handed over: it is for other resource servers
+		// than the request names.
+		if !sameTargets(audience, resources) {
+			return tokenError(c, fiber.StatusBadRequest, errInvalidTarget, refusedNarrowing)
+		}
+	}
+	return h.relay(c, status, headers, answer)
+}
+
+// registeredPublic reports whether clientID is registered as a public client.
+func (h *TokenEndpoint) registeredPublic(clientID string) bool {
+	p, ok := h.clients.(publicClients)
+	return ok && clientID != "" && p.IsPublic(clientID)
+}
+
+// presentsNoCredentials reports whether a token request authenticates no
+// client — a public client's, which names itself with client_id only.
+func presentsNoCredentials(c *fiber.Ctx, form url.Values) bool {
+	return c.Get(fiber.HeaderAuthorization) == "" && !form.Has("client_secret") && !form.Has("client_assertion")
+}
+
+// refusedNarrowing is the answer to a token request whose resource
+// indicators are not the resource servers its grant holds.
+const refusedNarrowing = "The grant is for other resource servers than those named. A token for fewer is asked for at the authorization request."
+
+// registeredAudience reads the resource servers the requesting client is
+// registered for; known=false when the request does not say which client it
+// is in a way read here (a signed assertion), or the registration cannot be
+// read — the authorization server then authenticates it, and what it issues
+// is checked against the request.
+func (h *TokenEndpoint) registeredAudience(c *fiber.Ctx, form url.Values) (audience []string, known bool) {
+	if h.clients == nil {
+		return nil, false
+	}
+	clientID := delegation.ClientFromRequest(c.Get(fiber.HeaderAuthorization), form)
+	if clientID == "" {
+		return nil, false
+	}
+	_, audience, err := h.clients.Registration(clientID)
+	if err != nil {
+		return nil, false
+	}
+	return audience, true
+}
+
+// accessTokenAudience reads the aud of an access token the authorization
+// server just issued: from the token itself when it is a JWT, else by asking
+// the authorization server.
+func (h *TokenEndpoint) accessTokenAudience(token string) ([]string, bool) {
+	if audience, ok := jwtAudience(token); ok {
+		return audience, true
+	}
+	if h.audiences == nil || token == "" {
+		return nil, false
+	}
+	facts, err := h.audiences.AudienceOf(token)
+	return facts.Audience, err == nil && facts.Active
 }
 
 // forward passes body, with the request's headers the authorization server
