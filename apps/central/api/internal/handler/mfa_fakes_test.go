@@ -250,6 +250,7 @@ func (f *fakeClientService) RegenerateSecret(uuid.UUID) (*client.ClientCredentia
 	return nil, client.SyncStatus{}, fmt.Errorf("not implemented")
 }
 func (f *fakeClientService) SyncAllClientsToHydra() (int, int, error) { return 0, 0, nil }
+func (f *fakeClientService) EngineDrift() ([]client.Drift, error)  { return nil, nil }
 func (f *fakeClientService) EnsureAccountClient(uuid.UUID, string) (*client.Client, error) {
 	return nil, errors.New("not used")
 }

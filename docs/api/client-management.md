@@ -76,6 +76,35 @@ Callers MUST inspect `sync_status.state`. Treat anything other than `"ok"` or
 `"skipped"` as drift between Authway and Hydra; either retry the mutation or
 trigger a reconciliation via `POST /api/v1/clients/sync-hydra`.
 
+### Finding drift
+
+`GET /api/v1/clients/engine-drift` (operator only) compares every client's
+record at the authorization server with the one Authway writes for it and lists
+the clients that differ, field by field. It writes nothing:
+
+```json
+{
+  "clients": [
+    {
+      "client_id": "my-app",
+      "tenant_id": "6f1c…",
+      "fields": [
+        { "name": "token_endpoint_auth_method", "authway": "client_secret_post", "engine": "client_secret_basic" }
+      ]
+    },
+    { "client_id": "old-app", "tenant_id": "6f1c…", "missing": true }
+  ]
+}
+```
+
+Every create and update writes the whole record, so the next change to a client
+listed here also changes the listed fields, whatever the change asked for —
+check before changing such a client, and tell its owner when the authorization
+server's value is the one the application relies on. Secrets are not compared;
+an absent, empty or false value counts as the same on either side. The call
+answers `502` when the authorization server could not be read for every client,
+so an empty list always means all were compared.
+
 ### Strict mode — fail loudly
 
 For migration scripts, CI, or anything where silent drift is unacceptable,

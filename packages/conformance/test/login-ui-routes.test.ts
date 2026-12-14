@@ -84,6 +84,23 @@ describe('login UI backend routes', () => {
     expect(((await sync.json()) as { failed: number }).failed).toBe(0)
   })
 
+  // What the authorization server holds for a client is what Authway wrote:
+  // one just registered is not listed as differing. Only where an
+  // authorization server stands beside the API.
+  it('lists a client just registered as held the same by the authorization server', async (context) => {
+    if (!(await provider.offers('multi_tenant'))) context.skip()
+    const client = await provider.createConfidentialClient()
+    try {
+      const res = await provider.admin('/api/v1/clients/engine-drift')
+      await conform('GET', '/api/v1/clients/engine-drift', res.clone())
+      expect(res.status, await res.clone().text()).toBe(200)
+      const { clients } = (await res.json()) as { clients: { client_id: string }[] }
+      expect(clients.map((c) => c.client_id)).not.toContain(client.clientId)
+    } finally {
+      await provider.deleteClient(client)
+    }
+  })
+
   // An application is configured with one address and finds the rest from
   // here; whichever provider it talks to, the issuer named must be the one
   // whose discovery document it then reads.

@@ -43,6 +43,10 @@ func clientRefused(body []byte) *ClientRefusedError {
 
 var ErrFlowNotFound = errors.New("login or consent flow not found")
 
+// ErrClientNotFound is returned when the authorization server has no client
+// with the id asked for.
+var ErrClientNotFound = errors.New("client not found")
+
 // ErrFlowExpired is returned when Hydra knows the challenge but it can no
 // longer be acted on — it was already accepted or rejected, or it timed out.
 var ErrFlowExpired = errors.New("login or consent flow expired or already handled")
@@ -272,8 +276,12 @@ func (c *Client) GetOAuth2Client(clientID string) (*OAuth2Client, error) {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("client not found")
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, ErrClientNotFound
+	default:
+		return nil, fmt.Errorf("reading client %s: authorization server answered %d", clientID, resp.StatusCode)
 	}
 
 	var client OAuth2Client

@@ -611,6 +611,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Client management routes (admin-only — config changes affect OAuth security posture)
 	v1.Post("/clients", clientCreateAuth, clientHandler.Create)
+	// Which clients the authorization server holds differently from Authway —
+	// read only; registered before /clients/:id so the name is not an id.
+	v1.Get("/clients/engine-drift", adminAuth, tenantscope.RequirePlatform(), clientHandler.EngineDrift)
 	v1.Get("/clients/:id", adminAuth, clientHandler.Get)
 	v1.Put("/clients/:id", adminAuth, clientHandler.Update)
 	v1.Delete("/clients/:id", adminAuth, clientHandler.Delete)

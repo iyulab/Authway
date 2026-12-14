@@ -470,6 +470,18 @@ func (h *ClientHandler) SyncToHydra(c *fiber.Ctx) error {
 	})
 }
 
+// EngineDrift answers which clients the authorization server holds
+// differently from Authway. Writes nothing: a client listed here has the
+// listed fields changed by its next update, whatever that update asks for.
+func (h *ClientHandler) EngineDrift(c *fiber.Ctx) error {
+	drifts, err := h.services.ClientService.EngineDrift()
+	if err != nil {
+		h.logger.Error("Failed to compare clients with the authorization server", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusBadGateway, "upstream_unavailable", "The authorization server could not be read for every client")
+	}
+	return c.JSON(fiber.Map{"clients": drifts})
+}
+
 // refuseSystemClient answers a change to an application Authway owns — the
 // account screen's client.
 func refuseSystemClient(c *fiber.Ctx) error {

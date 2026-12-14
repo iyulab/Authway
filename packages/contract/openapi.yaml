@@ -2698,6 +2698,53 @@ paths:
         '502': { $ref: '#/components/responses/SyncFailed' }
         '403': { $ref: '#/components/responses/Error' }
 
+  /api/v1/clients/engine-drift:
+    get:
+      tags: [admin]
+      operationId: listClientEngineDrift
+      summary: Clients the authorization server holds differently from Authway
+      description: |
+        Compares every client's record at the authorization server with the one
+        Authway writes for it, and lists those that differ, field by field.
+        Writes nothing. Every create and update writes the whole record, so a
+        client listed here has these fields changed by its next update —
+        whatever that update asks for. Secrets are not compared. An absent,
+        empty or false value counts as the same on either side. Answers 502
+        when the authorization server could not be read for every client: an
+        empty list always means all were compared.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The differing clients; empty when none differ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clients]
+                properties:
+                  clients:
+                    type: array
+                    items:
+                      type: object
+                      required: [client_id, tenant_id]
+                      properties:
+                        client_id: { type: string }
+                        tenant_id: { type: string, format: uuid }
+                        missing:
+                          type: boolean
+                          description: The authorization server has no client with this id.
+                        fields:
+                          type: array
+                          items:
+                            type: object
+                            required: [name]
+                            properties:
+                              name: { type: string, description: The registration field, by its wire name }
+                              authway: { description: What Authway writes; absent when empty }
+                              engine: { description: What the authorization server holds; absent when empty }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/v1/clients/sync-hydra:
     post:
       tags: [admin]

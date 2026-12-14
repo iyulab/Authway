@@ -38,6 +38,9 @@ type Service interface {
 	ValidateClient(clientID, clientSecret string) (*Client, error)
 	RegenerateSecret(id uuid.UUID) (*ClientCredentials, SyncStatus, error)
 	SyncAllClientsToHydra() (int, int, error) // returns (synced, failed, error)
+	// EngineDrift lists the clients whose record at the authorization server
+	// differs from what Authway would write for them (drift.go). Read only.
+	EngineDrift() ([]Drift, error)
 	// EnsureAccountClient returns the tenant's account screen client,
 	// registering it the first time (see system.go).
 	EnsureAccountClient(tenantID uuid.UUID, loginUI string) (*Client, error)

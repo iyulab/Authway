@@ -1802,6 +1802,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clients/engine-drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clients the authorization server holds differently from Authway
+         * @description Compares every client's record at the authorization server with the one
+         *     Authway writes for it, and lists those that differ, field by field.
+         *     Writes nothing. Every create and update writes the whole record, so a
+         *     client listed here has these fields changed by its next update —
+         *     whatever that update asks for. Secrets are not compared. An absent,
+         *     empty or false value counts as the same on either side. Answers 502
+         *     when the authorization server could not be read for every client: an
+         *     empty list always means all were compared.
+         */
+        get: operations["listClientEngineDrift"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clients/sync-hydra": {
         parameters: {
             query?: never;
@@ -6835,6 +6862,45 @@ export interface operations {
                 };
             };
             502: components["responses"]["SyncFailed"];
+        };
+    };
+    listClientEngineDrift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The differing clients; empty when none differ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        clients: {
+                            client_id: string;
+                            /** Format: uuid */
+                            tenant_id: string;
+                            /** @description The authorization server has no client with this id. */
+                            missing?: boolean;
+                            fields?: {
+                                /** @description The registration field */
+                                name: string;
+                                /** @description What Authway writes; absent when empty */
+                                authway?: unknown;
+                                /** @description What the authorization server holds; absent when empty */
+                                engine?: unknown;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     syncClientsToAuthorizationServer: {

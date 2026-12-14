@@ -2,6 +2,13 @@
 
 ### Added
 
+- **Which clients the authorization server holds differently** —
+  `GET /api/v1/clients/engine-drift` (operator only, read only) lists the
+  clients whose record at the authorization server differs from the one
+  Authway writes, field by field, and those it does not hold at all. Every
+  create and update rewrites the whole record, so a difference left by a write
+  that did not go through Authway would otherwise show only when an unrelated
+  update changed it.
 - **An application's login screen on its own domain** — a tenant registers a
   host for its login screen (`POST /api/v1/tenants/{id}/login-domains`) and
   proves it controls it with a DNS TXT record at `_authway-challenge.<host>`
