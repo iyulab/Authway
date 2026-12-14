@@ -220,6 +220,8 @@ describe('passkeys', () => {
     const flow = (await (await fetch(provider.loginFlowUrl(attempt.flow))).json()) as { client: { sign_in_methods: string[] } }
     expect(flow.client.sign_in_methods).toContain('passkey')
 
+    // An application can offer only other ways where there are other ways to offer.
+    if (!(await provider.offers('providers'))) return
     const sso = await provider.createPublicClient({ signInMethods: ['google'] })
     try {
       const closed = await provider.startLogin(sso)
@@ -234,7 +236,7 @@ describe('passkeys', () => {
   })
 
   it('opens only the flows of the tenant it was registered in', async (ctx) => {
-    if (!offered) ctx.skip()
+    if (!offered || !(await provider.offers('multi_tenant'))) ctx.skip()
     const created = await provider.admin('/api/v1/tenants', {
       method: 'POST',
       body: JSON.stringify({ name: 'Conformance passkeys', slug: `conformance-passkeys-${randomToken(4).toLowerCase()}` }),
@@ -259,7 +261,7 @@ describe('passkeys', () => {
   })
 
   it('does not skip a second factor the user has', async (ctx) => {
-    if (!offered) ctx.skip()
+    if (!offered || !(await provider.offers('mfa'))) ctx.skip()
     const owner = await provider.inviteAndAccept()
     const signedIn = await provider.login(account, owner)
     if (signedIn.kind !== 'code') throw new Error(`Signing in failed: ${JSON.stringify(signedIn)}`)

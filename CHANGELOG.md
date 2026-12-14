@@ -2,6 +2,10 @@
 
 ### Added
 
+- **The single-tenant edition signs people in with passkeys** — the account
+  screen registers and removes them, the login screen offers them beside the
+  password form, and an administrator can remove a lost one. Offered where the
+  screens' host is a domain name; `capabilities.passkeys` says so.
 - **An administrator can recover an account from a lost passkey** —
   `GET /api/v1/users/{id}/passkeys` lists an account's passkeys and
   `DELETE /api/v1/users/{id}/passkeys/{passkey}` removes one, even the account's
