@@ -9,7 +9,7 @@ domains, and the contract is `packages/contract/openapi.yaml`
 
 A tenant registers a host it controls and proves it with a DNS record. A client
 of the tenant then names that host as its login domain. When the authorization
-server sends a browser to sign in or to consent for that client, Authway sends
+server sends a browser to sign in, to consent or to sign out for that client, Authway sends
 it to the login screen at the client's host rather than the deployment's own. The screen is the same login UI, served at the host; it calls the API from
 there.
 
@@ -67,12 +67,15 @@ flowchart LR
 - A client names a host its tenant has registered: `login_domain` on the client.
   Several clients of a tenant may share one.
 - Flow entry — the address the authorization server sends a browser to for a
-  login or a consent — looks up the flow's client and sends the browser to
+  login, a consent or a sign-out — looks up the flow's client and sends the browser to
   `https://<host>/<screen>?flow=<id>` when the host is proved, otherwise to the
   deployment's screen. The address comes from the client's registration, never
   from the request.
-- What stays on the deployment's screen: sign-out and device codes, the error
-  screen for a request that names no flow, and every page a mail link opens
+- A sign-out opens at the login domain of the client that asked for it (the
+  logout request names it); one that names no client stays on the deployment's.
+- What stays on the deployment's screen: device codes (a device's client is
+  known only once its code is typed there), the error screen for a request that
+  names no flow, and every page a mail link opens
   (verify an address, reset a password, accept an invitation, emailed sign-in),
   whose address is the deployment's.
 - Removing a host clears it from the clients that named it.
@@ -83,8 +86,9 @@ flowchart LR
 
 ## What the host may do
 
-- On a sign-in or consent screen the login UI calls the flow routes
-  (`/api/v1/login-flows/…`, `/api/v1/consent-flows/…`), the reset request the
+- On a sign-in, consent or sign-out screen the login UI calls the flow routes
+  (`/api/v1/login-flows/…`, `/api/v1/consent-flows/…`,
+  `/api/v1/logout-flows/…`), the reset request the
   login screen links to, and the public documents. A proved host is admitted to
   those, from a browser, without cookies — the flow id is the credential, as it
   is from the deployment's own screen, which sends none either.

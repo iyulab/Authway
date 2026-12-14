@@ -26,11 +26,13 @@ type FlowEntryHandler struct {
 type ScreenFinder interface {
 	LoginScreenHost(c *fiber.Ctx, flow string) string
 	ConsentScreenHost(c *fiber.Ctx, flow string) string
+	LogoutScreenHost(c *fiber.Ctx, flow string) string
 }
 
-// OpensScreensWith has login and consent flows open their screens at the host
-// screens names. Device codes, sign-out and the error screen stay on the
-// deployment's own login UI.
+// OpensScreensWith has login, consent and sign-out flows open their screens at
+// the host screens names. Device codes and the error screen stay on the
+// deployment's own login UI: a device's client is not known until its code is
+// typed on that screen, and an error screen has no flow.
 func (h *FlowEntryHandler) OpensScreensWith(screens ScreenFinder) { h.screens = screens }
 
 // FlowSettler settles the flows that need no screen: a login in a browser
@@ -93,8 +95,14 @@ func (h *FlowEntryHandler) Device(c *fiber.Ctx) error {
 }
 
 // Logout serves GET /flows/logout?logout_challenge=… (Hydra's URLS_LOGOUT).
+// A sign-out a client asked for opens at that client's login domain; one that
+// names no client stays on the deployment's own screen.
 func (h *FlowEntryHandler) Logout(c *fiber.Ctx) error {
-	return h.enter(c, "logout_challenge", "/logout", nil, nil)
+	var host func(*fiber.Ctx, string) string
+	if h.screens != nil {
+		host = h.screens.LogoutScreenHost
+	}
+	return h.enter(c, "logout_challenge", "/logout", nil, host)
 }
 
 func (h *FlowEntryHandler) enter(c *fiber.Ctx, challengeParam, screen string, settle func(*fiber.Ctx, string) (string, bool), screenHost func(*fiber.Ctx, string) string) error {

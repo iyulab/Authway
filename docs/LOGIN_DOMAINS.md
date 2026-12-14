@@ -3,7 +3,8 @@
 Show your users the sign-in screen at a domain you own — `login.example.com` —
 instead of the Authway deployment's address. Your application's code does not
 change: the issuer, the tokens and how your backend validates them stay as
-they are. Only the address the browser shows during sign-in and consent moves.
+they are. Only the address the browser shows during sign-in, consent and
+sign-out moves.
 
 Offered where `GET /api/v1/capabilities` answers `"login_domains": true`. The
 design behind it is `dev-docs/login-domains.md`.
@@ -12,8 +13,8 @@ design behind it is `dev-docs/login-domains.md`.
 
 | Screen | Where it opens |
 |---|---|
-| Sign-in and consent for a client that names a proved host | `https://<your host>/…?flow=<id>` |
-| Sign-out, device codes, the error screen of a request that names no flow | The deployment's address |
+| Sign-in, consent, and a sign-out the application asks for, for a client that names a proved host | `https://<your host>/…?flow=<id>` |
+| A sign-out that names no client, device codes (the device's client is known only once its code is typed), the error screen of a request that names no flow | The deployment's address |
 | Every page an email links to (verify an address, reset a password, accept an invitation, emailed sign-in) | The deployment's address |
 
 - **Passkeys are not offered on your host.** A passkey belongs to the host
@@ -105,7 +106,7 @@ There are two ways:
   ```
 
   The API answers your host's page once the host is proved. It answers the
-  sign-in and consent flow calls and the password-reset request, without
+  sign-in, consent and sign-out flow calls and the password-reset request, without
   cookies; the flow id is what the page holds. The account screen, the
   console and the admin API stay closed to it.
 

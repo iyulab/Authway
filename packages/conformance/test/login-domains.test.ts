@@ -100,11 +100,13 @@ describe.skipIf(!(await provider.offers('login_domains')))('login domains', () =
     expect(screen.hostname).not.toBe(host)
 
     // And a page at the host is not let into the flow routes.
-    const preflight = await fetch(`${config.api}/api/v1/login-flows/${encodeURIComponent(flow!)}`, {
-      method: 'OPTIONS',
-      headers: { Origin: `https://${host}`, 'Access-Control-Request-Method': 'GET' },
-    })
-    expect(preflight.headers.get('access-control-allow-origin')).toBeNull()
+    for (const kind of ['login-flows', 'consent-flows', 'logout-flows']) {
+      const preflight = await fetch(`${config.api}/api/v1/${kind}/${encodeURIComponent(flow!)}`, {
+        method: 'OPTIONS',
+        headers: { Origin: `https://${host}`, 'Access-Control-Request-Method': 'POST' },
+      })
+      expect(preflight.headers.get('access-control-allow-origin'), kind).toBeNull()
+    }
   })
 
   it('lets a client name only a host its own tenant registered', async () => {

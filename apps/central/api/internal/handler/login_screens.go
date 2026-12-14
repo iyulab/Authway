@@ -55,3 +55,17 @@ func (h *AuthHandler) ConsentScreenHost(c *fiber.Ctx, flow string) string {
 	}
 	return h.screenHostFor(c.Context(), req.Client.ClientID)
 }
+
+// LogoutScreenHost is the host whose sign-out screen a logout flow opens: the
+// login domain of the client that asked for the sign-out, or "" when none did
+// (a sign-out that names no client).
+func (h *AuthHandler) LogoutScreenHost(c *fiber.Ctx, flow string) string {
+	if h.screenHosts == nil {
+		return ""
+	}
+	req, err := h.hydraClient.GetLogoutRequest(flow)
+	if err != nil || req.Client == nil {
+		return ""
+	}
+	return h.screenHostFor(c.Context(), req.Client.ClientID)
+}

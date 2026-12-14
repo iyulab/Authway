@@ -59,12 +59,14 @@ var userTokenPaths = []string{
 	"/api/v1/logout",
 }
 
-// loginScreenPaths are the routes the login UI calls while a sign-in or a
-// consent is on screen, and the reset request the login screen links to. A
-// login screen at a client's own login domain reaches them from that origin.
+// loginScreenPaths are the routes the login UI calls while a sign-in, a
+// consent or a sign-out is on screen, and the reset request the login screen
+// links to. A login screen at a client's own login domain reaches them from
+// that origin.
 var loginScreenPaths = []string{
 	"/api/v1/login-flows/",
 	"/api/v1/consent-flows/",
+	"/api/v1/logout-flows/",
 	"/api/v1/email/forgot-password",
 }
 
@@ -78,7 +80,7 @@ var loginScreenPaths = []string{
 //     from an origin registered on a client (registered reports whether an
 //     origin is). The caller still has to present a valid token; the origin
 //     only decides whether the browser lets the page read the answer;
-//   - the login and consent flow routes, without cookies, from a login
+//   - the login, consent and sign-out flow routes, without cookies, from a login
 //     domain a tenant registered and proved (loginScreen reports whether an
 //     origin is one). The flow id is the credential there, as it is from the
 //     deployment's own screens, which send no cookies either. Such an origin

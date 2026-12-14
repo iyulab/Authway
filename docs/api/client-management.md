@@ -301,7 +301,7 @@ names none follows `Accept-Language` again.
 
 ### The login screen on the application's own domain: `login_domain`
 
-A tenant can show an application's sign-in and consent screens on a host of its
+A tenant can show an application's sign-in, consent and sign-out screens on a host of its
 own, such as `login.example.com`, instead of the deployment's.
 
 1. Register the host for the tenant:
@@ -324,11 +324,11 @@ own, such as `login.example.com`, instead of the deployment's.
    `{ "login_domain": "login.example.com" }`. A host the tenant has not
    registered is `400 login_domain_not_registered`.
 
-From then on the client's sign-in and consent screens open at
-`https://login.example.com`. That page may call the login and consent flow
-routes without cookies, and passkeys are not offered there (they belong to
-the deployment's login screen host). Sign-out, device codes and pages opened
-from mail stay on the deployment's screen. A proved host is read again at most
+From then on the client's sign-in and consent screens, and the sign-out it asks
+for, open at `https://login.example.com`. That page may call the login, consent
+and logout flow routes without cookies, and passkeys are not offered there (they
+belong to the deployment's login screen host). A sign-out that names no client,
+device codes and pages opened from mail stay on the deployment's screen. A proved host is read again at most
 once a day; when its record is gone (or cannot be read for four days), flows go
 back to the deployment's screen. Registering a host claims nothing; it belongs
 to the tenant that proves it, and proving one while another tenant's record is

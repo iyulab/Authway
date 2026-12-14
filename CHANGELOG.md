@@ -6,6 +6,11 @@
   *Settings → Login domains*, see the TXT record that proves it, prove it and
   remove it there, and choose a client's login domain in its form. A guide for
   applications, `docs/LOGIN_DOMAINS.md`, walks through the whole setup.
+- **A sign-out opens at the application's login domain** — when a client that
+  names a proved login domain asks for a sign-out, its sign-out screen opens at
+  that host, as its sign-in and consent screens do, and that page may call the
+  logout flow route without cookies. A sign-out that names no client stays on
+  the deployment's screen, and so do device codes.
 - **The single-tenant edition signs people in with passkeys** — the account
   screen registers and removes them, the login screen offers them beside the
   password form, and an administrator can remove a lost one. Offered where the

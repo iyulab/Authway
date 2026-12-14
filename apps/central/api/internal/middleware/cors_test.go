@@ -207,12 +207,12 @@ func TestRememberOrigins(t *testing.T) {
 	}
 }
 
-// A login screen at a tenant's proved login domain reaches the login and
-// consent flow routes, without cookies; nothing else, and no other origin
+// A login screen at a tenant's proved login domain reaches the login, consent
+// and sign-out flow routes, without cookies; nothing else, and no other origin
 // reaches them this way.
 func TestCORS_ALoginDomainReachesTheFlowRoutesOnly(t *testing.T) {
 	app := newCORSApp()
-	for _, path := range []string{"/api/v1/login-flows/f1", "/api/v1/consent-flows/f1/accept"} {
+	for _, path := range []string{"/api/v1/login-flows/f1", "/api/v1/consent-flows/f1/accept", "/api/v1/logout-flows/f1"} {
 		resp := preflight(t, app, fiber.MethodPost, path, loginDomainOrigin)
 		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != loginDomainOrigin {
 			t.Errorf("%s: Access-Control-Allow-Origin = %q, want the login domain", path, got)
