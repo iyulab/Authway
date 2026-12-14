@@ -108,6 +108,9 @@ type LimitsConfig struct {
 	// M2MIssuePerHour is how many machine-to-machine clients one service credential
 	// may ask to have issued in an hour.
 	M2MIssuePerHour int `mapstructure:"m2m_issue_per_hour"`
+	// InvitationsPerHour is how many invitations one service credential may
+	// send, or send again, in an hour. An administrator is not counted.
+	InvitationsPerHour int `mapstructure:"invitations_per_hour"`
 }
 
 type RedisConfig struct {
@@ -693,6 +696,7 @@ func setDefaults() {
 	viper.SetDefault("limits.redemptions_per_15_minutes", 60)
 	viper.SetDefault("limits.m2m_clients_per_tenant", 1000)
 	viper.SetDefault("limits.m2m_issue_per_hour", 60)
+	viper.SetDefault("limits.invitations_per_hour", 100)
 
 	// Redis defaults
 	viper.SetDefault("redis.host", "localhost")

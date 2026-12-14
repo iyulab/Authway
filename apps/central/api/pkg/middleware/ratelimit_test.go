@@ -478,3 +478,74 @@ func TestM2MIssueRateLimit_CountsTheCredentialAndHoldsForTheWholeWindow(t *testi
 		t.Fatalf("after the window the credential is let in again, got %d", got)
 	}
 }
+
+func TestInvitationSendRateLimit_CountsTheCredentialNotTheAdministrator(t *testing.T) {
+	store, _ := newTestRedisClock(t)
+	credential := uuid.New()
+	app := fiber.New()
+	app.Post("/invitations", func(c *fiber.Ctx) error {
+		if c.Get("X-Test-Credential") != "" {
+			c.Locals("service_client_id", credential)
+		}
+		return c.Next()
+	}, InvitationSendRateLimit(store, 2), func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusCreated) })
+	call := func(asCredential bool) int {
+		req := httptest.NewRequest("POST", "/invitations", nil)
+		if asCredential {
+			req.Header.Set("X-Test-Credential", "yes")
+		}
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("app.Test: %v", err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	for i := 1; i <= 2; i++ {
+		if got := call(true); got != fiber.StatusCreated {
+			t.Fatalf("credential, request %d: status %d, want 201", i, got)
+		}
+	}
+	if got := call(true); got != fiber.StatusTooManyRequests {
+		t.Fatalf("credential, request 3: status %d, want 429", got)
+	}
+	for i := 1; i <= 5; i++ {
+		if got := call(false); got != fiber.StatusCreated {
+			t.Fatalf("an administrator is not counted: request %d status %d", i, got)
+		}
+	}
+}
+
+// Creating and resending an invitation send the same mail, so they draw on one
+// share: alternating between the two routes does not double it.
+func TestInvitationSendRateLimit_CreatingAndResendingShareOneShare(t *testing.T) {
+	store, _ := newTestRedisClock(t)
+	credential := uuid.New()
+	app := fiber.New()
+	asCredential := func(c *fiber.Ctx) error { c.Locals("service_client_id", credential); return c.Next() }
+	limit := InvitationSendRateLimit(store, 2)
+	ok := func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) }
+	app.Post("/invitations", asCredential, limit, ok)
+	app.Post("/invitations/:id/resend", asCredential, limit, ok)
+	call := func(path string) int {
+		resp, err := app.Test(httptest.NewRequest("POST", path, nil))
+		if err != nil {
+			t.Fatalf("app.Test: %v", err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if got := call("/invitations"); got != fiber.StatusOK {
+		t.Fatalf("create: %d", got)
+	}
+	if got := call("/invitations/" + uuid.NewString() + "/resend"); got != fiber.StatusOK {
+		t.Fatalf("resend: %d", got)
+	}
+	if got := call("/invitations"); got != fiber.StatusTooManyRequests {
+		t.Fatalf("a third send through either route: status %d, want 429", got)
+	}
+	if got := call("/invitations/" + uuid.NewString() + "/resend"); got != fiber.StatusTooManyRequests {
+		t.Fatalf("the block covers resending too: status %d, want 429", got)
+	}
+}

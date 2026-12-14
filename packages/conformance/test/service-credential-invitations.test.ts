@@ -89,6 +89,19 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('a service credential 
     const revoked = await as(inviter, `/api/v1/invitations/${invitation.id}`, { method: 'DELETE' })
     await conform('DELETE', '/api/v1/invitations/{id}', revoked.clone())
     expect(revoked.status, await revoked.clone().text()).toBeLessThan(300)
+
+    // The invitation names no inviter, so the audit log is what says who sent
+    // it. An entry is written just after the change it records.
+    let entries: { action: string; actor_type?: string }[] = []
+    for (let i = 0; i < 20 && !entries.some((e) => e.action === 'invitation.revoked'); i++) {
+      const logs = await provider.admin(`/api/v1/audit/logs?resource_id=${invitation.id}`, { headers: { 'X-Tenant-ID': tenant } })
+      await conform('GET', '/api/v1/audit/logs', logs.clone())
+      expect(logs.status).toBe(200)
+      entries = ((await logs.json()) as { logs: { action: string; actor_type?: string }[] }).logs
+      if (!entries.some((e) => e.action === 'invitation.revoked')) await new Promise((r) => setTimeout(r, 250))
+    }
+    expect(entries.map((e) => e.action)).toEqual(expect.arrayContaining(['invitation.created', 'invitation.resent', 'invitation.revoked']))
+    expect(entries.every((e) => e.actor_type === 'service_client')).toBe(true)
   })
 
   it('names no application outside its tenant, reaches no other tenant, and needs the scope', async () => {

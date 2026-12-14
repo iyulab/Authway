@@ -14,7 +14,7 @@ func TestRegisterRoutes_AcceptingAnInvitationIsLimited(t *testing.T) {
 	app := fiber.New()
 	refuse := func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusTooManyRequests) }
 	admin := func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusUnauthorized) }
-	NewHandler(nil, zap.NewNop()).RegisterRoutes(app.Group("/api/v1"), refuse, admin)
+	NewHandler(nil, zap.NewNop()).RegisterRoutes(app.Group("/api/v1"), refuse, admin, func(c *fiber.Ctx) error { return c.Next() })
 
 	for _, route := range []struct {
 		method, path string

@@ -733,7 +733,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// adminAuth (declared above) already accepts session tokens and the API key.
 	newFeatureServices.RegisterRoutes(v1, jwtAuth, adminAuth,
 		adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.audit:read"),
-		adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.invitations:write"), redeemLimit)
+		adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.invitations:write"),
+		ratelimitmw.InvitationSendRateLimit(signInState, cfg.Limits.InvitationsPerHour), redeemLimit)
 
 	startBackground := func() {
 		// Support access lasts an hour; its end goes into the tenant's audit log

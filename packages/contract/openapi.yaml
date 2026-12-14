@@ -2818,7 +2818,11 @@ paths:
       The invitation routes take the administration key, a console account
       administering the tenant, or a service credential of the tenant with
       scope `admin.invitations:write` — which invites into its own tenant only
-      and as no person (the invitation names no inviter).
+      and as no person (the invitation names no inviter). Invitations sent
+      or sent again with a service credential are limited per credential
+      (100 an hour by default, `AUTHWAY_LIMITS_INVITATIONS_PER_HOUR`; `429`).
+      Creating, resending and revoking are recorded in the audit log
+      (`invitation.created`, `invitation.resent`, `invitation.revoked`).
     get:
       tags: [admin]
       operationId: listInvitations
@@ -2865,7 +2869,7 @@ paths:
               required: [email]
               properties:
                 email: { type: string }
-                message: { type: string }
+                message: { type: string, maxLength: 1000, description: "The inviter's own words, shown in the mail." }
                 client_id:
                   description: |
                     The application the invitation is for, by its OAuth
@@ -2912,6 +2916,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
         '409':
           description: Already a member (user_already_member) or already invited (invitation_already_pending)
           content:
@@ -2985,6 +2990,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
         '409':
           description: Not pending any more (code invitation_not_pending)
           content:

@@ -71,7 +71,8 @@ func (i *Invitation) CanBeAccepted() bool {
 // CreateInvitationRequest represents the request to create an invitation
 type CreateInvitationRequest struct {
 	Email   string `json:"email" validate:"required,email"`
-	Message string `json:"message"`
+	// Message is the inviter's own words, shown in the mail.
+	Message string `json:"message" validate:"max=1000"`
 	// ClientID optionally names the application the invitation is for, by
 	// its OAuth client_id — one of the tenant's clients.
 	ClientID string `json:"client_id"`

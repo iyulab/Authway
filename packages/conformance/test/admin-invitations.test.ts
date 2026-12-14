@@ -31,7 +31,7 @@ describe('admin API: managing invitations', () => {
     expect(await again.json()).toMatchObject({ code: 'invitation_already_pending', field: 'email' })
   })
 
-  it('refuses what is not an address, or an application the tenant does not have, naming the member', async () => {
+  it('refuses what is not an address, an application the tenant does not have, or a message over 1000 characters, naming the member', async () => {
     for (const [body, want] of [
       [{ email: 'not an address' }, { code: 'invalid_request', field: 'email' }],
       [{}, { code: 'invalid_request', field: 'email' }],
@@ -39,6 +39,7 @@ describe('admin API: managing invitations', () => {
         { email: `conformance-${randomToken(6)}@example.test`, client_id: `none-${randomToken(6)}` },
         { code: 'unknown_client', field: 'client_id' },
       ],
+      [{ email: `conformance-${randomToken(6)}@example.test`, message: 'x'.repeat(1001) }, { code: 'invalid_request', field: 'message' }],
     ] as const) {
       const res = await provider.admin('/api/v1/invitations', { method: 'POST', body: JSON.stringify(body) })
       await conform('POST', '/api/v1/invitations', res)

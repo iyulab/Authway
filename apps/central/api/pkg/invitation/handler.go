@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"authway/apps/central/api/pkg/apierror"
+	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/user"
 	"authway/packages/mail"
 	"github.com/go-playground/validator/v10"
@@ -23,6 +24,9 @@ type Handler struct {
 	// signInWith names the providers an invitation can be accepted with, when
 	// the deployment offers any (see SetSignInOffer).
 	signInWith func(*Invitation) []string
+	// audits records who invited, resent and revoked (RecordTo); nil records
+	// nothing.
+	audits audit.Service
 }
 
 // SetSignInOffer says which providers an invitation can be accepted with
@@ -36,6 +40,20 @@ func NewHandler(service Service, logger *zap.Logger) *Handler {
 		logger:   logger,
 		validate: validator.New(),
 	}
+}
+
+// RecordTo has the handler record invitations sent, sent again and revoked
+// in the audit log — with who did it, which for an administration key or a
+// service credential is the only trace, as the invitation names no inviter.
+func (h *Handler) RecordTo(a audit.Service) { h.audits = a }
+
+func (h *Handler) record(c *fiber.Ctx, inv *Invitation, action audit.AuditAction) {
+	if h.audits == nil || inv == nil {
+		return
+	}
+	entry := audit.EntryFromFiber(c, inv.TenantID, action, "invitation", inv.ID.String())
+	entry.Details["email"] = inv.Email
+	h.audits.LogAsync(entry)
 }
 
 // CreateInvitation creates a new organization invitation
@@ -102,6 +120,7 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "failed to create invitation")
 	}
 
+	h.record(c, invitation, audit.ActionInvitationCreated)
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 		"invitation": invitation,
 		"message":    "invitation sent successfully",
@@ -289,6 +308,9 @@ func (h *Handler) RevokeInvitation(c *fiber.Ctx) error {
 		h.logger.Warn("Failed to revoke invitation", zap.Error(err), zap.String("invitation_id", idStr))
 		return h.refuseByID(c, err, "failed to revoke invitation")
 	}
+	if inv, err := h.service.GetByID(id); err == nil {
+		h.record(c, inv, audit.ActionInvitationRevoked)
+	}
 
 	return c.JSON(fiber.Map{"message": "invitation revoked"})
 }
@@ -324,6 +346,9 @@ func (h *Handler) ResendInvitation(c *fiber.Ctx) error {
 	if err := h.service.Resend(id, locale); err != nil {
 		h.logger.Warn("Failed to resend invitation", zap.Error(err), zap.String("invitation_id", idStr))
 		return h.refuseByID(c, err, "failed to resend invitation")
+	}
+	if inv, err := h.service.GetByID(id); err == nil {
+		h.record(c, inv, audit.ActionInvitationResent)
 	}
 
 	return c.JSON(fiber.Map{"message": "invitation resent"})
@@ -361,7 +386,8 @@ func (h *Handler) refuseByID(c *fiber.Ctx, err error, fallback string) error {
 // RegisterRoutes registers invitation routes
 // Admin Console uses adminMiddleware which validates admin session and extracts tenant_id.
 // acceptLimit bounds how often one address may redeem an invitation.
-func (h *Handler) RegisterRoutes(app fiber.Router, acceptLimit fiber.Handler, adminMiddleware fiber.Handler) {
+// sendLimit bounds the invitation mail sent (creating and resending).
+func (h *Handler) RegisterRoutes(app fiber.Router, acceptLimit, adminMiddleware, sendLimit fiber.Handler) {
 	// Public endpoints (no auth required)
 	public := app.Group("/invitations")
 	public.Get("/token/:token", h.GetInvitationByToken)
@@ -369,9 +395,9 @@ func (h *Handler) RegisterRoutes(app fiber.Router, acceptLimit fiber.Handler, ad
 
 	// Admin Console protected endpoints - use adminMiddleware only (validates admin session + tenant context)
 	protected := app.Group("/invitations", adminMiddleware)
-	protected.Post("/", h.CreateInvitation)
+	protected.Post("/", sendLimit, h.CreateInvitation)
 	protected.Get("/", h.ListInvitations)
 	protected.Get("/:id", h.GetInvitation)
 	protected.Delete("/:id", h.RevokeInvitation)
-	protected.Post("/:id/resend", h.ResendInvitation)
+	protected.Post("/:id/resend", sendLimit, h.ResendInvitation)
 }

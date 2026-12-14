@@ -39,6 +39,9 @@ type RateLimitConfig struct {
 	// caller instead, so that one who is not let in cannot use up the share of
 	// one who is.
 	KeyFunc func(c *fiber.Ctx) string
+	// Bucket, when set, is counted in place of the route: every route the
+	// limiter guards shares one counter (and one block) per caller.
+	Bucket string
 }
 
 // DefaultRateLimitConfig returns default rate limit settings
@@ -86,6 +89,9 @@ func RateLimit(cfg RateLimitConfig) fiber.Handler {
 		// start a fresh counter, and starting a new flow costs an attacker one
 		// request.
 		path := c.Route().Path
+		if cfg.Bucket != "" {
+			path = cfg.Bucket
+		}
 		key := fmt.Sprintf("%s%s:%s", cfg.KeyPrefix, path, ip)
 		blockKey := fmt.Sprintf("%sblock:%s:%s", cfg.KeyPrefix, path, ip)
 		ttl, blocked, err := cfg.Store.Remaining(ctx, blockKey)
@@ -323,4 +329,39 @@ func M2MIssueRateLimit(store ephemeral.Store, perHour int) fiber.Handler {
 		},
 		CountEveryRequest: true,
 	})
+}
+
+// DefaultInvitationsPerHour is how many invitations one service credential may
+// send, or send again, in an hour, when no limit is configured.
+const DefaultInvitationsPerHour = 100
+
+// InvitationSendRateLimit bounds the invitation mail a tenant's service
+// credential can have sent: creating and resending count alike, per
+// credential, per hour. An administrator (the administration key, the
+// console) is not counted — the credential is what an application holds at
+// runtime, and what would send mail in Authway's name if it leaked.
+func InvitationSendRateLimit(store ephemeral.Store, perHour int) fiber.Handler {
+	if perHour <= 0 {
+		perHour = DefaultInvitationsPerHour
+	}
+	limit := RateLimit(RateLimitConfig{
+		Store:          store,
+		MaxAttempts:    perHour,
+		WindowDuration: time.Hour,
+		BlockDuration:  time.Hour,
+		KeyPrefix:      "ratelimit:invitations:",
+		SkipOnError:    true,
+		// Creating and resending send the same mail: one share for both.
+		Bucket: "send",
+		KeyFunc: func(c *fiber.Ctx) string {
+			return "credential:" + c.Locals("service_client_id").(uuid.UUID).String()
+		},
+		CountEveryRequest: true,
+	})
+	return func(c *fiber.Ctx) error {
+		if _, ok := c.Locals("service_client_id").(uuid.UUID); !ok {
+			return c.Next()
+		}
+		return limit(c)
+	}
 }

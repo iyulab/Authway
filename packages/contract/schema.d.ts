@@ -7049,6 +7049,7 @@ export interface operations {
             content: {
                 "application/json": {
                     email: string;
+                    /** @description The inviter's own words, shown in the mail. */
                     message?: string;
                     /**
                      * @description The application the invitation is for, by its OAuth
@@ -7113,6 +7114,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["Error"];
         };
     };
     getAdminInvitation: {
@@ -7208,6 +7210,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["Error"];
         };
     };
     getConsoleEntry: {

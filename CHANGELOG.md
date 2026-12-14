@@ -8,6 +8,11 @@
   tenant's own applications. Until now invitations took the administration key
   or the console, so an application that admits its own users had to keep the
   administration key in its runtime, or could not send them in production.
+- **Invitations are recorded in the audit log** — `invitation.created`,
+  `invitation.resent` and `invitation.revoked`, with who did it. An invitation
+  sent with the administration key or a service credential names no inviter,
+  so nothing recorded who had sent it.
+
 - **Which clients the authorization server holds differently** —
   `GET /api/v1/clients/engine-drift` (operator only, read only) lists the
   clients whose record at the authorization server differs from the one
@@ -291,6 +296,10 @@
 
 ### Changed
 
+- **Limits on invitation mail** — a service credential may send or resend 100
+  invitations an hour (`AUTHWAY_LIMITS_INVITATIONS_PER_HOUR`), then `429`; an
+  administrator is not counted. An invitation's `message` is at most 1000
+  characters (`400 invalid_request`, field `message`), in both editions.
 - **A `client_id` in the form of an address is refused when an administrator
   registers a client** (`400 invalid_client_id`): such an id is the address of
   a client's metadata document, registered from that document only, so no one

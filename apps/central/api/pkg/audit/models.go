@@ -31,6 +31,9 @@ const (
 	ActionUserTermsAccepted             AuditAction = "user.terms_accepted"
 	ActionUserSuspended                 AuditAction = "user.suspended"
 	ActionUserReactivated               AuditAction = "user.reactivated"
+	ActionInvitationCreated             AuditAction = "invitation.created"
+	ActionInvitationResent              AuditAction = "invitation.resent"
+	ActionInvitationRevoked             AuditAction = "invitation.revoked"
 	ActionClientCreated                 AuditAction = "client.created"
 	ActionClientUpdated                 AuditAction = "client.updated"
 	ActionClientDeleted                 AuditAction = "client.deleted"
@@ -107,6 +110,9 @@ var Actions = []struct {
 	{ActionUserTermsAccepted, "User accepted the documents of the tenant at sign-in"},
 	{ActionUserSuspended, "User account suspended by an administrator"},
 	{ActionUserReactivated, "User account suspension lifted by an administrator"},
+	{ActionInvitationCreated, "Invitation sent"},
+	{ActionInvitationResent, "Invitation sent again"},
+	{ActionInvitationRevoked, "Invitation revoked"},
 	{ActionClientCreated, "OAuth client created"},
 	{ActionClientUpdated, "OAuth client updated"},
 	{ActionClientDeleted, "OAuth client deleted"},
