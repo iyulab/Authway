@@ -191,7 +191,10 @@ jobs:
       # signs out against the stack below.
       - uses: actions/setup-dotnet@v6
         with:
+          # SDK 11 builds; the clients and samples target net10.0, so their
+          # tests and examples run on the .NET 10 runtime installed beside it.
           dotnet-version: '10.0.x'
+          global-json-file: clients/csharp/global.json
 
       - uses: actions/cache@v6
         with:
@@ -428,7 +431,10 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
+          # SDK 11 builds; the clients and samples target net10.0, so their
+          # tests and examples run on the .NET 10 runtime installed beside it.
           dotnet-version: '10.0.x'
+          global-json-file: clients/csharp/global.json
 
       - name: Build the server-side application sample
         run: dotnet build samples/asp-sample --nologo
@@ -448,7 +454,10 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
+          # SDK 11 builds; the clients and samples target net10.0, so their
+          # tests and examples run on the .NET 10 runtime installed beside it.
           dotnet-version: '10.0.x'
+          global-json-file: clients/csharp/global.json
 
       # The live tests need a deployment (AUTHWAY_CLIENT_TEST_*) and skip here; they run against a local one.
       # The end-to-end sign-in of Authway.Native runs in the conformance job (CONFORMANCE_NATIVE_CLIENTS).
