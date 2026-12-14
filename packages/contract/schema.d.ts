@@ -1446,7 +1446,9 @@ export interface paths {
          *     `admin.users:write` (suspend, reactivate and rename users — not delete
          *     them), `admin.audit:read` (the tenant's audit log, not its purge) and
          *     `admin.m2m-clients:write` (issue, list and revoke machine-to-machine
-         *     clients for the tenant's own APIs).
+         *     clients for the tenant's own APIs) and `admin.invitations:write`
+         *     (invite people into the tenant, naming only its own applications, and
+         *     list, read, resend and revoke the invitations).
          *     A call that names another tenant is answered as for one that does not
          *     exist (404 not_found). The secret is in this answer only.
          */
@@ -5873,7 +5875,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write")[];
+                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write" | "admin.invitations:write")[];
                 };
             };
         };

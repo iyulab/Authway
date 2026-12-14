@@ -26,6 +26,7 @@ tenant.
 | `admin.users:write` | Changing its tenant's users with `PUT /api/v1/users/{id}`: suspending (`{"active": false}` — the account's sessions end and signing in is refused) and reactivating them, their name and picture. Deleting an account stays with the admin API. |
 | `admin.audit:read` | Reading its tenant's audit log: `GET /api/v1/audit/logs` (and `/{id}`), `/audit/users/{userId}/activity`, `/audit/security`, `/audit/summary`, `/audit/actions`. Purging it stays with the admin API. |
 | `admin.m2m-clients:write` | Issuing, listing and revoking machine-to-machine clients for its tenant's own APIs — the credentials that call the tenant's own services, not Authway: `POST`, `GET` and `DELETE` on `/api/v1/m2m-clients`. Only within what an administrator registered for the tenant; see [m2m-clients.md](m2m-clients.md). |
+| `admin.invitations:write` | Inviting people into its tenant — what an application that admits its own users needs, without the administration key in its runtime: `POST /api/v1/invitations` (a `client_id` may name only one of the tenant's own applications, otherwise `400 unknown_client`), and `GET`, `DELETE` and `POST …/resend` on `/api/v1/invitations` and `/api/v1/invitations/{id}`. The invitation names no inviter. |
 
 The scopes that count are the ones granted when the service client was
 provisioned (section 1). A valid credential calling an endpoint whose scope

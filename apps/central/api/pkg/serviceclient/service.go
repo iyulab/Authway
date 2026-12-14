@@ -39,6 +39,11 @@ var allowedScopes = map[string]bool{
 	// Issue, list and revoke machine-to-machine clients for the tenant's own
 	// APIs, within what an administrator registered (/api/v1/m2m-clients).
 	"admin.m2m-clients:write": true,
+	// Invite people into the tenant, resend and revoke the invitations, and
+	// list them (/api/v1/invitations) — what an application that admits its
+	// own users needs, without the administration key at runtime. An
+	// invitation may only name one of the tenant's own applications.
+	"admin.invitations:write": true,
 }
 
 // The grant_types a scoped-service-authenticated client-creation request may
@@ -51,7 +56,7 @@ var allowedScopes = map[string]bool{
 
 type CreateServiceClientRequest struct {
 	Name   string   `json:"name" validate:"required"`
-	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write"`
+	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write admin.invitations:write"`
 }
 
 type ClientCredentials struct {

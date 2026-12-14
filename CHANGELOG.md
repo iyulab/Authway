@@ -2,6 +2,12 @@
 
 ### Added
 
+- **A tenant's service credential can invite people** — scope
+  `admin.invitations:write` lets an application's backend create, list, resend
+  and revoke its tenant's invitations (`/api/v1/invitations`), naming only the
+  tenant's own applications. Until now invitations took the administration key
+  or the console, so an application that admits its own users had to keep the
+  administration key in its runtime, or could not send them in production.
 - **Which clients the authorization server holds differently** —
   `GET /api/v1/clients/engine-drift` (operator only, read only) lists the
   clients whose record at the authorization server differs from the one

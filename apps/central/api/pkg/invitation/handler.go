@@ -49,7 +49,9 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 	// Who invites: a console account is the inviter, recorded and named in
 	// the mail, though it is a user of the system tenant. The admin key and a
 	// console session have no user behind them and invite as the system actor
-	// — a NULL inviter_id. A signed-in user of the tenant is its inviter.
+	// — a NULL inviter_id, and so does a tenant's service credential (the
+	// admin middleware has bound it to its own tenant). A signed-in user of
+	// the tenant is its inviter.
 	var by Inviter
 	isAdminConsole, _ := c.Locals("is_admin_console").(bool)
 	if account, ok := c.Locals("actor_id").(uuid.UUID); ok && c.Locals("actor_type") == "console_user" {
@@ -60,7 +62,7 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 			return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "invalid user ID")
 		}
 		by = Inviter{UserID: &parsed}
-	} else if !isAdminConsole {
+	} else if !isAdminConsole && c.Locals("actor_type") != "service_client" {
 		return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "unauthorized - user_id required")
 	}
 
