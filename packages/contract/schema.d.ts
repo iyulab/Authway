@@ -2467,6 +2467,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * An account's passkeys, as an administrator sees them
+         * @description Oldest first, in the shape the account screen lists them — to tell
+         *     which passkey a person lost. A provider may also accept a credential
+         *     scoped to the tenant (scope admin.users:read). Offered when
+         *     capabilities.passkeys is true.
+         */
+        get: operations["listAccountPasskeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/passkeys/{passkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                passkey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a passkey a person lost
+         * @description The recovery from a lost device. Unlike the account's own removal, it
+         *     may take the account's last way in: a `person` account left with none
+         *     may then be given a sign-in ticket
+         *     (POST /api/v1/users/{id}/sign-in-tickets), and the person enrolls a new
+         *     passkey from that session. Because of that it takes the admin key
+         *     only — no credential scoped to a tenant. Recorded in the audit log as
+         *     `user.passkey_revoked`, and the account is told as when it removes one
+         *     itself. The account's sessions end first — whoever holds the lost
+         *     device may be signed in with it; when they cannot be ended nothing is
+         *     removed (502 upstream_unavailable). Offered when capabilities.passkeys
+         *     is true.
+         */
+        delete: operations["removeAccountPasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/search": {
         parameters: {
             query?: never;
@@ -8269,6 +8327,58 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listAccountPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The passkeys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        passkeys: components["schemas"]["Passkey"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removeAccountPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                passkey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     searchUsers: {

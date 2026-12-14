@@ -3957,6 +3957,63 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
+  /api/v1/users/{id}/passkeys:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listAccountPasskeys
+      summary: An account's passkeys, as an administrator sees them
+      description: |
+        Oldest first, in the shape the account screen lists them — to tell
+        which passkey a person lost. A provider may also accept a credential
+        scoped to the tenant (scope admin.users:read). Offered when
+        capabilities.passkeys is true.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The passkeys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passkeys]
+                properties:
+                  passkeys:
+                    type: array
+                    items: { $ref: '#/components/schemas/Passkey' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/{id}/passkeys/{passkey}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: passkey, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [admin]
+      operationId: removeAccountPasskey
+      summary: Remove a passkey a person lost
+      description: |
+        The recovery from a lost device. Unlike the account's own removal, it
+        may take the account's last way in: a `person` account left with none
+        may then be given a sign-in ticket
+        (POST /api/v1/users/{id}/sign-in-tickets), and the person enrolls a new
+        passkey from that session. Because of that it takes the admin key
+        only — no credential scoped to a tenant. Recorded in the audit log as
+        `user.passkey_revoked`, and the account is told as when it removes one
+        itself. The account's sessions end first — whoever holds the lost
+        device may be signed in with it; when they cannot be ended nothing is
+        removed (502 upstream_unavailable). Offered when capabilities.passkeys
+        is true.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
   /api/v1/users/search:
     post:
       tags: [admin]

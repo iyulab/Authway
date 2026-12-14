@@ -5,6 +5,7 @@ import { conform } from '../src/contract.js'
 import { waitForLink } from '../src/mail.js'
 import { randomToken } from '../src/pkce.js'
 import { Browser } from '../src/browser.js'
+import { PasskeyDevice } from '../src/passkey.js'
 import { Provider, type TestClient } from '../src/provider.js'
 
 const config = loadConfig()
@@ -218,6 +219,66 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     const refused = await ticketFor(withPassword.id, client.clientId)
     expect(refused.status).toBe(403)
     expect(((await refused.json()) as { code: string }).code).toBe('ticket_not_allowed')
+  })
+
+  // The person enrolls a passkey from the ticket's session; from then on the
+  // account has a way in and gets no ticket. A lost passkey is recovered by an
+  // administrator removing it, which reopens the ticket.
+  it('lets a person enrol a passkey from the ticket session, and an administrator recover a lost one', async (ctx) => {
+    if (!(await provider.offers('passkeys'))) ctx.skip()
+    const res = await create(undefined)
+    expect(res.status, await res.clone().text()).toBe(201)
+    const person = ((await res.json()) as { user: Account }).user
+    const outcome = await provider.continueWithTicket(await provider.startLogin(client), await ticket(person.id))
+    if (outcome.kind !== 'code') throw new Error(`Signing in by ticket failed: ${JSON.stringify(outcome)}`)
+
+    // The account screen, from the session the ticket left.
+    const screen = { tokens: await provider.reauthorize(outcome.browser, await provider.accountClient(client)) }
+    const origin = new URL(((await (await fetch(`${config.api}/.well-known/authway-config`)).json()) as { auth_ui: string }).auth_ui).origin
+    const device = new PasskeyDevice(origin)
+    const passkeys = (method: string, path: string, body?: unknown) =>
+      fetch(`${config.api}/api/v1/users/passkeys${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${screen.tokens.access_token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    const begun = await passkeys('POST', '/register/begin')
+    expect(begun.status, await begun.clone().text()).toBe(200)
+    const { ceremony_id, options } = (await begun.json()) as { ceremony_id: string; options: Parameters<PasskeyDevice['register']>[0] }
+    const finished = await passkeys('POST', '/register/finish', { ceremony_id, name: 'Phone', credential: device.register(options) })
+    expect(finished.status, await finished.clone().text()).toBe(201)
+
+    // A way in of its own: no more tickets, and the passkey signs in.
+    const refused = await ticketFor(person.id, client.clientId)
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { code: string }).code).toBe('ticket_not_allowed')
+    expect((await provider.continueWithPasskey(await provider.startLogin(client), device)).kind).toBe('code')
+
+    // The administrator sees the passkey and removes it as lost.
+    const listed = await provider.admin(`/api/v1/users/${person.id}/passkeys`)
+    await conform('GET', '/api/v1/users/{id}/passkeys', listed.clone())
+    expect(listed.status, await listed.clone().text()).toBe(200)
+    const [lost] = ((await listed.json()) as { passkeys: { id: string; name: string }[] }).passkeys
+    expect(lost.name).toBe('Phone')
+    const removed = await provider.admin(`/api/v1/users/${person.id}/passkeys/${lost.id}`, { method: 'DELETE' })
+    await conform('DELETE', '/api/v1/users/{id}/passkeys/{passkey}', removed.clone())
+    expect(removed.status, await removed.clone().text()).toBe(204)
+    const again = await provider.admin(`/api/v1/users/${person.id}/passkeys/${lost.id}`, { method: 'DELETE' })
+    expect(again.status).toBe(404)
+
+    // The lost device no longer signs in, and the account may have a ticket again.
+    expect((await provider.continueWithPasskey(await provider.startLogin(client), device)).kind).toBe('rejected')
+    expect((await ticketFor(person.id, client.clientId)).status).toBe(201)
+
+    // The audit log says an administrator took it (it is written just after the answer).
+    let actions: string[] = []
+    for (let i = 0; i < 20 && !actions.includes('user.passkey_revoked'); i++) {
+      const logs = await provider.admin(`/api/v1/audit/logs?resource_id=${person.id}`)
+      await conform('GET', '/api/v1/audit/logs', logs.clone())
+      actions = ((await logs.json()) as { logs: { action: string }[] }).logs.map((e) => e.action)
+      if (!actions.includes('user.passkey_revoked')) await new Promise((r) => setTimeout(r, 250))
+    }
+    expect(actions).toContain('user.passkey_revoked')
   })
 
   it('refuses an account for an address that has one, and one of an unknown kind', async () => {

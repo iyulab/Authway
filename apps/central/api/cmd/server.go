@@ -401,6 +401,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	authHandler.OpensScreensAt(loginDomains)
 	createdAccounts := handler.NewCreatedAccounts(userService, signInTickets, clientService, tenantService.GetTenantByID, passkeyCount, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
+	passkeyHandler.RevokesSessionsWith(hydraClient)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
 	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode)
 	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
@@ -665,6 +666,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Get("/users", usersReadAuth, userHandler.List)
 	v1.Post("/users", usersWriteAuth, createdAccounts.Create)
 	v1.Post("/users/:id/sign-in-tickets", usersWriteAuth, createdAccounts.IssueTicket)
+	// An account's passkeys, for recovering from a lost device. Removing one
+	// can reopen the account to a sign-in ticket, so it is the admin API's
+	// alone, as deleting the account is.
+	v1.Get("/users/:id/passkeys", usersReadAuth, passkeyHandler.ListForAccount)
+	v1.Delete("/users/:id/passkeys/:passkey", adminAuth, passkeyHandler.RemoveForAccount)
 	v1.Post("/users/search", usersReadAuth, userHandler.Search)
 	v1.Get("/users/:id", usersReadAuth, userHandler.Get)
 	v1.Put("/users/:id", usersWriteAuth, userHandler.Update)

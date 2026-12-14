@@ -61,6 +61,10 @@ func (f *fakeKeys) Add(p *user.Passkey) error {
 
 func (f *fakeKeys) Remove(userID, id uuid.UUID) error { return errors.New("not used here") }
 
+func (f *fakeKeys) RemoveForAccount(userID, id uuid.UUID) error {
+	return errors.New("not used here")
+}
+
 func (f *fakeKeys) Find(tenantID uuid.UUID, credentialID []byte) (*user.Passkey, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

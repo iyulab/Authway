@@ -65,6 +65,12 @@ type PasskeyService interface {
 	// account has no such passkey; ErrLastSignInMethod when it would leave the
 	// account no way to sign in.
 	Remove(userID, passkeyID uuid.UUID) error
+	// RemoveForAccount deletes one of the account's passkeys on an
+	// administrator's word, even when it is the account's last way in: the
+	// recovery from a lost device, after which the account may be given a
+	// sign-in ticket again. ErrPasskeyNotFound when the account has no such
+	// passkey.
+	RemoveForAccount(userID, passkeyID uuid.UUID) error
 	// Find returns the tenant's passkey with the credential id. ErrPasskeyNotFound
 	// when there is none.
 	Find(tenantID uuid.UUID, credentialID []byte) (*Passkey, error)
@@ -138,6 +144,18 @@ func (s *passkeyService) Remove(userID, passkeyID uuid.UUID) error {
 		return fmt.Errorf("failed to remove passkey: %w", err)
 	}
 	s.logger.Info("Passkey removed", zap.String("user_id", userID.String()), zap.String("passkey_id", passkeyID.String()))
+	return nil
+}
+
+func (s *passkeyService) RemoveForAccount(userID, passkeyID uuid.UUID) error {
+	res := s.db.Where("id = ? AND user_id = ?", passkeyID, userID).Delete(&Passkey{})
+	if res.Error != nil {
+		return fmt.Errorf("failed to remove passkey: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrPasskeyNotFound
+	}
+	s.logger.Info("Passkey removed by an administrator", zap.String("user_id", userID.String()), zap.String("passkey_id", passkeyID.String()))
 	return nil
 }
 

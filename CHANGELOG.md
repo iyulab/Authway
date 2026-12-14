@@ -2,6 +2,13 @@
 
 ### Added
 
+- **An administrator can recover an account from a lost passkey** —
+  `GET /api/v1/users/{id}/passkeys` lists an account's passkeys and
+  `DELETE /api/v1/users/{id}/passkeys/{passkey}` removes one, even the account's
+  last way in (admin key only; audited as `user.passkey_revoked`, and the
+  account is told as when it removes a passkey itself). An account left with no
+  way in may be given a sign-in ticket again, so a person on an install without
+  mail can enroll a new passkey instead of the account being re-created.
 - **A tenant's service credential can invite people** — scope
   `admin.invitations:write` lets an application's backend create, list, resend
   and revoke its tenant's invitations (`/api/v1/invitations`), naming only the

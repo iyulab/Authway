@@ -23,6 +23,7 @@ const (
 	ActionUserPasskeyAdded              AuditAction = "user.passkey_added"
 	ActionUserSignInTicketIssued        AuditAction = "user.sign_in_ticket_issued"
 	ActionUserPasskeyRemoved            AuditAction = "user.passkey_removed"
+	ActionUserPasskeyRevoked            AuditAction = "user.passkey_revoked"
 	ActionUserMFAEnabled                AuditAction = "user.mfa_enabled"
 	ActionUserMFADisabled               AuditAction = "user.mfa_disabled"
 	ActionUserMFAFailed                 AuditAction = "user.mfa_failed"
@@ -102,6 +103,7 @@ var Actions = []struct {
 	{ActionUserPasskeyAdded, "Passkey registered by its owner"},
 	{ActionUserSignInTicketIssued, "Sign-in ticket issued by an administrator"},
 	{ActionUserPasskeyRemoved, "Passkey removed by its owner"},
+	{ActionUserPasskeyRevoked, "Passkey removed by an administrator"},
 	{ActionUserMFAEnabled, "MFA enabled"},
 	{ActionUserMFADisabled, "MFA disabled"},
 	{ActionUserMFAFailed, "MFA code refused"},

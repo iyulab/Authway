@@ -81,6 +81,39 @@ the browser that started the flow follows (the authorization server's cookies
 tie the flow to that browser). Whoever posts the ticket, the session is the
 browser's.
 
+## Recovering a lost passkey
+
+A person who signs in with a passkey only, on an install without mail, has no
+way to reset anything when the device is lost. The recovery is the
+administrator's: `GET /api/v1/users/{id}/passkeys` lists the account's passkeys
+(as the account screen shows them), and
+`DELETE /api/v1/users/{id}/passkeys/{passkey}` removes the lost one.
+
+- Unlike the account's own removal, this one may take the last way in. The
+  account then has no way in of its own, so it may be given a ticket again, and
+  the person enrolls a new passkey from that session.
+- It takes the admin key only. A credential scoped to the tenant may ask for
+  tickets; if it could also remove passkeys, removing one and asking for a
+  ticket would hand it any person's account.
+- It is audited as `user.passkey_revoked`, and the account is told by mail where
+  it has a proved address, as when it removes a passkey itself.
+- The account's sessions end first: whoever holds the lost device may be signed
+  in with it. When they cannot be ended, nothing is removed.
+
+```mermaid
+sequenceDiagram
+  participant Op as Administrator
+  participant API as Authway
+  participant P as Person
+  Op->>API: GET /users/{id}/passkeys
+  Op->>API: DELETE /users/{id}/passkeys/{passkey}
+  API-->>Op: 204 (audited user.passkey_revoked)
+  Op->>API: POST /users/{id}/sign-in-tickets
+  API-->>Op: ticket (the account has no way in again)
+  Op-->>P: ticket, out of band
+  P->>API: sign in by ticket, then enroll a passkey on the account screen
+```
+
 ## Signing in by ticket, and only by ticket
 
 - An `automation` account signs in by ticket only. Every other way in — a
@@ -115,7 +148,8 @@ browser's.
 - No ticket in a URL, and no sign-in outside the ordinary authorization-code
   flow.
 - No ticket for a person who already has a way to sign in: tickets are not a
-  recovery path that bypasses the person.
+  recovery path that bypasses the person. Recovery goes through an
+  administrator removing what was lost (above), which is audited.
 
 ## Installs
 

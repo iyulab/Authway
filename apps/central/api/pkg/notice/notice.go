@@ -47,6 +47,7 @@ var changes = map[audit.AuditAction]email.SignInChange{
 	audit.ActionUserPasswordReset:     email.ChangePasswordReset,
 	audit.ActionUserPasskeyAdded:      email.ChangePasskeyAdded,
 	audit.ActionUserPasskeyRemoved:    email.ChangePasskeyRemoved,
+	audit.ActionUserPasskeyRevoked:    email.ChangePasskeyRemoved,
 	audit.ActionUserMFAEnabled:        email.ChangeTwoStepOn,
 	audit.ActionUserMFADisabled:       email.ChangeTwoStepOff,
 	audit.ActionUserConnectionAdded:   email.ChangeConnectionAdded,

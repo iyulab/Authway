@@ -262,3 +262,33 @@ func TestPasskeys_TheStoredCounterOnlyRises(t *testing.T) {
 		t.Fatalf("after 9, 7, 8, 0 the counter is %d, want 9", got.SignCount)
 	}
 }
+
+// An administrator may remove an account's last passkey — the recovery from a
+// lost device — but only a passkey of the account named.
+func TestPasskeys_AnAdministratorMayRemoveTheLastOne(t *testing.T) {
+	db := setupPostgres(t)
+	svc, ts := newTestService(t, db)
+	keys := NewPasskeyService(db, zap.NewNop())
+	tn := freshTenant(t, db, ts)
+	u := newAccount(t, svc, tn.ID, "correct-horse-9")
+	other := newAccount(t, svc, tn.ID, "correct-horse-9")
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id IN (?, ?)`, u.ID, other.ID) })
+	withoutPassword(t, db, u)
+
+	key := newPasskey(u, "lost phone")
+	if err := keys.Add(key); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if err := keys.RemoveForAccount(other.ID, key.ID); !errors.Is(err, ErrPasskeyNotFound) {
+		t.Fatalf("RemoveForAccount naming another account = %v, want ErrPasskeyNotFound", err)
+	}
+	if err := keys.RemoveForAccount(u.ID, key.ID); err != nil {
+		t.Fatalf("RemoveForAccount of the only way in = %v, want it allowed", err)
+	}
+	if rows, _ := keys.List(u.ID); len(rows) != 0 {
+		t.Fatalf("passkeys left: %d", len(rows))
+	}
+	if err := keys.RemoveForAccount(u.ID, key.ID); !errors.Is(err, ErrPasskeyNotFound) {
+		t.Fatalf("a second removal = %v, want ErrPasskeyNotFound", err)
+	}
+}
