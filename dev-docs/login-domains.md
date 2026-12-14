@@ -76,6 +76,10 @@ flowchart LR
   (verify an address, reset a password, accept an invitation, emailed sign-in),
   whose address is the deployment's.
 - Removing a host clears it from the clients that named it.
+- The console offers all of it to the tenant's owners: *Settings → Login
+  domains* registers a host, shows the record to publish and proves it, and a
+  client's form chooses its login domain among the tenant's hosts. The guide
+  for applications is `docs/LOGIN_DOMAINS.md`.
 
 ## What the host may do
 

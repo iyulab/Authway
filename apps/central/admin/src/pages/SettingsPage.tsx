@@ -18,6 +18,7 @@ import { Button, Modal, Input, ConfirmDialog } from '@/components/ui'
 import { getConfig } from '../config'
 import { useTenantActive } from '@/lib/tenantActive'
 import TenantSettingsForm from '@/components/settings/TenantSettingsForm'
+import LoginDomainsSection from '@/components/settings/LoginDomainsSection'
 
 const SettingsPage: React.FC = () => {
   const { t } = useTranslation(['settings', 'tenants'])
@@ -223,6 +224,9 @@ const SettingsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* The hosts this tenant shows its login screen at, where the deployment offers them. */}
+      {selectedTenant && caps?.login_domains && <LoginDomainsSection tenantId={selectedTenant.id} />}
 
       {/* 관리자 세션 정보 */}
       <div className="bg-white shadow-sm rounded-lg">

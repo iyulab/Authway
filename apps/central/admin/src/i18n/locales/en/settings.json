@@ -128,5 +128,37 @@
     "save": "Save",
     "saved": "Tenant settings saved",
     "saveFailed": "Tenant settings could not be saved"
+  },
+  "loginDomains": {
+    "title": "Login domains",
+    "description": "Open your applications' sign-in and consent screens at a domain the tenant holds (such as login.example.com) instead of this deployment's address. Register a host, prove you control it with a DNS TXT record, then choose it as a client's login domain.",
+    "host": "Host",
+    "hostHelp": "A DNS name only, with no scheme or port. IP addresses, names without a dot, localhost and this deployment's own hosts cannot be used.",
+    "add": "Register",
+    "none": "No hosts registered.",
+    "proved": "Proved",
+    "waiting": "Waiting for proof",
+    "verify": "Check proof",
+    "checkAgain": "Check again",
+    "remove": "Remove",
+    "removeTitle": "Remove login domain",
+    "removeMessage": "Remove {{host}}? The clients that chose it go back to this deployment's login screen.",
+    "publish": "Publish this TXT record in the host's DNS, then choose “Check proof”. The proof is read again once a day; removing the record ends it.",
+    "recordName": "Name",
+    "recordType": "Type",
+    "recordValue": "Value",
+    "serving": "A proof alone does not show the screen there: the host has to serve the login screen. Ask the deployment's operator to add the host to the login screen's hosting, and point a CNAME at the target they give you. Sign-out, device codes, emailed links and passkeys stay at this deployment's address.",
+    "toast": {
+      "proved": "{{host}} is proved",
+      "verifyFailed": "Could not prove the host",
+      "addFailed": "Could not register the host",
+      "removeFailed": "Could not remove the host"
+    },
+    "refusals": {
+      "not_proved": "The TXT record does not hold the value. Check that it is published and has spread through DNS, then try again.",
+      "host_taken": "Another tenant has proved this host. It cannot be proved here while that tenant's record is still published.",
+      "lookup_failed": "The host's DNS could not be read. Try again in a moment.",
+      "not_allowed": "The console's own tenant cannot have login domains."
+    }
   }
 }

@@ -186,6 +186,10 @@
       "client_secret_post": "Secret in the request body (client_secret_post)",
       "client_secret_basic": "HTTP Basic (client_secret_basic)"
     },
-    "secretMethodHelp": "How the application sends its secret to the token endpoint. Most OAuth libraries use HTTP Basic by default; the other way is then refused."
+    "secretMethodHelp": "How the application sends its secret to the token endpoint. Most OAuth libraries use HTTP Basic by default; the other way is then refused.",
+    "loginDomain": "Login domain",
+    "loginDomainDefault": "This deployment's login screen",
+    "loginDomainWaiting": "{{host}} (waiting for proof — this deployment's screen until then)",
+    "loginDomainHelp": "The host the sign-in and consent screens open at. Register and prove it under Settings → Login domains. Passkeys are not offered on that host's screen."
   }
 }

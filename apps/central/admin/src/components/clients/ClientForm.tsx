@@ -6,7 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Input, Textarea, Select, Checkbox, CheckboxGroup, Button } from '@/components/ui'
 import { useQuery } from '@tanstack/react-query'
-import { Client, ServerRefusal, capabilitiesApi, refusalMessage } from '@/lib/api'
+import { Client, ServerRefusal, capabilitiesApi, loginDomainsApi, refusalMessage } from '@/lib/api'
+import { useTenantStore } from '@/stores/tenant'
 
 /** The non-empty lines of a one-per-line field, trimmed. */
 export function lines(value?: string): string[] {
@@ -80,6 +81,9 @@ export const clientFormSchema = z.object({
   access_token_strategy: z.enum(['', 'jwt', 'opaque']).optional(),
   // Where a confidential client sends its secret at the token endpoint.
   secret_method: z.enum(SECRET_METHODS).optional(),
+  // A host the tenant registered for its login screen; '' is the deployment's
+  // own. Absent where the deployment offers no login domains.
+  login_domain: z.string().optional(),
 }).superRefine((data, ctx) => {
   // Mirrors the server rule (validateRedirectURIRequirement): redirect_uris is
   // mandatory exactly for the grants that redirect the user-agent back.
@@ -240,6 +244,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({
             : 'client_secret_post',
           skip_consent: initialData.skip_consent || false,
           skip_logout_consent: initialData.skip_logout_consent || false,
+          login_domain: initialData.login_domain || undefined,
         }
       : {
           grant_types: ['authorization_code'],
@@ -312,6 +317,26 @@ export const ClientForm: React.FC<ClientFormProps> = ({
         }
       : option
   })
+
+  // The hosts the tenant registered, for the client to open its screens at.
+  const tenantId = useTenantStore((state) => state.selectedTenant?.id)
+  const { data: loginDomains } = useQuery({
+    queryKey: ['login-domains', tenantId],
+    queryFn: async () => (await loginDomainsApi.list(tenantId!)).data.login_domains,
+    enabled: capabilities?.login_domains === true && !!tenantId,
+  })
+  const chosenDomain = initialData?.login_domain
+  const loginDomainOptions = [
+    { value: '', label: t('form.loginDomainDefault') },
+    ...(loginDomains ?? []).map((d) => ({
+      value: d.host,
+      label: d.proved ? d.host : t('form.loginDomainWaiting', { host: d.host }),
+    })),
+    // A host the list does not hold (yet) stays choosable rather than silently cleared.
+    ...(chosenDomain && loginDomains && !loginDomains.some((d) => d.host === chosenDomain)
+      ? [{ value: chosenDomain, label: chosenDomain }]
+      : []),
+  ]
 
   const handleAuthProviderChange = (values: string[]) => {
     setValue('enabled_auth_providers', values, { shouldValidate: true })
@@ -479,6 +504,17 @@ export const ClientForm: React.FC<ClientFormProps> = ({
           error={errors.enabled_auth_providers?.message}
         />
 
+        {capabilities?.login_domains && loginDomains && (
+          <div className="mt-6">
+            <Select
+              {...register('login_domain')}
+              label={t('form.loginDomain')}
+              options={loginDomainOptions}
+              helperText={t('form.loginDomainHelp')}
+              error={errors.login_domain?.message}
+            />
+          </div>
+        )}
       </div>
 
       {/* Buttons */}

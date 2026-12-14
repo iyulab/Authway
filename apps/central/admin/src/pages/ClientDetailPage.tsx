@@ -68,6 +68,8 @@ const ClientDetailPage: React.FC = () => {
         skip_logout_consent: data.skip_logout_consent ?? false,
         // '' is meaningful on update: it clears the pin and restores inheritance.
         access_token_strategy: data.access_token_strategy ?? '',
+        // Sent only where the form offers it; '' goes back to the deployment's screen.
+        ...(data.login_domain !== undefined ? { login_domain: data.login_domain } : {}),
         // Only a move between the two ways of sending the secret; how a client
         // authenticates is otherwise decided at registration.
         token_endpoint_auth_method:

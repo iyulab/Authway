@@ -186,6 +186,10 @@
       "client_secret_post": "요청 본문에 비밀 (client_secret_post)",
       "client_secret_basic": "HTTP Basic 인증 (client_secret_basic)"
     },
-    "secretMethodHelp": "애플리케이션이 토큰 엔드포인트에 비밀을 보내는 방식입니다. 대부분의 OAuth 라이브러리는 기본값이 HTTP Basic 이며, 고른 방식이 아닌 쪽은 거절됩니다."
+    "secretMethodHelp": "애플리케이션이 토큰 엔드포인트에 비밀을 보내는 방식입니다. 대부분의 OAuth 라이브러리는 기본값이 HTTP Basic 이며, 고른 방식이 아닌 쪽은 거절됩니다.",
+    "loginDomain": "로그인 도메인",
+    "loginDomainDefault": "이 배포의 로그인 화면",
+    "loginDomainWaiting": "{{host}} (증명 대기 — 증명될 때까지 이 배포의 화면)",
+    "loginDomainHelp": "로그인·동의 화면을 열 호스트. 설정의 «로그인 도메인»에서 등록·증명합니다. 그 호스트의 화면에서는 패스키가 나오지 않습니다."
   }
 }

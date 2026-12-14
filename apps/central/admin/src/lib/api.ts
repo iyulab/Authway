@@ -3,11 +3,11 @@ import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 import { consolePath, getConfig } from '../config'
 import i18n from '@/i18n'
-import type { Capabilities, Client, ConsoleMe, SupportAccess, Tenant, TenantSettings, User } from './contract'
+import type { Capabilities, Client, ConsoleMe, LoginDomain, SupportAccess, Tenant, TenantSettings, User } from './contract'
 import { route } from './route'
 
 // The shapes of the API are the contract's (contract.ts); the screens import them from here.
-export type { Capabilities, Client, ConsoleMe, SupportAccess, Tenant, TenantSettings, User }
+export type { Capabilities, Client, ConsoleMe, LoginDomain, SupportAccess, Tenant, TenantSettings, User }
 
 const API_BASE_URL = getConfig().apiUrl
 
@@ -176,6 +176,7 @@ export const clientsApi = {
     skip_logout_consent?: boolean
     access_token_strategy?: string
     token_endpoint_auth_method?: Client['token_endpoint_auth_method']
+    login_domain?: string
   }) =>
     api.post<{ message: string; client: Client; credentials: { client_id: string; client_secret: string } }>(route('post', '/api/v1/clients'), data),
 
@@ -218,3 +219,19 @@ export const tenantsApi = {
     api.delete<void>(route('delete', '/api/v1/tenants/{id}', { id })),
 }
 
+
+/**
+ * The hosts a tenant shows its login screen at (dev-docs/login-domains.md):
+ * registered, then proved with a DNS TXT record, then named by a client as
+ * its login_domain. Offered when capabilities.login_domains is true.
+ */
+export const loginDomainsApi = {
+  list: (tenantId: string) =>
+    api.get<{ login_domains: LoginDomain[] }>(route('get', '/api/v1/tenants/{id}/login-domains', { id: tenantId })),
+  add: (tenantId: string, host: string) =>
+    api.post<LoginDomain>(route('post', '/api/v1/tenants/{id}/login-domains', { id: tenantId }), { host }),
+  verify: (tenantId: string, host: string) =>
+    api.post<LoginDomain>(route('post', '/api/v1/tenants/{id}/login-domains/{host}/verify', { id: tenantId, host })),
+  remove: (tenantId: string, host: string) =>
+    api.delete<void>(route('delete', '/api/v1/tenants/{id}/login-domains/{host}', { id: tenantId, host })),
+}

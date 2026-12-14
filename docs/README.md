@@ -30,6 +30,7 @@ covered in the CHANGELOG rather than a dedicated guide for now:
 ### Features & Integration
 - **[Features Guide](./FEATURES.md)** - Custom claims written by your backend ([claims API](./api/claims.md)), Popup Login, Logout Redirects, OAuth/JWT Best Practices
 - **[Backend Integration](./BACKEND_INTEGRATION.md)** - Protect your APIs with JWT validation
+- **[Your own sign-in address](./LOGIN_DOMAINS.md)** - Show the sign-in and consent screens at a domain you own: register the host, prove it with a DNS TXT record, serve the screen there, choose it for a client
 - **[.NET client](../clients/csharp/README.md)** - `Authway.Client`: the administration API, typed refusals and webhook verification from a .NET backend
 - **[Client Management API](./api/client-management.md)** - OAuth client config, Hydra sync semantics, application-type matrix (ASP.NET / SPA / M2M)
 - **[Console accounts](./api/console-accounts.md)** - Administering with an account of the system tenant: memberships (operator · owner · admin), which tenant a call is about

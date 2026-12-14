@@ -59,6 +59,7 @@ const ClientCreatePage: React.FC = () => {
         // '' means "inherit the server setting" — send nothing.
         access_token_strategy: data.access_token_strategy || undefined,
         token_endpoint_auth_method: data.public ? undefined : data.secret_method,
+        login_domain: data.login_domain || undefined,
       })
     },
     onSuccess: (response) => {

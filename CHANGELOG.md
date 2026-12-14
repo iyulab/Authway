@@ -2,6 +2,10 @@
 
 ### Added
 
+- **Login domains in the console** — a tenant's owners register a host under
+  *Settings → Login domains*, see the TXT record that proves it, prove it and
+  remove it there, and choose a client's login domain in its form. A guide for
+  applications, `docs/LOGIN_DOMAINS.md`, walks through the whole setup.
 - **The single-tenant edition signs people in with passkeys** — the account
   screen registers and removes them, the login screen offers them beside the
   password form, and an administrator can remove a lost one. Offered where the
