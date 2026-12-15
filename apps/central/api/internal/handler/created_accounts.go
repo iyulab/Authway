@@ -220,11 +220,11 @@ func (h *AuthHandler) SubmitTicket(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "client_not_registered", "This application is not registered with Authway.")
 	}
 	refuse := func(reason string, u *user.User) error {
-		tenantID, userID, email := requestedClient.TenantID, "", ""
+		account, email := uuid.Nil, ""
 		if u != nil {
-			userID, email = u.ID.String(), u.Email
+			account, email = u.ID, u.Email
 		}
-		h.logAuthFailure(c, tenantID, audit.ActionUserLoginFailed, email, reason, map[string]any{"user_id": userID, "method": byTicket.audit})
+		h.logRefusedSignIn(c, requestedClient.TenantID, account, email, reason, map[string]any{"method": byTicket.audit})
 		middleware.IncrementRateLimitOnFailure(c)
 		return respondInvalidCredentials(c)
 	}

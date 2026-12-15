@@ -291,7 +291,7 @@ func (g *GoogleService) HandleCallbackForInvitation(ctx context.Context, code, s
 	identity.Email = strings.TrimSpace(invitedEmail)
 	// A suspended account is refused before anything is linked to it.
 	if account, err := g.userService.GetByEmailAndTenant(tenantID, identity.Email); err == nil && !account.Active {
-		return nil, ErrInvitationAccountSuspended
+		return nil, user.RefusedAt(account.ID, ErrInvitationAccountSuspended)
 	}
 	return resolveAccount(g.userService, g.invitations, g.logger, tenantID, identity)
 }

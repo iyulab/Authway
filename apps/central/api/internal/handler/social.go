@@ -102,7 +102,7 @@ func (s *SocialHandler) failSocialSignIn(c *fiber.Ctx, provider, clientID, login
 	} else {
 		s.logger.Error("Social sign-in failed", fields...)
 	}
-	s.logSocialLoginFailure(c, s.tenantOfClient(clientID), provider, reason, map[string]any{
+	s.logSocialLoginFailure(c, s.tenantOfClient(clientID), user.RefusedAccount(err), provider, reason, map[string]any{
 		"client_id": clientID,
 		"error":     err.Error(),
 	})
@@ -124,31 +124,20 @@ func (s *SocialHandler) tenantOfClient(clientID string) uuid.UUID {
 
 // logSocialLoginFailure records a failed social sign-in in the audit log of
 // tenantID, so the tenant's administrators see attempts against it. tenantID
-// is uuid.Nil only when the failure happened before a client was known.
-func (s *SocialHandler) logSocialLoginFailure(c *fiber.Ctx, tenantID uuid.UUID, provider, reason string, extra map[string]any) {
+// is uuid.Nil only when the failure happened before a client was known;
+// account is the account the provider's answer led to, uuid.Nil when none.
+func (s *SocialHandler) logSocialLoginFailure(c *fiber.Ctx, tenantID, account uuid.UUID, provider, reason string, extra map[string]any) {
 	if s.auditService == nil {
 		return
 	}
 	details := map[string]any{
 		"provider": provider,
 		"method":   "social",
-		"reason":   reason,
 	}
 	for k, v := range extra {
 		details[k] = v
 	}
-	entry := &audit.AuditEntry{
-		TenantID:     tenantID,
-		ActorType:    "anonymous",
-		Action:       audit.ActionUserLoginFailed,
-		Severity:     audit.SeverityWarning,
-		ResourceType: "user",
-		IPAddress:    c.IP(),
-		UserAgent:    c.Get("User-Agent"),
-		Details:      details,
-		Success:      false,
-		ErrorMsg:     reason,
-	}
+	entry := refusedSignIn(c, tenantID, account, reason, "", details)
 	if err := s.auditService.Log(context.Background(), entry); err != nil {
 		s.logger.Warn("Failed to record social auth-failure audit", zap.Error(err), zap.String("provider", provider))
 	}
@@ -426,11 +415,13 @@ func (s *SocialHandler) finishSignIn(c *fiber.Ctx, provider, clientID, flow stri
 	if errors.Is(err, errNotThisWay) {
 		s.logger.Info("Social sign-in refused: the account signs in by ticket only",
 			zap.String("provider", provider), zap.String("user_id", u.ID.String()))
+		s.logSocialLoginFailure(c, u.TenantID, u.ID, provider, "ticket_only", map[string]any{"client_id": clientID})
 		return s.endSignIn(c, flow, "access_denied", msgSignInFailed)
 	}
 	if errors.Is(err, errAccountSuspended) {
 		s.logger.Info("Social sign-in refused: the account is suspended",
 			zap.String("provider", provider), zap.String("user_id", u.ID.String()))
+		s.logSocialLoginFailure(c, u.TenantID, u.ID, provider, "account_suspended", map[string]any{"client_id": clientID})
 		return s.endSignIn(c, flow, "access_denied", msgSuspended)
 	}
 	if err != nil {

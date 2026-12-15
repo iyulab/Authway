@@ -123,12 +123,24 @@ func (h *AuthHandler) RecordSignOut(c *fiber.Ctx, subject string) {
 	}
 }
 
-// logAuthFailure emits a sync audit entry for login failures. Sync so buffer
-// overflow cannot swallow security events.
-func (h *AuthHandler) logAuthFailure(c *fiber.Ctx, tenantID uuid.UUID, action audit.AuditAction, attemptedEmail, reason string, extra map[string]any) {
+// logRefusedSignIn records a refused sign-in in the audit log of tenantID.
+// account is the account the attempt was made against (uuid.Nil when the
+// address has none): it is the entry's resource, so an administrator can ask
+// for that account's refused sign-ins. The actor stays anonymous — a refused
+// attempt proves no one's identity. Sync so buffer overflow cannot swallow
+// security events.
+func (h *AuthHandler) logRefusedSignIn(c *fiber.Ctx, tenantID, account uuid.UUID, attemptedEmail, reason string, extra map[string]any) {
 	if h.auditService == nil {
 		return
 	}
+	if err := h.auditService.Log(context.Background(), refusedSignIn(c, tenantID, account, reason, attemptedEmail, extra)); err != nil {
+		h.logger.Warn("Failed to record a refused sign-in", zap.Error(err), zap.String("reason", reason))
+	}
+}
+
+// refusedSignIn is the audit entry of a sign-in refused in tenantID, against
+// account when the attempt led to one.
+func refusedSignIn(c *fiber.Ctx, tenantID, account uuid.UUID, reason, attemptedEmail string, extra map[string]any) *audit.AuditEntry {
 	details := map[string]any{
 		"reason": reason,
 	}
@@ -141,7 +153,7 @@ func (h *AuthHandler) logAuthFailure(c *fiber.Ctx, tenantID uuid.UUID, action au
 	entry := &audit.AuditEntry{
 		TenantID:     tenantID,
 		ActorType:    "anonymous",
-		Action:       action,
+		Action:       audit.ActionUserLoginFailed,
 		Severity:     audit.SeverityWarning,
 		ResourceType: "user",
 		IPAddress:    c.IP(),
@@ -150,9 +162,10 @@ func (h *AuthHandler) logAuthFailure(c *fiber.Ctx, tenantID uuid.UUID, action au
 		Success:      false,
 		ErrorMsg:     reason,
 	}
-	if err := h.auditService.Log(context.Background(), entry); err != nil {
-		h.logger.Warn("Failed to record auth-failure audit", zap.Error(err), zap.String("action", string(action)))
+	if account != uuid.Nil {
+		entry.ResourceID = account.String()
 	}
+	return entry
 }
 
 // PasswordLoginRequest is the body of POST /api/v1/login-flows/:flow/password.
@@ -192,7 +205,7 @@ func (h *AuthHandler) SubmitPassword(c *fiber.Ctx) error {
 
 	user, err := h.userService.GetByEmailAndTenant(requestedClient.TenantID, req.Email)
 	if err != nil {
-		h.logAuthFailure(c, uuid.Nil, audit.ActionUserLoginFailed, req.Email, "user_not_found", nil)
+		h.logRefusedSignIn(c, uuid.Nil, uuid.Nil, req.Email, "user_not_found", nil)
 		middleware.IncrementRateLimitOnFailure(c)
 		return respondInvalidCredentials(c)
 	}
@@ -201,17 +214,13 @@ func (h *AuthHandler) SubmitPassword(c *fiber.Ctx) error {
 	// anyone else's account is not checked, so the answer cannot say whether it
 	// was right: it is refused as a wrong one is.
 	if owner, _, signedIn := h.flows.accepted.Recall(flow); signedIn && owner != user.ID {
-		h.logAuthFailure(c, user.TenantID, audit.ActionUserLoginFailed, req.Email, "flow_of_another_user", map[string]any{
-			"user_id": user.ID.String(),
-		})
+		h.logRefusedSignIn(c, user.TenantID, user.ID, req.Email, "flow_of_another_user", nil)
 		middleware.IncrementRateLimitOnFailure(c)
 		return respondInvalidCredentials(c)
 	}
 
 	if user.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)) != nil {
-		h.logAuthFailure(c, user.TenantID, audit.ActionUserLoginFailed, req.Email, "invalid_password", map[string]any{
-			"user_id": user.ID.String(),
-		})
+		h.logRefusedSignIn(c, user.TenantID, user.ID, req.Email, "invalid_password", nil)
 		middleware.IncrementRateLimitOnFailure(c)
 		return respondInvalidCredentials(c)
 	}
@@ -226,12 +235,12 @@ func (h *AuthHandler) SubmitPassword(c *fiber.Ctx) error {
 func (h *AuthHandler) firstFactorPassed(c *fiber.Ctx, flow string, u *user.User, first signInMethod, keepSignedIn bool) error {
 	step, err := h.flows.afterFirstFactor(flow, u, first, keepSignedIn)
 	if errors.Is(err, errNotThisWay) {
-		h.logAuthFailure(c, u.TenantID, audit.ActionUserLoginFailed, u.Email, "ticket_only", map[string]any{"user_id": u.ID.String(), "method": first.audit})
+		h.logRefusedSignIn(c, u.TenantID, u.ID, u.Email, "ticket_only", map[string]any{"method": first.audit})
 		middleware.IncrementRateLimitOnFailure(c)
 		return respondInvalidCredentials(c)
 	}
 	if errors.Is(err, errAccountSuspended) {
-		h.logAuthFailure(c, u.TenantID, audit.ActionUserLoginFailed, u.Email, "account_suspended", map[string]any{"user_id": u.ID.String()})
+		h.logRefusedSignIn(c, u.TenantID, u.ID, u.Email, "account_suspended", nil)
 		return respondFlowLookupError(c, err)
 	}
 	if errors.Is(err, errSecondFactorNotStarted) || errors.Is(err, errTermsStep) {

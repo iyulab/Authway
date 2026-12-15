@@ -57,6 +57,19 @@ func (r *recordingAudit) count(action audit.AuditAction) int {
 	return n
 }
 
+// entriesOf is what was logged as action, in the order it was logged.
+func (r *recordingAudit) entriesOf(action audit.AuditAction) []*audit.AuditEntry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []*audit.AuditEntry
+	for _, e := range r.entries {
+		if e.Action == action {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // newReplayTestApp is newAuthTestApp with the audit log recorded and any number
 // of users in the one tenant.
 func newReplayTestApp(t *testing.T, totpCode string, users ...*user.User) (*fiber.App, *int, *recordingAudit, *fakeUserService) {

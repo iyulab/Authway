@@ -316,6 +316,22 @@
 
 ### Changed
 
+- **A refused sign-in names the account it was made against** — a
+  `user.login_failed` entry whose address, provider account or passkey leads to
+  an account now has that account as its `resource_id` (`resource_type` `user`),
+  so `GET /api/v1/audit/logs?resource_type=user&resource_id=<id>&action=user.login_failed`
+  lists one account's refused sign-ins. The actor stays anonymous with no
+  `actor_id` in both editions: the single-tenant edition used to record the
+  account as the actor as well, so its refusals showed in the account's
+  activity (`/api/v1/audit/users/{id}/activity`), which lists what the person
+  did. Sign-ins refused at a suspended or ticket-only account through a sign-in
+  provider are recorded too; they were only logged. Entries written before are
+  given their account from `details.user_id` by a migration; the copy in
+  `details` is no longer written, so a reader that picked it out of `details`
+  moves to `resource_id` when this is deployed. The single-tenant edition's
+  earlier entries keep the account as their actor. Where the address that was
+  tried is kept (`details.attempted_email`, or `actor_email` in the
+  single-tenant edition) and the wording of `error_msg` remain the edition's own.
 - **Limits on invitation mail** — a service credential may send or resend 100
   invitations an hour (`AUTHWAY_LIMITS_INVITATIONS_PER_HOUR`), then `429`; an
   administrator is not counted. An invitation's `message` is at most 1000

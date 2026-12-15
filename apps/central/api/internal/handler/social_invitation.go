@@ -14,6 +14,7 @@ import (
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/emailaddr"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/user"
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -139,16 +140,17 @@ func (s *SocialHandler) finishInvitationSignIn(c *fiber.Ctx, code, state string,
 		case errors.Is(err, social.ErrInvitationAccountSuspended):
 			reason = "account_suspended"
 		}
-		s.logSocialLoginFailure(c, inv.TenantID, "google", "invitation_"+reason, nil)
+		s.logSocialLoginFailure(c, inv.TenantID, user.RefusedAccount(err), "google", "invitation_"+reason, nil)
 		return s.invitationFailed(c, token, reason)
 	}
 	// An account reached by the Google account's earlier link may carry another
 	// address than the one invited; the invitation is then not this person's.
 	if !emailaddr.Equal(account.Email, inv.Email) {
-		s.logSocialLoginFailure(c, inv.TenantID, "google", "invitation_address_mismatch", nil)
+		s.logSocialLoginFailure(c, inv.TenantID, uuid.Nil, "google", "invitation_address_mismatch", nil)
 		return s.invitationFailed(c, token, "address_mismatch")
 	}
 	if !account.Active {
+		s.logSocialLoginFailure(c, inv.TenantID, account.ID, "google", "invitation_account_suspended", nil)
 		return s.invitationFailed(c, token, "account_suspended")
 	}
 	if err := s.invitations.AcceptInvitedUser(inv.ID, account.ID); err != nil {

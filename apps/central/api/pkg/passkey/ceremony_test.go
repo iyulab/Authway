@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -520,8 +521,18 @@ func TestLogin_RefusesAnAnswerThatIsNotForThisCeremony(t *testing.T) {
 			ans := dev.GoodSignIn(testOrigin, testRPID, options)
 			bend(&ans)
 
-			if _, err := f.c.FinishLogin(context.Background(), "flow-1", tenant, id, dev.SignIn(t, ans)); !errors.Is(err, ErrRejected) {
+			_, err := f.c.FinishLogin(context.Background(), "flow-1", tenant, id, dev.SignIn(t, ans))
+			if !errors.Is(err, ErrRejected) {
 				t.Fatalf("FinishLogin = %v, want ErrRejected", err)
+			}
+			// The passkey the answer names is the account's, unless the
+			// answer does not lead to it.
+			want := u.ID
+			if strings.Contains(name, "handle") {
+				want = uuid.Nil
+			}
+			if got := user.RefusedAccount(err); got != want {
+				t.Errorf("the refusal names account %v, want %v", got, want)
 			}
 			if f.keys.lastUse.id != uuid.Nil {
 				t.Error("a refused sign-in recorded a use")
@@ -582,8 +593,12 @@ func TestLogin_ACounterThatDoesNotRiseIsSuspected(t *testing.T) {
 
 	dev.Rewind(0) // the next answer reports 1, which the passkey passed
 	id, options := beginLogin(t, f.c, "flow-1", tenant)
-	if _, err := f.c.FinishLogin(context.Background(), "flow-1", tenant, id, dev.SignIn(t, dev.GoodSignIn(testOrigin, testRPID, options))); !errors.Is(err, ErrCloneSuspected) {
+	_, err := f.c.FinishLogin(context.Background(), "flow-1", tenant, id, dev.SignIn(t, dev.GoodSignIn(testOrigin, testRPID, options)))
+	if !errors.Is(err, ErrCloneSuspected) {
 		t.Fatalf("a counter that went back = %v, want ErrCloneSuspected", err)
+	}
+	if got := user.RefusedAccount(err); got != u.ID {
+		t.Errorf("the suspected clone names account %v, want the passkey's", got)
 	}
 }
 

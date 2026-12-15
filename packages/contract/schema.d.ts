@@ -2325,7 +2325,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description A provider may also accept a credential scoped to the tenant (scope
+         * @description What the user did: the entries whose actor is the user. What was done
+         *     to the account, sign-ins refused at it included, is read from the log
+         *     by resource (resource_type=user&resource_id=<id>).
+         *     A provider may also accept a credential scoped to the tenant (scope
          *     admin.audit:read); it reads that tenant's log only.
          */
         get: operations["getUserAuditActivity"];
@@ -3420,6 +3423,16 @@ export interface components {
             success: boolean;
             error_message?: string;
         };
+        /**
+         * @description The actor is who did it; the resource is what it was done to. A refused
+         *     sign-in (user.login_failed) has an anonymous actor with no actor_id,
+         *     since it proves no one's identity; when the address, provider account
+         *     or passkey it came with leads to an account, that account is its
+         *     resource (resource_type user, resource_id the account's id), so
+         *     resource_type=user&resource_id=<id>&action=user.login_failed lists the
+         *     sign-ins refused at one account. An address with no account leaves
+         *     resource_id empty.
+         */
         AuditLog: {
             id: string;
             tenant_id: string;

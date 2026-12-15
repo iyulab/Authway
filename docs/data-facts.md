@@ -39,7 +39,9 @@ Each tenant has an audit log of sign-ins (successful and failed), account and
 administration changes, and webhook activity. An entry records who acted (an
 account id and email address, or the admin key), what was done to what, the
 IP address and browser, and the outcome. A failed sign-in records the address
-that was tried; an administrator's deletion of an account records the deleted
+that was tried and no actor, and, when the attempt led to an account, that
+account as what it was made against — `resource_type=user&resource_id=<id>
+&action=user.login_failed` lists the sign-ins refused at one account; an administrator's deletion of an account records the deleted
 account's address.
 
 Entries are kept for the tenant's `audit_retention_days` — 365 days unless

@@ -9,10 +9,10 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/pkg/apierror"
-	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passkey"
+	"authway/apps/central/api/pkg/user"
 )
 
 // GrantsPasskeys lets a login flow be completed with a passkey. Without it the
@@ -120,7 +120,7 @@ func (h *AuthHandler) FinishPasskeyLogin(c *fiber.Ctx) error {
 			reason = "passkey_clone_suspected"
 		}
 		// The reason is for the log; what the caller learns is the same for all.
-		h.logAuthFailure(c, cl.TenantID, audit.ActionUserLoginFailed, "", reason, map[string]any{"method": byPasskey.audit})
+		h.logRefusedSignIn(c, cl.TenantID, user.RefusedAccount(err), "", reason, map[string]any{"method": byPasskey.audit})
 		h.logger.Warn("A passkey sign-in was refused", zap.String("reason", reason), zap.Error(err))
 		middleware.IncrementRateLimitOnFailure(c)
 		return apierror.Refuse(c, fiber.StatusUnauthorized, "passkey_rejected", "The passkey could not be verified.")

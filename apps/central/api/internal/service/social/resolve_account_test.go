@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/internal/config"
+	"authway/apps/central/api/pkg/user"
 )
 
 // With the app registration set up to state that the address's domain owner
@@ -164,6 +165,9 @@ func TestResolveAccount(t *testing.T) {
 		if !errors.Is(err, ErrAccountSuspended) {
 			t.Fatalf("got %v, %v; want ErrAccountSuspended", got, err)
 		}
+		if user.RefusedAccount(err) != suspended.ID {
+			t.Errorf("the refusal names account %v, want the suspended one", user.RefusedAccount(err))
+		}
 		if suspended.SubjectAt("google") != "" || accounts.linked != 0 {
 			t.Errorf("the suspended account was linked (%q, %d links)", suspended.SubjectAt("google"), accounts.linked)
 		}
@@ -178,6 +182,9 @@ func TestResolveAccount(t *testing.T) {
 		if !errors.Is(err, ErrNotInvited) {
 			t.Errorf("error = %v, want ErrNotInvited (no account in this tenant)", err)
 		}
+		if user.RefusedAccount(err) != uuid.Nil {
+			t.Errorf("a refusal with no account in the tenant names %v", user.RefusedAccount(err))
+		}
 	})
 
 	t.Run("an address already linked to another provider account is refused", func(t *testing.T) {
@@ -188,6 +195,9 @@ func TestResolveAccount(t *testing.T) {
 		_, err := resolveAccount(accounts, &stubGate{invited: true}, zap.NewNop(), tenantID, verified)
 		if !errors.Is(err, ErrLinkedToAnother) || owner.SubjectAt("google") != "g-original" {
 			t.Errorf("error = %v, link = %q; want ErrLinkedToAnother and the link unchanged", err, owner.SubjectAt("google"))
+		}
+		if user.RefusedAccount(err) != owner.ID {
+			t.Errorf("the refusal names account %v, want the address's", user.RefusedAccount(err))
 		}
 	})
 

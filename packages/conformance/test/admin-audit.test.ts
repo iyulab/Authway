@@ -92,6 +92,38 @@ describe('admin API: reading the audit log', () => {
     }
   })
 
+  // Who typed a wrong password proved no one's identity; the account it was typed for is what the attempt was made at.
+  it('records a refused sign-in against the account it was made at, by no one', async () => {
+    const client = await provider.createPublicClient()
+    const user = await provider.inviteAndAccept()
+    let sub: string | undefined
+    try {
+      const signedIn = await provider.login(client, user)
+      expect(signedIn.kind, JSON.stringify(signedIn)).toBe('code')
+      if (signedIn.kind !== 'code') return
+      sub = signedIn.sub
+      expect((await provider.login(client, { ...user, password: `${user.password}-wrong` })).kind).toBe('rejected')
+
+      const refused = await eventually(async () => {
+        const res = await provider.admin(`/api/v1/audit/logs?resource_type=user&resource_id=${sub}&action=user.login_failed&limit=5`)
+        await conform('GET', '/api/v1/audit/logs', res)
+        expect(res.status).toBe(200)
+        return ((await res.json()) as { logs: Entry[] }).logs
+      })
+      expect(refused).toHaveLength(1)
+      expect(refused[0]).toMatchObject({ resource_type: 'user', resource_id: sub, actor_id: null, success: false })
+
+      // The person's activity is what they did; the refusal is not theirs.
+      const activity = await provider.admin(`/api/v1/audit/users/${sub}/activity?limit=50`)
+      await conform('GET', '/api/v1/audit/users/{userId}/activity', activity)
+      const actions = ((await activity.json()) as { logs: Entry[] }).logs.map((e) => e.action)
+      expect(actions).not.toContain('user.login_failed')
+    } finally {
+      if (sub) await provider.deleteUser(sub)
+      await provider.deleteClient(client)
+    }
+  })
+
   it('refuses a malformed filter instead of ignoring it', async () => {
     for (const q of ['action=user.exploded', 'severity=loud', 'success=maybe', 'actor_id=not-an-id', 'start_time=yesterday', 'limit=0', 'limit=1001', 'offset=-1']) {
       const res = await provider.admin(`/api/v1/audit/logs?${q}`)

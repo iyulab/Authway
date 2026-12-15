@@ -102,17 +102,17 @@ func resolveAccount(users accounts, gate InvitationGate, logger *zap.Logger, ten
 		if !account.Active {
 			logger.Warn("Social sign-in denied: the account with this address is suspended",
 				zap.String("provider", id.Provider), zap.String("user_id", account.ID.String()))
-			return nil, ErrAccountSuspended
+			return nil, user.RefusedAt(account.ID, ErrAccountSuspended)
 		}
 		if !account.EmailVerified {
 			logger.Warn("Social sign-in denied: the account with this address has not verified it",
 				zap.String("provider", id.Provider), zap.String("user_id", account.ID.String()))
-			return nil, ErrAccountNotVerified
+			return nil, user.RefusedAt(account.ID, ErrAccountNotVerified)
 		}
 		if other := account.SubjectAt(id.Provider); other != "" && other != id.Subject {
 			logger.Warn("Social sign-in denied: the address is linked to another provider account",
 				zap.String("provider", id.Provider), zap.String("user_id", account.ID.String()))
-			return nil, ErrLinkedToAnother
+			return nil, user.RefusedAt(account.ID, ErrLinkedToAnother)
 		}
 	case errors.Is(err, user.ErrUserNotFound):
 		// Onboarding is invitation-only by default: a first sign-in may

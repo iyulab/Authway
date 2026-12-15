@@ -403,10 +403,15 @@ func (c *Ceremonies) FinishLogin(ctx context.Context, flow string, tenantID uuid
 		return nil, fmt.Errorf("could not look the passkey up: %w", lookupFailed)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRejected, err)
+		err = fmt.Errorf("%w: %w", ErrRejected, err)
+		if owner != nil {
+			// The passkey is an account's, and its answer did not check out.
+			err = user.RefusedAt(owner.ID, err)
+		}
+		return nil, err
 	}
 	if credential.Authenticator.CloneWarning {
-		return nil, ErrCloneSuspected
+		return nil, user.RefusedAt(owner.ID, ErrCloneSuspected)
 	}
 	if err := c.passkeys.RecordUse(stored.ID, credential.Authenticator.SignCount, byte(credential.Flags.ProtocolValue())); err != nil {
 		return nil, err
