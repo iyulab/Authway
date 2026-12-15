@@ -108,19 +108,24 @@ whose screen runs it.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> SignedIn: sign-in at the host, every step done
+  [*] --> SignedIn: sign-in at the host, every step done, login accepted
   SignedIn --> Offer: passkeys offered, host proved, account has its own way in, none for this host
-  SignedIn --> Done: otherwise
-  Offer --> Done: made one (relying party id = host)
-  Offer --> Done: skipped
-  Done --> [*]: login accepted
+  SignedIn --> App: otherwise
+  Offer --> App: made one (relying party id = host)
+  Offer --> App: skipped
+  App --> [*]
 ```
 
 - **Made there, at the end of a sign-in.** The account screen is the
   deployment's and stays closed to the host, so a passkey for the host is made
-  on the host's own sign-in screen: once a sign-in there has done every step, the
-  flow offers to make one before it is accepted. The person may skip; the next
-  sign-in at the host offers again.
+  on the host's own sign-in screen: once a sign-in there has done every step and
+  is accepted, the screen offers to make one before it moves on to the
+  application. Only a sign-in the host's own page finished is offered one: an
+  emailed link opens on the deployment's page and a provider returns through
+  the server, and neither can run a ceremony for the host. The answer carries a single-use offer, valid for minutes and
+  bound to that flow, account and host; it is the only thing that lets the page
+  make a passkey, and the sign-in does not wait on it. The person may skip; the
+  next sign-in at the host offers again.
 - **Offered only to an account that has a way in of its own.** A passkey for a
   host is a convenience at that host, never an account's way in: it does not
   count where Authway asks whether an account can still sign in (the last way
