@@ -15,7 +15,7 @@ read and copied: the whole of it is [`Program.cs`](Program.cs).
 
 ## Run it
 
-You need the .NET 10 SDK and a running Authway (see the repository's
+You need the .NET 11 SDK and a running Authway (see the repository's
 `docs/SETUP.md`). The settings in `appsettings.json` assume the OpenID Connect
 issuer at `http://localhost:4444`.
 

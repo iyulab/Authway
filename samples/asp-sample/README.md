@@ -22,7 +22,7 @@ works against any Authway deployment.
 
 ## Run it
 
-You need the .NET 10 SDK and a running Authway (see the repository's
+You need the .NET 11 SDK and a running Authway (see the repository's
 `docs/SETUP.md`). The examples assume the Authway API at
 `http://localhost:8080` and its OpenID Connect issuer at
 `http://localhost:4444`.
