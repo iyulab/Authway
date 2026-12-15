@@ -2,7 +2,7 @@
 # This Dockerfile builds the Central API which is part of the main authway module
 
 # Build stage
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 # The API is pure Go: no C toolchain is installed, so a base image update
 # costs this layer seconds rather than a compiler download.
