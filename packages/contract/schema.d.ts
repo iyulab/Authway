@@ -4002,7 +4002,7 @@ export interface components {
                 "application/json": components["schemas"]["Redirect"];
             };
         };
-        /** @description Signed in, or the tenant's terms are owed */
+        /** @description Signed in (perhaps offered a passkey for the login domain), or the tenant's terms are owed */
         SignedInOrTerms: {
             headers: {
                 [name: string]: unknown;
@@ -4731,7 +4731,15 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["Redirect"];
+            /** @description Signed in, or offered a passkey for the login domain */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["PasskeyOffer"];
+                };
+            };
             /**
              * @description `invalid_terms_challenge` — unknown, expired or of another flow.
              *     `terms_mismatch` — the documents named are not the ones owed now

@@ -13,8 +13,10 @@ export interface TermsDocument {
 
 /** What a login-flow endpoint tells the screen to do next. */
 export interface FlowStep {
-  next?: 'form' | 'redirect' | 'mfa' | 'terms' | 'email_sent'
+  next?: 'form' | 'redirect' | 'mfa' | 'terms' | 'email_sent' | 'passkey_offer'
   redirect_to?: string
+  /** A sign-in accepted at a login domain may make a passkey for the host with this. */
+  passkey_offer?: string
   mfa_challenge?: string
   terms_challenge?: string
   terms?: TermsDocument[]
@@ -24,14 +26,46 @@ export interface FlowStep {
   code?: string
 }
 
+/** Where a passkey offer waits for its screen: not in the address, which the browser keeps. */
+const OFFER_KEY = 'authway_passkey_offer'
+
+/** A sign-in accepted at a login domain, offered a passkey for the host before it goes on. */
+export interface PasskeyOffer {
+  flow: string
+  offer: string
+  redirectTo: string
+}
+
+/** The offer kept for flow, if there is one. */
+export function keptPasskeyOffer(flow: string | null): PasskeyOffer | undefined {
+  if (!flow) return undefined
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(OFFER_KEY) ?? 'null') as PasskeyOffer | null
+    return kept && kept.flow === flow && kept.offer && kept.redirectTo ? kept : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Ends an offer, taken up or not. */
+export function dropPasskeyOffer(): void {
+  sessionStorage.removeItem(OFFER_KEY)
+}
+
 /**
- * The screen a step that is not finished goes on to — the second factor, or
- * the documents the user's tenant asks them to accept — or undefined when the
+ * The screen a step that is not finished goes on to — the second factor, the
+ * documents the user's tenant asks them to accept, or the offer of a passkey
+ * for the login domain the sign-in was accepted at — or undefined when the
  * step is something else. `flow` is used when the step does not name its own.
  */
 export function nextScreen(step: FlowStep, flow?: string | null): string | undefined {
   const owner = step.flow ?? flow
   if (!owner) return undefined
+  if (step.next === 'passkey_offer' && step.passkey_offer && step.redirect_to) {
+    const offer: PasskeyOffer = { flow: owner, offer: step.passkey_offer, redirectTo: step.redirect_to }
+    sessionStorage.setItem(OFFER_KEY, JSON.stringify(offer))
+    return `/passkey-offer?${new URLSearchParams({ flow: owner })}`
+  }
   if (step.next === 'mfa' && step.mfa_challenge) {
     return `/mfa/verify?${new URLSearchParams({ flow: owner, mfa_challenge: step.mfa_challenge })}`
   }
@@ -129,7 +163,7 @@ export function submitDeviceUserCode(flow: string, userCode: string): Promise<Fl
 /** What starting a passkey sign-in answers: the browser's input, or why not. */
 export interface PasskeyBegin extends FlowStep {
   ceremony_id?: string
-  /** PublicKeyCredentialRequestOptionsJSON, passed to the browser as it is. */
+  /** The WebAuthn options JSON (request or creation), passed to the browser as it is. */
   options?: unknown
 }
 
@@ -140,6 +174,16 @@ export function beginPasskeySignIn(flow: string): Promise<PasskeyBegin> {
 /** Sends the device's answer (PublicKeyCredential.toJSON()) and returns the flow's next step. */
 export function finishPasskeySignIn(flow: string, ceremonyId: string, credential: Record<string, unknown>, remember: boolean): Promise<FlowAnswer> {
   return answer(contract().POST('/api/v1/login-flows/{flow}/passkey/finish', { ...flowParams(flow), body: { ceremony_id: ceremonyId, credential, remember } }))
+}
+
+/** Starts making a passkey for the login domain a sign-in was accepted at. */
+export function beginPasskeyOffer(flow: string, offer: string): Promise<PasskeyBegin> {
+  return answer(contract().POST('/api/v1/login-flows/{flow}/passkey-offer/begin', { ...flowParams(flow), body: { passkey_offer: offer } })) as Promise<PasskeyBegin>
+}
+
+/** Sends the new passkey (PublicKeyCredential.toJSON()); the answer is the way on. */
+export function finishPasskeyOffer(flow: string, offer: string, ceremonyId: string, credential: Record<string, unknown>): Promise<FlowAnswer> {
+  return answer(contract().POST('/api/v1/login-flows/{flow}/passkey-offer/finish', { ...flowParams(flow), body: { passkey_offer: offer, ceremony_id: ceremonyId, credential } }))
 }
 
 /**

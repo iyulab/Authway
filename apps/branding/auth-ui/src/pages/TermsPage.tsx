@@ -1,8 +1,8 @@
 import { problemMessage } from '../utils/problem'
 import React, { useCallback, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { acceptTerms, declineTerms, followRedirect, getTerms, type FlowStep, type TermsDocument } from '../utils/loginFlow'
+import { acceptTerms, declineTerms, followRedirect, getTerms, nextScreen, type FlowStep, type TermsDocument } from '../utils/loginFlow'
 import { useLoad } from '../utils/useLoad'
 
 const versionKey = (d: TermsDocument) => `${d.kind}\u0000${d.version}`
@@ -30,6 +30,7 @@ function documentLink(url: string): string | undefined {
 const TermsPage: React.FC = () => {
   const { t } = useTranslation(['auth', 'common'])
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const flow = searchParams.get('flow')
   const challenge = searchParams.get('terms_challenge')
 
@@ -78,6 +79,11 @@ const TermsPage: React.FC = () => {
       const step = await acceptTerms(flow, challenge ?? '', terms.map(({ kind, version }) => ({ kind, version })))
       if (step.next === 'redirect' && step.redirect_to) {
         followRedirect(step.redirect_to)
+        return
+      }
+      const offered = step.next === 'passkey_offer' ? nextScreen(step, flow) : undefined
+      if (offered) {
+        navigate(offered)
         return
       }
       if (step.code === 'terms_mismatch' && step.terms) {

@@ -16,6 +16,8 @@ interface Passkey {
   created_at: string
   last_used_at: string | null
   synced: boolean
+  /** The application's own sign-in address the passkey was made at, where alone it works. */
+  login_domain?: string
 }
 
 /**
@@ -147,6 +149,7 @@ const AccountPasskeys: React.FC<Props> = ({ call, signInAgain }) => {
                   {' · '}
                   {p.last_used_at ? t('auth:account.passkeys.lastUsed', { date: date(p.last_used_at) }) : t('auth:account.passkeys.neverUsed')}
                   {p.synced && ` · ${t('auth:account.passkeys.synced')}`}
+                  {p.login_domain && ` · ${t('auth:account.passkeys.onlyAt', { host: p.login_domain })}`}
                 </span>
               </span>
               {confirming === p.id ? (

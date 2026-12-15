@@ -612,7 +612,14 @@ paths:
                       kind: { type: string }
                       version: { type: string }
       responses:
-        '200': { $ref: '#/components/responses/Redirect' }
+        '200':
+          description: Signed in, or offered a passkey for the login domain
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Redirect'
+                  - $ref: '#/components/schemas/PasskeyOffer'
         '400':
           description: |
             `invalid_terms_challenge` — unknown, expired or of another flow.
@@ -4504,7 +4511,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Redirect' }
     SignedInOrTerms:
-      description: Signed in, or the tenant's terms are owed
+      description: Signed in (perhaps offered a passkey for the login domain), or the tenant's terms are owed
       content:
         application/json:
           schema:

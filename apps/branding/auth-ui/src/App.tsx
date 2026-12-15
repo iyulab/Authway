@@ -11,6 +11,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import ErrorPage from './pages/ErrorPage'
 import MFAVerifyPage from './pages/MFAVerifyPage'
 import TermsPage from './pages/TermsPage'
+import PasskeyOfferPage from './pages/PasskeyOfferPage'
 import MagicLinkPage from './pages/MagicLinkPage'
 import DevicePage from './pages/DevicePage'
 import DeviceDonePage from './pages/DeviceDonePage'
@@ -41,6 +42,7 @@ function App() {
         <Route path="/error" element={<ErrorPage />} />
         <Route path="/mfa/verify" element={<MFAVerifyPage />} />
         <Route path="/terms" element={<TermsPage />} />
+        <Route path="/passkey-offer" element={<PasskeyOfferPage />} />
         <Route path="/magic-link" element={<MagicLinkPage />} />
         <Route path="/device" element={<DevicePage />} />
         <Route path="/device/done" element={<DeviceDonePage />} />
