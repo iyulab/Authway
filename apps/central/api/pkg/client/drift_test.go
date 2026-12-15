@@ -181,3 +181,86 @@ func TestEngineDrift_UnreadableServerIsAnError(t *testing.T) {
 		t.Fatal("EngineDrift succeeded although the server answered 500")
 	}
 }
+
+// engineStoring is engineHolding that also takes PUTs: a client it holds is
+// replaced by what is written, one it does not hold answers 404.
+func engineStoring(t *testing.T, clients map[string]*hydra.OAuth2Client) *hydra.Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimPrefix(r.URL.Path, "/admin/clients/")
+		held, ok := clients[id]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Method == http.MethodPut {
+			var written hydra.OAuth2Client
+			if err := json.NewDecoder(r.Body).Decode(&written); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			clients[id] = &written
+			held = &written
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(held)
+	}))
+	t.Cleanup(srv.Close)
+	return hydra.NewClient(srv.URL)
+}
+
+// Reconciling writes each client's whole registration, so afterwards the
+// server differs from Authway in no field; a client the server does not hold
+// is counted as failed, not silently passed over.
+func TestSyncAllClientsToHydra_LeavesNoDrift(t *testing.T) {
+	db := setupPostgres(t)
+	tenantID := uuid.MustParse(seedTenant(t, db))
+	ids := []string{"sync-basic-" + uuid.NewString()[:8], "sync-uri-" + uuid.NewString()[:8], "sync-gone-" + uuid.NewString()[:8]}
+	engine := map[string]*hydra.OAuth2Client{}
+	for i, id := range ids {
+		c := &Client{
+			TenantID: tenantID, ClientID: id, Name: id, Active: true,
+			RedirectURIs: []string{"https://app.example/callback"},
+			GrantTypes:   []string{"authorization_code"},
+			Scopes:       []string{"openid"},
+			ClientURI:    "https://app.example",
+		}
+		if err := db.Create(c).Error; err != nil {
+			t.Fatalf("seed client: %v", err)
+		}
+		t.Cleanup(func() { db.Exec(`DELETE FROM clients WHERE client_id = ?`, id) })
+		reg := c.hydraRegistration("")
+		switch i {
+		case 0:
+			reg.TokenEndpointAuthMethod = AuthMethodSecretBasic
+			engine[id] = reg
+		case 1:
+			reg.ClientURI = ""
+			engine[id] = reg
+		}
+	}
+	var others []*Client
+	if err := db.Where("client_id NOT IN ?", ids).Find(&others).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := newService(db, zap.NewNop(), nil)
+	for _, c := range others {
+		engine[c.ClientID] = svc.registration(c, "")
+	}
+	svc.hydraClient = engineStoring(t, engine)
+
+	synced, failed, err := svc.SyncAllClientsToHydra()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed != 1 || synced != len(others)+2 {
+		t.Fatalf("synced %d, failed %d; want %d synced and the missing one failed", synced, failed, len(others)+2)
+	}
+	drifts, err := svc.EngineDrift()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drifts) != 1 || drifts[0].ClientID != ids[2] || !drifts[0].Missing {
+		t.Fatalf("drift after sync = %+v, want only the client the server does not hold", drifts)
+	}
+}

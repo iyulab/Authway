@@ -517,6 +517,15 @@
 
 ### Fixed
 
+- **Reconciling clients writes each whole registration** — `POST
+  /api/v1/clients/sync-hydra` rewrote only post-logout redirect URIs, and
+  skipped a client with no redirect URI, so a field the authorization server
+  held differently (for example `client_uri`) stayed different after every
+  reconciliation. It now writes the same record a create or an update writes, so
+  `GET /api/v1/clients/engine-drift` is empty afterwards except for clients the
+  server does not hold, which are counted as failed.
+  The combined deployment script (`deploy-all.ps1`) now lists engine drift
+  before it reconciles, so it prints the values it is about to overwrite.
 - **The single-tenant edition runs outside development** — it registered
   token keys only in the `Development` environment, so an installation run as
   `Production` failed at its first token (`At least one encryption key must be

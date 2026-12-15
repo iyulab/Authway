@@ -107,6 +107,11 @@ an absent, empty or false value counts as the same on either side. The call
 answers `502` when the authorization server could not be read for every client,
 so an empty list always means all were compared.
 
+`POST /api/v1/clients/sync-hydra` writes every client's whole record the same
+way, so it clears every difference listed here at once — read this list first.
+A client the authorization server does not hold is counted as failed, not
+created.
+
 ### Strict mode — fail loudly
 
 For migration scripts, CI, or anything where silent drift is unacceptable,

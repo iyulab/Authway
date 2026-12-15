@@ -1221,52 +1221,31 @@ func derefStrategy(strategy *string) string {
 	return *strategy
 }
 
-// SyncAllClientsToHydra synchronizes all clients' post_logout_redirect_uris to Hydra
-// This is useful for one-time migration of existing clients that have empty post_logout_redirect_uris in Hydra
-// For each client, if post_logout_redirect_uris is empty, it uses redirect_uris as fallback
+// SyncAllClientsToHydra writes every client's registration to the
+// authorization server again, and counts the clients it wrote and those it
+// could not.
 func (s *service) SyncAllClientsToHydra() (int, int, error) {
 	s.logger.Info("Starting Hydra sync for all clients")
 
 	var clients []*Client
-	if err := s.db.Find(&clients).Error; err != nil {
+	if err := s.db.Order("created_at, id").Find(&clients).Error; err != nil {
 		return 0, 0, fmt.Errorf("failed to fetch clients: %w", err)
 	}
 
+	// Each client's whole registration is written — the same record a create
+	// or an update writes and EngineDrift compares — so afterwards the server
+	// differs from Authway in no field. The secret is not sent; the server
+	// keeps the one it holds.
 	synced := 0
 	failed := 0
-
-	for _, client := range clients {
-		// Determine post_logout_redirect_uris to use
-		hydraPostLogoutURIs := client.PostLogoutRedirectURIs
-		if len(hydraPostLogoutURIs) == 0 && len(client.RedirectURIs) > 0 {
-			hydraPostLogoutURIs = client.RedirectURIs
-			s.logger.Debug("Using redirect_uris as fallback for empty post_logout_redirect_uris",
-				zap.String("client_id", client.ClientID))
-		}
-
-		// Skip if still no URIs to set
-		if len(hydraPostLogoutURIs) == 0 {
-			s.logger.Debug("Skipping client with no redirect URIs",
-				zap.String("client_id", client.ClientID))
-			continue
-		}
-
-		// Update Hydra with the URIs
-		err := s.hydraClient.UpdateClient(client.ClientID, map[string]any{
-			"post_logout_redirect_uris": hydraPostLogoutURIs,
-		})
-
-		if err != nil {
+	for _, c := range clients {
+		if _, err := s.hydraClient.UpdateOAuth2Client(c.ClientID, s.registration(c, "")); err != nil {
 			s.logger.Error("Failed to sync client to Hydra",
-				zap.String("client_id", client.ClientID),
+				zap.String("client_id", c.ClientID),
 				zap.Error(err))
 			failed++
 			continue
 		}
-
-		s.logger.Debug("Successfully synced client to Hydra",
-			zap.String("client_id", client.ClientID),
-			zap.Strings("post_logout_redirect_uris", hydraPostLogoutURIs))
 		synced++
 	}
 

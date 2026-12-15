@@ -205,6 +205,26 @@ try {
         Write-Host "⏳ API 서버 시작 대기 (15초)..." -ForegroundColor Yellow
         Start-Sleep -Seconds 15
 
+        # Read only, and before the sync: the clients whose record at the
+        # authorization server differs from Authway's. The sync below writes
+        # every client's whole registration, so these are the values it is
+        # about to overwrite — printed while they can still be read.
+        try {
+            $driftHeaders = @{ Authorization = "Bearer $($envVars['ADMIN_API_KEY'])" }
+            $drift = Invoke-RestMethod -Uri "$($envVars['API_URL'])/api/v1/clients/engine-drift" -Method Get -Headers $driftHeaders -TimeoutSec 120
+            if ($drift.clients.Count -eq 0) {
+                Write-Host "✅ 엔진 기록 = 등록부 (어긋난 클라이언트 0)" -ForegroundColor Green
+            } else {
+                Write-Host "⚠️  엔진 기록이 등록부와 다른 클라이언트 $($drift.clients.Count) 개 — 아래 동기화가 Authway 값으로 덮어씀(주인에게 알릴 것):" -ForegroundColor Yellow
+                foreach ($d in $drift.clients) {
+                    $what = if ($d.missing) { "엔진에 없음" } else { ($d.fields | ForEach-Object { $_.name }) -join ", " }
+                    Write-Host "   - $($d.client_id): $what" -ForegroundColor Yellow
+                }
+            }
+        } catch {
+            Write-Host "⚠️  엔진 기록 대조 실패(읽기 전용 — 배포에는 영향 없음): $_" -ForegroundColor Yellow
+        }
+
         try {
             $syncUrl = "$($envVars['API_URL'])/api/v1/clients/sync-hydra"
             Write-Host "📡 동기화 요청: $syncUrl" -ForegroundColor Gray
@@ -227,25 +247,6 @@ try {
             Write-Host "⚠️  Hydra 동기화 실패 (수동으로 실행 가능): $_" -ForegroundColor Yellow
             Write-Host "   curl -X POST -H `"Authorization: Bearer `$ADMIN_API_KEY`" $syncUrl" -ForegroundColor Gray
             Write-Host ""
-        }
-
-        # Read only: the clients whose record at the authorization server
-        # differs from Authway's. The next update of such a client rewrites
-        # the listed fields, so the owner is told before anyone changes it.
-        try {
-            $driftHeaders = @{ Authorization = "Bearer $($envVars['ADMIN_API_KEY'])" }
-            $drift = Invoke-RestMethod -Uri "$($envVars['API_URL'])/api/v1/clients/engine-drift" -Method Get -Headers $driftHeaders -TimeoutSec 120
-            if ($drift.clients.Count -eq 0) {
-                Write-Host "✅ 엔진 기록 = 등록부 (어긋난 클라이언트 0)" -ForegroundColor Green
-            } else {
-                Write-Host "⚠️  엔진 기록이 등록부와 다른 클라이언트 $($drift.clients.Count) 개 — 갱신 전에 주인에게 알릴 것:" -ForegroundColor Yellow
-                foreach ($d in $drift.clients) {
-                    $what = if ($d.missing) { "엔진에 없음" } else { ($d.fields | ForEach-Object { $_.name }) -join ", " }
-                    Write-Host "   - $($d.client_id): $what" -ForegroundColor Yellow
-                }
-            }
-        } catch {
-            Write-Host "⚠️  엔진 기록 대조 실패(읽기 전용 — 배포에는 영향 없음): $_" -ForegroundColor Yellow
         }
         Write-Host ""
     }
