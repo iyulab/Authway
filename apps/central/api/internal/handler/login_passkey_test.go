@@ -29,6 +29,8 @@ type passkeyLogin struct {
 	user    *user.User
 	accepts *int
 	ceremon *passkey.Ceremonies
+	handler *AuthHandler
+	client  *client.Client
 }
 
 // newPasskeyLoginApp mounts the sign-in endpoints over a fake authorization
@@ -75,7 +77,7 @@ func newPasskeyLoginApp(t *testing.T, totp bool, clientTenant *uuid.UUID, enable
 	app.Post("/login-flows/:flow/passkey/begin", h.BeginPasskeyLogin)
 	app.Post("/login-flows/:flow/passkey/finish", h.FinishPasskeyLogin)
 	app.Post("/login-flows/:flow/mfa", h.VerifyMFALogin)
-	return passkeyLogin{app: app, dev: dev, user: u, accepts: accepts, ceremon: ceremonies}
+	return passkeyLogin{app: app, dev: dev, user: u, accepts: accepts, ceremon: ceremonies, handler: h, client: cl}
 }
 
 // begin starts a sign-in on flow and returns the ceremony id and the options.
@@ -265,5 +267,75 @@ func TestPasskeyLogin_TheScreenIsToldWhatToOffer(t *testing.T) {
 				t.Errorf("sign_in_methods = %v, passkey offered = %v, want %v", body.Client.Methods, offered, tc.want)
 			}
 		})
+	}
+}
+
+const (
+	loginDomainHost   = "login.example.org"
+	loginDomainOrigin = "https://login.example.org"
+)
+
+// At a client's proved login domain the flow's passkey ceremonies are the
+// host's: the options name the host as relying party, a passkey made there
+// signs in, and the deployment's passkey does not.
+func TestPasskeyLogin_AtALoginDomainTheHostsPasskeysSignIn(t *testing.T) {
+	p := newPasskeyLoginApp(t, false, nil, nil, true)
+	p.client.LoginDomain = loginDomainHost
+	p.handler.OpensScreensAt(hostsStub{loginDomainHost: true})
+
+	id, options := p.begin(t, "flow-1")
+	var parsed struct {
+		RPID string `json:"rpId"`
+	}
+	_ = json.Unmarshal(options, &parsed)
+	if parsed.RPID != loginDomainHost {
+		t.Fatalf("options rpId = %q, want the login domain", parsed.RPID)
+	}
+	// The deployment's passkey, answered as if at the host.
+	status, body := doJSON(t, p.app, "/login-flows/flow-1/passkey/finish", finishBody(id, p.dev.SignIn(t, p.dev.GoodSignIn(loginDomainOrigin, loginDomainHost, options))))
+	if status != 401 || body["code"] != "passkey_rejected" {
+		t.Fatalf("the deployment's passkey at the host: %d %v, want 401 passkey_rejected", status, body)
+	}
+
+	// A passkey made at the host signs in there.
+	host, err := p.ceremon.At(loginDomainHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := passkeytest.New(t)
+	reg, err := host.BeginRegistration(context.Background(), p.user, p.user.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	regOptions, _ := json.Marshal(reg.Options)
+	if _, err := host.FinishRegistration(context.Background(), p.user, reg.CeremonyID, dev.Register(t, regOptions, passkeytest.GoodRegistration(loginDomainOrigin, loginDomainHost, regOptions)), "at the host"); err != nil {
+		t.Fatal(err)
+	}
+	id, options = p.begin(t, "flow-2")
+	status, body = doJSON(t, p.app, "/login-flows/flow-2/passkey/finish", finishBody(id, dev.SignIn(t, dev.GoodSignIn(loginDomainOrigin, loginDomainHost, options))))
+	if status != 200 || body["next"] != "redirect" {
+		t.Fatalf("the host's passkey at the host: %d %v, want a redirect", status, body)
+	}
+
+	// Once the host is no longer proved the flow is the deployment's again,
+	// where the host's passkey is refused.
+	p.handler.OpensScreensAt(hostsStub{})
+	id, options = p.begin(t, "flow-3")
+	status, body = doJSON(t, p.app, "/login-flows/flow-3/passkey/finish", finishBody(id, dev.SignIn(t, dev.GoodSignIn(loginOrigin, loginRPID, options))))
+	if status != 401 || body["code"] != "passkey_rejected" {
+		t.Fatalf("the host's passkey after its proof lapsed: %d %v, want 401 passkey_rejected", status, body)
+	}
+}
+
+// A ceremony begun while the host was proved does not finish once it is not.
+func TestPasskeyLogin_AProofThatLapsesMidCeremonyFinishesNothing(t *testing.T) {
+	p := newPasskeyLoginApp(t, false, nil, nil, true)
+	p.client.LoginDomain = loginDomainHost
+	p.handler.OpensScreensAt(hostsStub{loginDomainHost: true})
+	id, options := p.begin(t, "flow-1")
+	p.handler.OpensScreensAt(hostsStub{})
+	status, body := doJSON(t, p.app, "/login-flows/flow-1/passkey/finish", finishBody(id, p.dev.SignIn(t, p.dev.GoodSignIn(loginDomainOrigin, loginDomainHost, options))))
+	if status == 200 {
+		t.Fatalf("finished after the proof lapsed: %d %v", status, body)
 	}
 }

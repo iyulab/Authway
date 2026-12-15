@@ -24,16 +24,22 @@ func (h *AuthHandler) GrantsPasskeys(c *passkey.Ceremonies) {
 // offersPasskey reports whether a login flow of cl can be completed with a
 // passkey here: passkeys are set up on this deployment, and the client offers
 // them - wherever it offers the password form, and where it names "passkey".
-//
-// A client whose screens open at its own login domain is not offered them:
-// passkeys belong to the deployment's login UI host, and a browser refuses one
-// on another host.
+// At a client's login domain the passkeys are the host's own (ceremoniesFor).
 func (h *AuthHandler) offersPasskey(cl *client.Client) bool {
-	if h.passkeys == nil || !cl.AllowsPasskey() {
-		return false
+	return h.passkeys != nil && cl.AllowsPasskey()
+}
+
+// ceremoniesFor is the relying party a login flow of cl runs its passkey
+// ceremonies for: the client's login domain while its tenant's proof of it
+// holds — the host the flow's screen is at — and the deployment's own login
+// screen otherwise. It is read again at each half, so a host whose proof
+// lapsed between them finishes nothing it began.
+func (h *AuthHandler) ceremoniesFor(ctx context.Context, cl *client.Client) (*passkey.Ceremonies, error) {
+	host := ""
+	if h.screenHosts != nil && cl.LoginDomain != "" {
+		host = h.screenHosts.ScreenHost(ctx, cl.TenantID, cl.LoginDomain)
 	}
-	return h.screenHosts == nil || cl.LoginDomain == "" ||
-		h.screenHosts.ScreenHost(context.Background(), cl.TenantID, cl.LoginDomain) == ""
+	return h.passkeys.At(host)
 }
 
 // passkeyFlowClient finds the client a login flow is for, once the flow can be
@@ -77,7 +83,12 @@ func (h *AuthHandler) BeginPasskeyLogin(c *fiber.Ctx) error {
 	if cl == nil {
 		return nil
 	}
-	login, err := h.passkeys.BeginLogin(c.UserContext(), flow, cl.TenantID)
+	ceremonies, err := h.ceremoniesFor(c.UserContext(), cl)
+	if err != nil {
+		h.logger.Error("Failed to set up the passkeys of a login domain", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "A passkey sign-in could not be started. Try again shortly.")
+	}
+	login, err := ceremonies.BeginLogin(c.UserContext(), flow, cl.TenantID)
 	if err != nil {
 		h.logger.Error("Failed to begin a passkey sign-in", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "A passkey sign-in could not be started. Try again shortly.")
@@ -109,7 +120,12 @@ func (h *AuthHandler) FinishPasskeyLogin(c *fiber.Ctx) error {
 	if cl == nil {
 		return nil
 	}
-	signedIn, err := h.passkeys.FinishLogin(c.UserContext(), flow, cl.TenantID, req.CeremonyID, req.Credential)
+	ceremonies, err := h.ceremoniesFor(c.UserContext(), cl)
+	if err != nil {
+		h.logger.Error("Failed to set up the passkeys of a login domain", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "The passkey sign-in could not be completed. Try again shortly.")
+	}
+	signedIn, err := ceremonies.FinishLogin(c.UserContext(), flow, cl.TenantID, req.CeremonyID, req.Credential)
 	switch {
 	case errors.Is(err, passkey.ErrCeremonyNotFound):
 		middleware.IncrementRateLimitOnFailure(c)
