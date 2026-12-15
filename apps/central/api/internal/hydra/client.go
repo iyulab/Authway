@@ -347,6 +347,9 @@ func (c *Client) DeleteOAuth2Client(clientID string) error {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusNotFound {
+		return ErrClientNotFound
+	}
 	if resp.StatusCode != http.StatusNoContent {
 		body, _ := io.ReadAll(resp.Body)
 		return fmt.Errorf("failed to delete client: %s", string(body))

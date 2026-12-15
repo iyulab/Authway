@@ -853,7 +853,7 @@ func (s *service) delete(client *Client) (SyncStatus, error) {
 	id := client.ID
 	// Delete from Hydra first
 	syncStatus := SyncStatus{State: SyncStateOK}
-	if err := s.hydraClient.DeleteOAuth2Client(client.ClientID); err != nil {
+	if err := s.hydraClient.DeleteOAuth2Client(client.ClientID); err != nil && !errors.Is(err, hydra.ErrClientNotFound) {
 		syncStatus = SyncStatus{State: SyncStateFailed, Error: err.Error()}
 		s.logger.Warn("Failed to delete client from Hydra (proceeding with database deletion)",
 			zap.Error(err),
@@ -1247,6 +1247,28 @@ func (s *service) SyncAllClientsToHydra() (int, int, error) {
 			continue
 		}
 		synced++
+	}
+
+	// A delete that did not reach the server left the client there, able to
+	// be issued tokens; deleting it again in Authway finds nothing. Removing
+	// it here is counted as synced; one already gone is not counted.
+	deleted, err := s.deletedClients()
+	if err != nil {
+		return synced, failed, err
+	}
+	for _, c := range deleted {
+		err := s.hydraClient.DeleteOAuth2Client(c.ClientID)
+		switch {
+		case errors.Is(err, hydra.ErrClientNotFound):
+		case err != nil:
+			s.logger.Error("Failed to remove a deleted client from Hydra",
+				zap.String("client_id", c.ClientID), zap.Error(err))
+			failed++
+		default:
+			s.logger.Info("Removed a deleted client that Hydra still held",
+				zap.String("client_id", c.ClientID))
+			synced++
+		}
 	}
 
 	s.logger.Info("Hydra sync completed",

@@ -2832,6 +2832,12 @@ paths:
                         missing:
                           type: boolean
                           description: The authorization server has no client with this id.
+                        deleted:
+                          type: boolean
+                          description: |
+                            Authway deleted this client and the authorization
+                            server still holds it, so it can still be issued
+                            tokens there. Reconciling removes it.
                         fields:
                           type: array
                           items:
@@ -2853,6 +2859,10 @@ paths:
         Reconciles the authorization server with what Authway stores, for
         every client — after a change was saved but did not reach it
         (sync_status failed), or after a deployment changed what is synced.
+        Writes each client's whole registration (the secret is left as the
+        server holds it), and removes the clients Authway deleted that the
+        server still holds; both count as synced. A client the server does
+        not hold is counted as failed, not created.
       security: [{ adminKey: [] }]
       responses:
         '200':

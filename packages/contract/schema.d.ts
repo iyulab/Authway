@@ -1907,6 +1907,10 @@ export interface paths {
          * @description Reconciles the authorization server with what Authway stores, for
          *     every client — after a change was saved but did not reach it
          *     (sync_status failed), or after a deployment changed what is synced.
+         *     Writes each client's whole registration (the secret is left as the
+         *     server holds it), and removes the clients Authway deleted that the
+         *     server still holds; both count as synced. A client the server does
+         *     not hold is counted as failed, not created.
          */
         post: operations["syncClientsToAuthorizationServer"];
         delete?: never;
@@ -7127,6 +7131,12 @@ export interface operations {
                             tenant_id: string;
                             /** @description The authorization server has no client with this id. */
                             missing?: boolean;
+                            /**
+                             * @description Authway deleted this client and the authorization
+                             *     server still holds it, so it can still be issued
+                             *     tokens there. Reconciling removes it.
+                             */
+                            deleted?: boolean;
                             fields?: {
                                 /** @description The registration field */
                                 name: string;

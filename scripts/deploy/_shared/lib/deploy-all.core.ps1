@@ -217,7 +217,7 @@ try {
             } else {
                 Write-Host "⚠️  엔진 기록이 등록부와 다른 클라이언트 $($drift.clients.Count) 개 — 아래 동기화가 Authway 값으로 덮어씀(주인에게 알릴 것):" -ForegroundColor Yellow
                 foreach ($d in $drift.clients) {
-                    $what = if ($d.missing) { "엔진에 없음" } else { ($d.fields | ForEach-Object { $_.name }) -join ", " }
+                    $what = if ($d.missing) { "엔진에 없음" } elseif ($d.deleted) { "삭제됐는데 엔진에 남음 — 토큰을 받을 수 있음, 동기화가 지움" } else { ($d.fields | ForEach-Object { $_.name }) -join ", " }
                     Write-Host "   - $($d.client_id): $what" -ForegroundColor Yellow
                 }
             }

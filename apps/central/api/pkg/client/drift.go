@@ -21,6 +21,10 @@ type Drift struct {
 	TenantID string `json:"tenant_id"`
 	// Missing is true when the authorization server has no client with this id.
 	Missing bool `json:"missing,omitempty"`
+	// Deleted is true when Authway deleted the client and the authorization
+	// server still holds it — the delete did not reach the server, and the
+	// client can still be issued tokens there. Reconciling removes it.
+	Deleted bool `json:"deleted,omitempty"`
 	// Fields are the registration fields that differ, by their wire names.
 	Fields []DriftField `json:"fields,omitempty"`
 }
@@ -60,9 +64,34 @@ func (s *service) EngineDrift() ([]Drift, error) {
 			drifts = append(drifts, Drift{ClientID: c.ClientID, TenantID: c.TenantID.String(), Fields: fields})
 		}
 	}
+	deleted, err := s.deletedClients()
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range deleted {
+		if _, err := s.hydraClient.GetOAuth2Client(c.ClientID); errors.Is(err, hydra.ErrClientNotFound) {
+			continue
+		} else if err != nil {
+			return nil, fmt.Errorf("failed to read deleted client %s from the authorization server: %w", c.ClientID, err)
+		}
+		drifts = append(drifts, Drift{ClientID: c.ClientID, TenantID: c.TenantID.String(), Deleted: true})
+	}
 	s.logger.Info("Compared clients with the authorization server",
 		zap.Int("clients", len(clients)), zap.Int("differing", len(drifts)))
 	return drifts, nil
+}
+
+// deletedClients are the clients Authway has deleted. A client_id is never
+// given out again, so the server's record under one of these ids can only be
+// what that client's delete left behind. Only the id and the tenant are read:
+// nothing else of a deleted client is needed, and its sealed fields may be
+// sealed under a key this process does not hold.
+func (s *service) deletedClients() ([]*Client, error) {
+	var clients []*Client
+	if err := s.db.Unscoped().Select("client_id", "tenant_id").Where("deleted_at IS NOT NULL").Order("created_at, id").Find(&clients).Error; err != nil {
+		return nil, fmt.Errorf("failed to list deleted clients: %w", err)
+	}
+	return clients, nil
 }
 
 // registrationDrift lists the fields of the registration Authway sends that the

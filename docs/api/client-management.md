@@ -107,8 +107,13 @@ an absent, empty or false value counts as the same on either side. The call
 answers `502` when the authorization server could not be read for every client,
 so an empty list always means all were compared.
 
+A client listed with `"deleted": true` was deleted in Authway while the
+authorization server could not be reached: the server still holds it, so it
+can still be issued tokens, and deleting it again finds nothing.
+
 `POST /api/v1/clients/sync-hydra` writes every client's whole record the same
-way, so it clears every difference listed here at once — read this list first.
+way and removes deleted clients the server still holds, so it clears every
+difference listed here at once — read this list first.
 A client the authorization server does not hold is counted as failed, not
 created.
 

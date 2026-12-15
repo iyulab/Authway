@@ -526,6 +526,13 @@
   server does not hold, which are counted as failed.
   The combined deployment script (`deploy-all.ps1`) now lists engine drift
   before it reconciles, so it prints the values it is about to overwrite.
+- **A client deleted while the authorization server was unreachable no longer
+  keeps working there** — the delete answered `sync_status: failed`, but the
+  client was already gone from Authway, so retrying found nothing and
+  reconciling did not look at deleted clients; the server kept issuing it
+  tokens. `GET /api/v1/clients/engine-drift` lists such a client with
+  `"deleted": true`, and `POST /api/v1/clients/sync-hydra` removes it.
+  Deleting a client the server no longer holds is now `sync_status: ok`.
 - **The single-tenant edition runs outside development** — it registered
   token keys only in the `Development` environment, so an installation run as
   `Production` failed at its first token (`At least one encryption key must be
