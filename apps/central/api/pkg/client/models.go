@@ -32,6 +32,9 @@ type Client struct {
 	// tenant (see EnsureAccountClient, EnsureConsoleClient). The
 	// administration API refuses to change or delete it.
 	System bool `json:"-" gorm:"column:is_system;not null;default:false"`
+	// EngineRemovalPending marks a deleted client whose removal did not reach
+	// the authorization server; reconciliation removes it there and clears it.
+	EngineRemovalPending bool `json:"-" gorm:"column:engine_removal_pending;not null;default:false"`
 	// SystemKind says which of them a system client is (SystemKindAccount,
 	// SystemKindConsole); empty for every other client.
 	SystemKind string `json:"-" gorm:"column:system_kind;default:null"`

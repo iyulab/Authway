@@ -186,9 +186,29 @@ func TestEngineDrift_UnreadableServerIsAnError(t *testing.T) {
 // holds is replaced by what is written or removed, one it does not hold answers
 // 404.
 func engineStoring(t *testing.T, clients map[string]*hydra.OAuth2Client) *hydra.Client {
+	return (&storingEngine{clients: clients}).serve(t)
+}
+
+// storingEngine is the server engineStoring runs, with the deletes it was
+// asked for counted and, while refuseDeletes is set, answered 503.
+type storingEngine struct {
+	clients       map[string]*hydra.OAuth2Client
+	refuseDeletes bool
+	deletes       int
+}
+
+func (e *storingEngine) serve(t *testing.T) *hydra.Client {
 	t.Helper()
+	clients := e.clients
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(r.URL.Path, "/admin/clients/")
+		if r.Method == http.MethodDelete {
+			e.deletes++
+			if e.refuseDeletes {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		}
 		held, ok := clients[id]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
@@ -273,13 +293,29 @@ func TestSyncAllClientsToHydra_LeavesNoDrift(t *testing.T) {
 
 // A client deleted while the authorization server could not be reached stays
 // there, able to take tokens, and a second delete finds nothing in Authway to
-// delete. Drift names it, and reconciling removes it.
+// delete. Drift names it, and reconciling removes it — and visits only such
+// clients, not every client ever deleted.
 func TestDeletedClientLeftAtTheServer_IsListedAndRemoved(t *testing.T) {
 	db := setupPostgres(t)
 	tenantID := uuid.MustParse(seedTenant(t, db))
+	// Rows deleted before this test (or before migration 067) are not this
+	// test's concern: clear their marks so only its own clients are visited.
+	db.Exec(`UPDATE clients SET engine_removal_pending = false`)
 	left := "deleted-left-" + uuid.NewString()[:8]
 	gone := "deleted-gone-" + uuid.NewString()[:8]
 	engine := map[string]*hydra.OAuth2Client{}
+	var others []*Client
+	if err := db.Find(&others).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := newService(db, zap.NewNop(), nil)
+	for _, c := range others {
+		engine[c.ClientID] = svc.registration(c, "")
+	}
+	server := &storingEngine{clients: engine}
+	svc.hydraClient = server.serve(t)
+
+	ids := map[string]uuid.UUID{}
 	for _, id := range []string{left, gone} {
 		c := &Client{
 			TenantID: tenantID, ClientID: id, Name: id, Active: true,
@@ -291,22 +327,17 @@ func TestDeletedClientLeftAtTheServer_IsListedAndRemoved(t *testing.T) {
 			t.Fatalf("seed client: %v", err)
 		}
 		t.Cleanup(func() { db.Unscoped().Exec(`DELETE FROM clients WHERE client_id = ?`, id) })
-		if id == left {
-			engine[id] = c.hydraRegistration("")
-		}
-		if err := db.Delete(c).Error; err != nil {
-			t.Fatalf("soft delete: %v", err)
-		}
+		engine[id] = c.hydraRegistration("")
+		ids[id] = c.ID
 	}
-	var others []*Client
-	if err := db.Find(&others).Error; err != nil {
-		t.Fatal(err)
+	if status, err := svc.Delete(ids[gone]); err != nil || !status.OK() {
+		t.Fatalf("delete %s: %+v, %v", gone, status, err)
 	}
-	svc := newService(db, zap.NewNop(), nil)
-	for _, c := range others {
-		engine[c.ClientID] = svc.registration(c, "")
+	server.refuseDeletes = true
+	if status, err := svc.Delete(ids[left]); err != nil || status.State != SyncStateFailed {
+		t.Fatalf("delete %s with the server refusing: %+v, %v; want a failed sync", left, status, err)
 	}
-	svc.hydraClient = engineStoring(t, engine)
+	server.refuseDeletes = false
 
 	drifts, err := svc.EngineDrift()
 	if err != nil {
@@ -316,13 +347,21 @@ func TestDeletedClientLeftAtTheServer_IsListedAndRemoved(t *testing.T) {
 		t.Fatalf("drift = %+v, want only %s, deleted yet held", drifts, left)
 	}
 
+	server.deletes = 0
 	if _, failed, err := svc.SyncAllClientsToHydra(); err != nil || failed != 0 {
 		t.Fatalf("sync: failed %d, err %v", failed, err)
 	}
 	if _, held := engine[left]; held {
 		t.Fatalf("the server still holds %s after reconciling", left)
 	}
+	if server.deletes != 1 {
+		t.Fatalf("reconciling sent %d deletes, want 1 — only the client whose delete failed", server.deletes)
+	}
 	if drifts, err := svc.EngineDrift(); err != nil || len(drifts) != 0 {
 		t.Fatalf("drift after sync = %+v, %v; want none", drifts, err)
+	}
+	server.deletes = 0
+	if _, _, err := svc.SyncAllClientsToHydra(); err != nil || server.deletes != 0 {
+		t.Fatalf("a second reconciliation sent %d deletes (err %v), want none", server.deletes, err)
 	}
 }

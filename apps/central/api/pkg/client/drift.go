@@ -81,14 +81,16 @@ func (s *service) EngineDrift() ([]Drift, error) {
 	return drifts, nil
 }
 
-// deletedClients are the clients Authway has deleted. A client_id is never
-// given out again, so the server's record under one of these ids can only be
-// what that client's delete left behind. Only the id and the tenant are read:
-// nothing else of a deleted client is needed, and its sealed fields may be
-// sealed under a key this process does not hold.
+// deletedClients are the deleted clients whose removal from the server is not
+// known to have happened — a delete that failed there, or one from before
+// that was recorded. A client_id is never given out again, so the server's
+// record under one of these ids can only be what that delete left behind.
+// Only the ids and the tenant are read: nothing else of a deleted client is
+// needed, and its sealed fields may be sealed under a key this process does
+// not hold.
 func (s *service) deletedClients() ([]*Client, error) {
 	var clients []*Client
-	if err := s.db.Unscoped().Select("client_id", "tenant_id").Where("deleted_at IS NOT NULL").Order("created_at, id").Find(&clients).Error; err != nil {
+	if err := s.db.Unscoped().Select("id", "client_id", "tenant_id").Where("deleted_at IS NOT NULL AND engine_removal_pending").Order("created_at, id").Find(&clients).Error; err != nil {
 		return nil, fmt.Errorf("failed to list deleted clients: %w", err)
 	}
 	return clients, nil

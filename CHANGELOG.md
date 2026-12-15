@@ -533,6 +533,10 @@
   tokens. `GET /api/v1/clients/engine-drift` lists such a client with
   `"deleted": true`, and `POST /api/v1/clients/sync-hydra` removes it.
   Deleting a client the server no longer holds is now `sync_status: ok`.
+  Only clients whose delete did not reach the server are revisited (they are
+  marked when the delete fails; migration 067 marks earlier deleted clients
+  once, and the next reconciliation clears every mark the server no longer
+  needs), so reconciling does not grow with every client ever deleted.
 - **The single-tenant edition runs outside development** — it registered
   token keys only in the `Development` environment, so an installation run as
   `Production` failed at its first token (`At least one encryption key must be
