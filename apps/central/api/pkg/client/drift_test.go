@@ -152,6 +152,9 @@ func TestEngineDrift_ListsDifferingAndMissingClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Other packages' tests share the database and may add or change clients
+	// meanwhile, so only this test's clients are judged.
+	drifts = driftsOf(drifts, ids...)
 	got := map[string]Drift{}
 	for _, d := range drifts {
 		got[d.ClientID] = d
@@ -189,12 +192,12 @@ func engineStoring(t *testing.T, clients map[string]*hydra.OAuth2Client) *hydra.
 	return (&storingEngine{clients: clients}).serve(t)
 }
 
-// storingEngine is the server engineStoring runs, with the deletes it was
-// asked for counted and, while refuseDeletes is set, answered 503.
+// storingEngine is the server engineStoring runs, with the clients it was
+// asked to delete recorded and, while refuseDeletes is set, answered 503.
 type storingEngine struct {
 	clients       map[string]*hydra.OAuth2Client
 	refuseDeletes bool
-	deletes       int
+	deleted       []string
 }
 
 func (e *storingEngine) serve(t *testing.T) *hydra.Client {
@@ -203,7 +206,7 @@ func (e *storingEngine) serve(t *testing.T) *hydra.Client {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(r.URL.Path, "/admin/clients/")
 		if r.Method == http.MethodDelete {
-			e.deletes++
+			e.deleted = append(e.deleted, id)
 			if e.refuseDeletes {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
@@ -275,17 +278,26 @@ func TestSyncAllClientsToHydra_LeavesNoDrift(t *testing.T) {
 	}
 	svc.hydraClient = engineStoring(t, engine)
 
-	synced, failed, err := svc.SyncAllClientsToHydra()
+	// Other packages' tests share the database and may add or change clients
+	// meanwhile, so counts are not judged — only this test's clients are.
+	_, failed, err := svc.SyncAllClientsToHydra()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if failed != 1 || synced != len(others)+2 {
-		t.Fatalf("synced %d, failed %d; want %d synced and the missing one failed", synced, failed, len(others)+2)
+	if failed < 1 {
+		t.Fatalf("failed %d; want the client the server does not hold counted", failed)
+	}
+	if m := engine[ids[0]].TokenEndpointAuthMethod; m != AuthMethodSecret {
+		t.Errorf("auth method of %s at the server = %q, want %q", ids[0], m, AuthMethodSecret)
+	}
+	if u := engine[ids[1]].ClientURI; u != "https://app.example" {
+		t.Errorf("client_uri of %s at the server = %q, want it written", ids[1], u)
 	}
 	drifts, err := svc.EngineDrift()
 	if err != nil {
 		t.Fatal(err)
 	}
+	drifts = driftsOf(drifts, ids...)
 	if len(drifts) != 1 || drifts[0].ClientID != ids[2] || !drifts[0].Missing {
 		t.Fatalf("drift after sync = %+v, want only the client the server does not hold", drifts)
 	}
@@ -343,25 +355,50 @@ func TestDeletedClientLeftAtTheServer_IsListedAndRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(drifts) != 1 || drifts[0].ClientID != left || !drifts[0].Deleted {
+	// Other packages' tests share the database, so only this test's two
+	// clients are judged.
+	if drifts = driftsOf(drifts, left, gone); len(drifts) != 1 || drifts[0].ClientID != left || !drifts[0].Deleted {
 		t.Fatalf("drift = %+v, want only %s, deleted yet held", drifts, left)
 	}
 
-	server.deletes = 0
-	if _, failed, err := svc.SyncAllClientsToHydra(); err != nil || failed != 0 {
-		t.Fatalf("sync: failed %d, err %v", failed, err)
+	server.deleted = nil
+	if _, _, err := svc.SyncAllClientsToHydra(); err != nil {
+		t.Fatal(err)
 	}
 	if _, held := engine[left]; held {
 		t.Fatalf("the server still holds %s after reconciling", left)
 	}
-	if server.deletes != 1 {
-		t.Fatalf("reconciling sent %d deletes, want 1 — only the client whose delete failed", server.deletes)
+	if n, g := countOf(server.deleted, left), countOf(server.deleted, gone); n != 1 || g != 0 {
+		t.Fatalf("reconciling deleted %s %d times and %s %d times; want once, and never — only the client whose delete failed", left, n, gone, g)
 	}
-	if drifts, err := svc.EngineDrift(); err != nil || len(drifts) != 0 {
-		t.Fatalf("drift after sync = %+v, %v; want none", drifts, err)
+	if drifts, err := svc.EngineDrift(); err != nil || len(driftsOf(drifts, left, gone)) != 0 {
+		t.Fatalf("drift after sync = %+v, %v; want none of this test's clients", drifts, err)
 	}
-	server.deletes = 0
-	if _, _, err := svc.SyncAllClientsToHydra(); err != nil || server.deletes != 0 {
-		t.Fatalf("a second reconciliation sent %d deletes (err %v), want none", server.deletes, err)
+	server.deleted = nil
+	if _, _, err := svc.SyncAllClientsToHydra(); err != nil || countOf(server.deleted, left)+countOf(server.deleted, gone) != 0 {
+		t.Fatalf("a second reconciliation deleted %v (err %v), want none of this test's clients", server.deleted, err)
 	}
+}
+
+// driftsOf keeps the drift of the named clients only.
+func driftsOf(drifts []Drift, ids ...string) []Drift {
+	kept := []Drift{}
+	for _, d := range drifts {
+		for _, id := range ids {
+			if d.ClientID == id {
+				kept = append(kept, d)
+			}
+		}
+	}
+	return kept
+}
+
+func countOf(ids []string, id string) int {
+	n := 0
+	for _, x := range ids {
+		if x == id {
+			n++
+		}
+	}
+	return n
 }
