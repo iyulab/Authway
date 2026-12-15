@@ -86,17 +86,23 @@ func (s *AuthenticationStore) Lookup(sessionID string) (Authentication, bool) {
 // provider — and records when and how (body.AMR) against the browser session.
 // Accepting a request because the session is being reused must not come
 // through here.
-func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, body *hydra.AcceptLoginRequest) (*hydra.LoginResponse, error) {
+//
+// clientID is the client the flow was for, "" when the request could not be
+// read first.
+func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, body *hydra.AcceptLoginRequest) (resp *hydra.LoginResponse, clientID string, err error) {
 	// The request can no longer be read once it has been accepted.
 	sessionID := ""
 	if req, err := hc.GetLoginRequest(challenge); err == nil {
 		sessionID = req.SessionID
+		if req.Client != nil {
+			clientID = req.Client.ClientID
+		}
 	}
-	resp, err := hc.AcceptLoginRequest(challenge, body)
+	resp, err = hc.AcceptLoginRequest(challenge, body)
 	if err == nil {
 		store.Record(sessionID, Authentication{At: time.Now(), Methods: body.AMR})
 	}
-	return resp, err
+	return resp, clientID, err
 }
 
 // sessionClaim names, in an access token's session data, the login session

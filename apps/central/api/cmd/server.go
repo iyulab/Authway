@@ -406,6 +406,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	}
 	authHandler.AcceptsTickets(signInTickets, tenantService.AutomationAccounts, passkeyCount)
 	authHandler.OpensScreensAt(loginDomains)
+	authHandler.OffersHostPasskeys(handler.NewPasskeyOfferStore(signInState), passkeyService.List)
 	createdAccounts := handler.NewCreatedAccounts(userService, signInTickets, clientService, tenantService.GetTenantByID, passkeyCount, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler.RevokesSessionsWith(hydraClient)
@@ -536,6 +537,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Post("/login-flows/:flow/ticket", loginRateLimit, authHandler.SubmitTicket)
 	v1.Post("/login-flows/:flow/passkey/begin", flowStartLimit, authHandler.BeginPasskeyLogin)
 	v1.Post("/login-flows/:flow/passkey/finish", loginRateLimit, authHandler.FinishPasskeyLogin)
+	// A sign-in accepted at a login domain may make a passkey for the host.
+	v1.Post("/login-flows/:flow/passkey-offer/begin", flowStartLimit, authHandler.BeginPasskeyOffer)
+	v1.Post("/login-flows/:flow/passkey-offer/finish", loginRateLimit, authHandler.FinishPasskeyOffer)
 	v1.Post("/login-flows/:flow/mfa", loginRateLimit, authHandler.VerifyMFALogin)
 	v1.Post("/login-flows/:flow/mfa/recovery", loginRateLimit, authHandler.VerifyMFARecoveryLogin)
 	// The documents the user's tenant asks them to accept, once every factor

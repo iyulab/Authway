@@ -47,6 +47,10 @@ type AuthHandler struct {
 	delegations     delegation.Service
 	// passkeys signs a login flow in with a passkey; nil where they are not set up.
 	passkeys *passkey.Ceremonies
+	// offers and passkeyList let a sign-in at a login domain offer a passkey
+	// for the host (OffersHostPasskeys); nil offers none.
+	offers      *PasskeyOfferStore
+	passkeyList func(uuid.UUID) ([]user.Passkey, error)
 	// signupMode is how a tenant's people come to have an account (see
 	// AnnouncesSignupMode); nil answers invite-only, the default of every tenant.
 	signupMode func(tenantID uuid.UUID) string
@@ -273,6 +277,14 @@ func (h *AuthHandler) signedIn(c *fiber.Ctx, flow string, u *user.User, method s
 	middleware.ResetRateLimitOnSuccess(c)
 	if !replayed {
 		h.logUserAudit(c, u, audit.ActionUserLogin, method.details(flow, keepSignedIn))
+		if offer := h.hostPasskeyOffer(c, flow, u, method, redirectTo); offer != "" {
+			return c.JSON(fiber.Map{
+				"next":          nextPasskeyOffer,
+				"flow":          flow,
+				"passkey_offer": offer,
+				"redirect_to":   redirectTo,
+			})
+		}
 	}
 
 	return c.JSON(fiber.Map{

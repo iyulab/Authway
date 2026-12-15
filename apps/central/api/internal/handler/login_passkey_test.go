@@ -31,6 +31,7 @@ type passkeyLogin struct {
 	ceremon *passkey.Ceremonies
 	handler *AuthHandler
 	client  *client.Client
+	keys    *fakePasskeys
 }
 
 // newPasskeyLoginApp mounts the sign-in endpoints over a fake authorization
@@ -77,7 +78,7 @@ func newPasskeyLoginApp(t *testing.T, totp bool, clientTenant *uuid.UUID, enable
 	app.Post("/login-flows/:flow/passkey/begin", h.BeginPasskeyLogin)
 	app.Post("/login-flows/:flow/passkey/finish", h.FinishPasskeyLogin)
 	app.Post("/login-flows/:flow/mfa", h.VerifyMFALogin)
-	return passkeyLogin{app: app, dev: dev, user: u, accepts: accepts, ceremon: ceremonies, handler: h, client: cl}
+	return passkeyLogin{app: app, dev: dev, user: u, accepts: accepts, ceremon: ceremonies, handler: h, client: cl, keys: keys}
 }
 
 // begin starts a sign-in on flow and returns the ceremony id and the options.

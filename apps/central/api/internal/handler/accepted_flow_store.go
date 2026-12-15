@@ -42,15 +42,30 @@ func (s *AcceptedFlowStore) key(flow string) string {
 	return s.prefix + tokenhash.Hash(flow)
 }
 
-// Remember notes that flow was accepted for the user and sent to redirectTo.
-func (s *AcceptedFlowStore) Remember(flow string, userID uuid.UUID, redirectTo string) {
+// Remember notes that flow, for clientID, was accepted for the user and sent
+// to redirectTo.
+func (s *AcceptedFlowStore) Remember(flow string, userID uuid.UUID, redirectTo, clientID string) {
 	if s == nil || s.store == nil || flow == "" {
 		return
 	}
 	s.store.Put(context.Background(), s.key(flow), map[string]string{
 		"user_id":     userID.String(),
 		"redirect_to": redirectTo,
+		"client_id":   clientID,
 	}, acceptedFlowTTL)
+}
+
+// ClientOf returns the client an accepted flow was for, "" when it is not
+// known (not accepted, no longer remembered, or the client was not read).
+func (s *AcceptedFlowStore) ClientOf(flow string) string {
+	if s == nil || s.store == nil || flow == "" {
+		return ""
+	}
+	fields, err := s.store.Fields(context.Background(), s.key(flow))
+	if err != nil {
+		return ""
+	}
+	return fields["client_id"]
 }
 
 // Recall returns who flow was accepted for and where they were sent; ok is

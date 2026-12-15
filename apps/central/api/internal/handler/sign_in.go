@@ -167,7 +167,7 @@ func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSign
 		// The other submit did not get the flow accepted; this one tries.
 	}
 	defer s.accepted.End(flow)
-	resp, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, &hydra.AcceptLoginRequest{
+	resp, clientID, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, &hydra.AcceptLoginRequest{
 		Subject:     u.ID.String(),
 		Remember:    !u.IsAutomation(),
 		RememberFor: int(s.sessions.lifetime(u.TenantID, keepSignedIn).Seconds()),
@@ -181,7 +181,7 @@ func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSign
 	if err != nil {
 		return "", false, err
 	}
-	s.accepted.Remember(flow, u.ID, resp.RedirectTo)
+	s.accepted.Remember(flow, u.ID, resp.RedirectTo, clientID)
 	// The user is signed in whether or not this is recorded.
 	if err := s.users.UpdateLastLogin(u.ID); err != nil {
 		s.logger.Error("Failed to update last login time", zap.Error(err))
