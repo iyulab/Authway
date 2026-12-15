@@ -328,8 +328,9 @@ own, such as `login.example.com`, instead of the deployment's.
 
 From then on the client's sign-in and consent screens, and the sign-out it asks
 for, open at `https://login.example.com`. That page may call the login, consent
-and logout flow routes without cookies, and passkeys are not offered there (they
-belong to the deployment's login screen host). A sign-out that names no client,
+and logout flow routes without cookies. Passkeys there are the host's own: a
+sign-in accepted there may answer `next: passkey_offer` to make one (see
+`PasskeyOffer` in the contract), and only those sign in there. A sign-out that names no client,
 device codes and pages opened from mail stay on the deployment's screen. A proved host is read again at most
 once a day; when its record is gone (or cannot be read for four days), flows go
 back to the deployment's screen. Registering a host claims nothing; it belongs

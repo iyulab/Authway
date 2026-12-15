@@ -17,9 +17,14 @@ design behind it is `dev-docs/login-domains.md`.
 | A sign-out that names no client, device codes (the device's client is known only once its code is typed), the error screen of a request that names no flow | The deployment's address |
 | Every page an email links to (verify an address, reset a password, accept an invitation, emailed sign-in) | The deployment's address |
 
-- **Passkeys are not offered on your host.** A passkey belongs to the host
-  its screen ran on, and passkeys are made on the deployment's screen, so your
-  host's sign-in screen offers the other ways in (password, providers).
+- **Your host has passkeys of its own.** A passkey belongs to the host it was
+  made at, so one made on the deployment's screen does not work on yours. Once
+  a person signs in on your host's screen itself (a password, or a code from
+  an emailed sign-in), the screen offers to make a passkey for your host before
+  going on to your application; from then on it signs them in there. Only an account that has
+  a way in of its own is offered one, and such a passkey is never its only way
+  in. It stops working if your host's proof lapses, and is deleted when you
+  remove the host or another tenant proves it.
 - **Single sign-on is kept.** The sign-in session lives with the authorization
   server, not with the screen, so a person signed in to another application of
   the deployment is still signed in.

@@ -11,6 +11,16 @@
   that host, as its sign-in and consent screens do, and that page may call the
   logout flow route without cookies. A sign-out that names no client stays on
   the deployment's screen, and so do device codes.
+- **Passkeys at a login domain** — a passkey belongs to the host it was made
+  at, so a client's own sign-in host now has passkeys of its own: once a
+  sign-in there is accepted, the answer may be `next: passkey_offer`, and the
+  screen makes one through `/login-flows/{flow}/passkey-offer/begin` and
+  `/finish` (single use, five minutes) or goes on to `redirect_to`. Such a
+  passkey signs in only at that host, is never an account's last way in, and is
+  deleted with the host or when another tenant proves it. The account's
+  passkey list marks it with `login_domain`. A sign-in answer can now be a
+  `PasskeyOffer`: a screen that handles only `redirect` must follow its
+  `redirect_to` too.
 - **The single-tenant edition signs people in with passkeys** — the account
   screen registers and removes them, the login screen offers them beside the
   password form, and an administrator can remove a lost one. Offered where the

@@ -120,6 +120,33 @@ describe.skipIf(!(await provider.offers('login_domains')))('login domains', () =
     expect(((await res.json()) as { code: string }).code).toBe('login_domain_not_registered')
   })
 
+  // A sign-in accepted at a proved host is offered a passkey for it; the offer
+  // is the only thing that lets the host's screen make one. Proving a host
+  // needs a DNS record, so this holds the refusals: an offer the server did not
+  // make, on any flow, starts and stores nothing.
+  it('takes up no passkey offer it did not make', async () => {
+    const caps = (await (await fetch(`${config.api}/api/v1/capabilities`)).json()) as { passkeys?: boolean }
+    const flow = randomToken(16)
+    for (const step of ['begin', 'finish'] as const) {
+      const body =
+        step === 'begin'
+          ? { passkey_offer: randomToken(16) }
+          : { passkey_offer: randomToken(16), ceremony_id: randomToken(8), credential: { id: 'AQID', type: 'public-key', response: {} } }
+      const res = await fetch(`${config.api}/api/v1/login-flows/${flow}/passkey-offer/${step}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      await conform('POST', `/api/v1/login-flows/{flow}/passkey-offer/${step}`, res.clone())
+      if (caps.passkeys) {
+        expect(res.status).toBe(400)
+        expect(((await res.json()) as { code?: string }).code).toBe('offer_expired')
+      } else {
+        expect(res.status).toBe(404)
+      }
+    }
+  })
+
   it("removes a host, and the clients that named it open the deployment's screen again", async () => {
     const client = await provider.createPublicClient()
     clients.push(client)
