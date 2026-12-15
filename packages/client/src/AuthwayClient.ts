@@ -67,6 +67,8 @@ export class AuthwayClient {
   private sessionStorage: IStorage
   private sessionHint: SessionHint
   private tokenRefreshTimer?: number
+  // The refresh on its way, which every caller until it lands shares.
+  private refreshing: Promise<void> | null = null
   private dpopKeyPair: CryptoKeyPair | null = null
 
   // In-memory cache
@@ -577,9 +579,43 @@ export class AuthwayClient {
   }
 
   /**
-   * Refresh tokens
+   * Refresh tokens.
+   *
+   * One refresh at a time: calls that overlap (and the scheduled renewal) share
+   * the request on its way, so a refresh token is sent once — an issuer that
+   * rotates refresh tokens ends the whole grant when one is used twice. With
+   * 'localstorage', which every tab of the app shares, tabs take turns through
+   * a Web Lock, and a tab whose refresh token another tab has already spent
+   * takes that tab's tokens instead of sending it.
    */
-  async refreshTokens(): Promise<void> {
+  refreshTokens(): Promise<void> {
+    if (!this.refreshing) {
+      this.refreshing = this.refreshAcrossTabs().finally(() => {
+        this.refreshing = null
+      })
+    }
+    return this.refreshing
+  }
+
+  private async refreshAcrossTabs(): Promise<void> {
+    const locks = typeof navigator !== 'undefined' ? (navigator as Navigator).locks : undefined
+    if (this.config.cacheLocation !== 'localstorage' || !locks) {
+      return this.requestRefresh()
+    }
+    const held = this.cache.refreshToken
+    await locks.request(`authway-refresh:${this.config.clientId}`, async () => {
+      const stored = this.storage.get('refreshToken')
+      if (held && stored && stored !== held) {
+        // Another tab renewed while this one waited.
+        this.loadFromStorage()
+        if (this.cache.expiresAt) this.scheduleTokenRefresh((this.cache.expiresAt - Date.now()) / 1000)
+        return
+      }
+      await this.requestRefresh()
+    })
+  }
+
+  private async requestRefresh(): Promise<void> {
     if (!this.cache.refreshToken) {
       throw new MissingRefreshTokenError()
     }

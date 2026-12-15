@@ -42,9 +42,12 @@ function fakeBrowser(path = '/') {
 }
 
 let tokenRequests: URLSearchParams[]
+/** When set, the token endpoint answers with a new (rotated) refresh token and this lifetime. */
+let rotating: { expiresIn: number; issued: number; answerAfterMs?: number } | null
 
 beforeEach(() => {
   tokenRequests = []
+  rotating = null
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -59,6 +62,16 @@ beforeEach(() => {
     }
     if (url === `${ISSUER}/oauth2/token`) {
       tokenRequests.push(new URLSearchParams(String(init?.body)))
+      if (rotating) {
+        if (rotating.answerAfterMs) await new Promise((resolve) => setTimeout(resolve, rotating!.answerAfterMs))
+        rotating.issued++
+        return json({
+          access_token: `access-token-${rotating.issued}`,
+          id_token: jwt({ sub: 'user-1', email: 'user@example.com' }),
+          refresh_token: `refresh-token-${rotating.issued}`,
+          expires_in: rotating.expiresIn,
+        })
+      }
       return json({
         access_token: 'access-token',
         id_token: jwt({ sub: 'user-1', email: 'user@example.com' }),
@@ -402,5 +415,67 @@ describe('useRefreshTokens', () => {
     await vi.advanceTimersByTimeAsync(3600 * 1000)
     expect(errors).not.toHaveBeenCalled()
     expect(tokenRequests.filter((r) => r.get('grant_type') === 'refresh_token')).toEqual([])
+  })
+})
+
+describe('renewing tokens', () => {
+  const refreshes = () => tokenRequests.filter((r) => r.get('grant_type') === 'refresh_token')
+
+  /** Web Locks as a browser gives them: one holder of a name at a time, in order. */
+  function fakeLocks() {
+    const tails = new Map<string, Promise<unknown>>()
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (name: string, callback: () => Promise<unknown>) => {
+          const run = (tails.get(name) ?? Promise.resolve()).then(callback)
+          tails.set(name, run.catch(() => {}))
+          return run
+        },
+      },
+    })
+  }
+
+  it('sends one refresh for calls that overlap, and every call gets its result', async () => {
+    const browser = fakeBrowser()
+    // Inside the leeway from the start: every call wants a new access token.
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+
+    const tokens = await Promise.all([1, 2, 3, 4, 5].map(() => client.getAccessToken()))
+
+    expect(refreshes()).toHaveLength(1)
+    expect(refreshes()[0].get('refresh_token')).toBe('refresh-token-1')
+    expect(new Set(tokens)).toEqual(new Set(['access-token-2']))
+  })
+
+  it('does not send a second refresh when the scheduled one and a call meet', async () => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 3600, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+    rotating.answerAfterMs = 2000
+
+    // The scheduled renewal starts a minute before expiry; while its answer is on the way,
+    // a call finds the token inside the leeway.
+    await vi.advanceTimersByTimeAsync((3600 - 60) * 1000 + 500)
+    const call = client.getAccessToken()
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(await call).toBe('access-token-2')
+    expect(refreshes()).toHaveLength(1)
+  })
+
+  it('in localstorage, a tab whose refresh token another tab has spent takes that tab\'s tokens', async () => {
+    const browser = fakeBrowser()
+    fakeLocks()
+    rotating = { expiresIn: 30, issued: 0 }
+    await signedIn(browser, 'localstorage')
+    // Two tabs over the same storage, both holding refresh-token-1.
+    const first = await load('localstorage')
+    const second = await load('localstorage')
+
+    const [a, b] = await Promise.all([first.getAccessToken(), second.getAccessToken()])
+
+    expect(refreshes().map((r) => r.get('refresh_token'))).toEqual(['refresh-token-1'])
+    expect([a, b]).toEqual(['access-token-2', 'access-token-2'])
   })
 })

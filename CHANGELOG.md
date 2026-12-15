@@ -535,6 +535,13 @@
 
 ### Fixed
 
+- **`@authway/client`: overlapping token renewals send one refresh** — calls
+  to `getAccessToken()` that met an expiring access token, and the scheduled
+  renewal, each sent the same refresh token; an issuer that rotates refresh
+  tokens refuses the second use and ends the grant, signing the person out.
+  `refreshTokens()` now shares the request on its way. With
+  `cacheLocation: 'localstorage'` tabs take turns through a Web Lock, and a
+  tab whose refresh token another tab has spent takes that tab's tokens.
 - **Reconciling clients writes each whole registration** — `POST
   /api/v1/clients/sync-hydra` rewrote only post-logout redirect URIs, and
   skipped a client with no redirect URI, so a field the authorization server
