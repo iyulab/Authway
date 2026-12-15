@@ -473,11 +473,24 @@ func (h *ClientHandler) SyncToHydra(c *fiber.Ctx) error {
 // EngineDrift answers which clients the authorization server holds
 // differently from Authway. Writes nothing: a client listed here has the
 // listed fields changed by its next update, whatever that update asks for.
+// A client's registration is its tenant's content, so a caller sees the
+// clients of the tenants it reaches into: an operator, those it is a member
+// of or has opened support access to.
 func (h *ClientHandler) EngineDrift(c *fiber.Ctx) error {
 	drifts, err := h.services.ClientService.EngineDrift()
 	if err != nil {
 		h.logger.Error("Failed to compare clients with the authorization server", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusBadGateway, "upstream_unavailable", "The authorization server could not be read for every client")
+	}
+	scope, _ := tenantscope.ScopeOf(c)
+	if !scope.IsAll() {
+		seen := make([]client.Drift, 0, len(drifts))
+		for _, d := range drifts {
+			if tenant, err := uuid.Parse(d.TenantID); err == nil && scope.Covers(tenant) {
+				seen = append(seen, d)
+			}
+		}
+		drifts = seen
 	}
 	return c.JSON(fiber.Map{"clients": drifts})
 }

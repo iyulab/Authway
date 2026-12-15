@@ -2720,7 +2720,9 @@ paths:
         whatever that update asks for. Secrets are not compared. An absent,
         empty or false value counts as the same on either side. Answers 502
         when the authorization server could not be read for every client: an
-        empty list always means all were compared.
+        empty list always means all were compared. An operator's console
+        account sees the clients of the tenants it is a member of or has
+        opened support access to; the admin key sees every tenant's.
       security: [{ adminKey: [] }]
       responses:
         '200':

@@ -39,7 +39,8 @@
   Authway writes, field by field, and those it does not hold at all. Every
   create and update rewrites the whole record, so a difference left by a write
   that did not go through Authway would otherwise show only when an unrelated
-  update changed it.
+  update changed it. An operator's console account sees the clients of the
+  tenants it is a member of or has opened support access to.
 - **An application's login screen on its own domain** — a tenant registers a
   host for its login screen (`POST /api/v1/tenants/{id}/login-domains`) and
   proves it controls it with a DNS TXT record at `_authway-challenge.<host>`

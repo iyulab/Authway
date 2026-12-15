@@ -80,7 +80,9 @@ trigger a reconciliation via `POST /api/v1/clients/sync-hydra`.
 
 `GET /api/v1/clients/engine-drift` (operator only) compares every client's
 record at the authorization server with the one Authway writes for it and lists
-the clients that differ, field by field. It writes nothing:
+the clients that differ, field by field. An operator's console account sees the
+clients of the tenants it is a member of or has opened support access to. It
+writes nothing:
 
 ```json
 {

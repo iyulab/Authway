@@ -12,6 +12,7 @@ import (
 
 	"authway/apps/central/api/internal/service"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/tenantscope"
 )
 
 func newTestClientHandler(fake *fakeClientService) *ClientHandler {
@@ -134,5 +135,45 @@ func TestCreate_AdminActor_FullRequestStillWorks(t *testing.T) {
 	}
 	if gotReq.TenantID != tenantID.String() {
 		t.Fatalf("TenantID = %q, want %q", gotReq.TenantID, tenantID.String())
+	}
+}
+
+// A client's registration is its tenant's content: an operator learns of the
+// clients the authorization server holds differently only in the tenants it
+// reaches into, and the admin key of every tenant's.
+func TestEngineDrift_ShowsOnlyTheTenantsTheCallerReachesInto(t *testing.T) {
+	open, closed := uuid.New(), uuid.New()
+	fake := &fakeClientService{drifts: []client.Drift{
+		{ClientID: "authway_open", TenantID: open.String(), Missing: true},
+		{ClientID: "authway_closed", TenantID: closed.String(), Missing: true},
+	}}
+	h := newTestClientHandler(fake)
+	listed := func(scope tenantscope.Scope) []string {
+		t.Helper()
+		app := fiber.New()
+		app.Get("/clients/engine-drift", func(c *fiber.Ctx) error { tenantscope.SetScope(c, scope); return h.EngineDrift(c) })
+		res, err := app.Test(httptest.NewRequest("GET", "/clients/engine-drift", nil), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct {
+			Clients []client.Drift `json:"clients"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, d := range body.Clients {
+			ids = append(ids, d.ClientID)
+		}
+		return ids
+	}
+
+	operator := tenantscope.Operator(map[uuid.UUID]tenantscope.Role{open: tenantscope.RoleOwner})
+	if got := listed(operator); len(got) != 1 || got[0] != "authway_open" {
+		t.Fatalf("an operator with one tenant open sees %v, want only that tenant's client", got)
+	}
+	if got := listed(tenantscope.All()); len(got) != 2 {
+		t.Fatalf("the admin key sees %v, want every tenant's clients", got)
 	}
 }
