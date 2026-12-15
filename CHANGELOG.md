@@ -490,6 +490,15 @@
 
 ### Fixed
 
+- **The contract describes what a call takes and answers in two more places** —
+  every administration call that names its tenant with `X-Tenant-ID` lists the
+  `tenant_id` query parameter as well (fourteen calls named it only in prose; the
+  query wins when both are given), and the answer to registering a client lists
+  `credentials.client_id` and `credentials.client_secret` (it said only "an
+  object"). The administration console now takes the body of every call it makes,
+  what it sends and the query it names, from the contract, which is how both
+  showed.
+
 - **The deploy scripts pass arguments to the Azure CLI as written** — on Windows `az`
   is a batch file, so a value holding `&`, `|`, `<`, `>`, `^` or `%NAME%` reached it
   cut, rewritten or read as syntax (a connection string with `&max_conns=5` was

@@ -2282,7 +2282,7 @@ paths:
       tags: [admin]
       operationId: createClient
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       requestBody:
         required: true
         content:
@@ -2466,7 +2466,14 @@ paths:
                   client: { $ref: '#/components/schemas/Client' }
                   credentials:
                     type: object
-                    description: The client secret, shown once (confidential clients).
+                    description: >-
+                      The client's identifier and secret, shown once. A confidential
+                      client's secret is never empty; a public client has no secret, and
+                      a provider may leave this out for it or answer an empty one.
+                    required: [client_id, client_secret]
+                    properties:
+                      client_id: { type: string }
+                      client_secret: { type: string }
                   message: { type: string }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
@@ -2829,6 +2836,7 @@ paths:
       security: [{ adminKey: [] }]
       parameters:
         - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/TenantQuery'
         - { name: status, in: query, required: false, schema: { type: string, enum: [pending, accepted, expired, revoked] } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
@@ -2859,7 +2867,7 @@ paths:
       tags: [admin]
       operationId: createInvitation
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       requestBody:
         required: true
         content:
@@ -3298,6 +3306,7 @@ paths:
       security: [{ adminKey: [] }]
       parameters:
         - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/TenantQuery'
         - { name: user_id, in: query, schema: { type: string, format: uuid }, description: Only those this user granted }
         - { name: client_id, in: query, schema: { type: string }, description: Only those granted to this client (its OAuth client_id) }
       responses:
@@ -3333,7 +3342,7 @@ paths:
         consent included. One of another tenant than the one the request
         names, or one not in force, is `404 not_found`.
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       responses:
         '204': { description: Revoked }
         '401': { $ref: '#/components/responses/Error' }
@@ -3346,7 +3355,7 @@ paths:
       tags: [admin]
       operationId: listWebhooks
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       responses:
         '200':
           description: The tenant's webhooks, oldest first
@@ -3375,7 +3384,7 @@ paths:
         range is refused (code invalid_request), never replaced; an omitted
         optional value takes its default.
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       requestBody:
         required: true
         content:
@@ -3606,6 +3615,7 @@ paths:
       security: [{ adminKey: [] }]
       parameters:
         - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/TenantQuery'
         - { name: actor_id, in: query, required: false, schema: { type: string } }
         - { name: action, in: query, required: false, schema: { type: string }, description: One of GET /api/v1/audit/actions. }
         - { name: resource_type, in: query, required: false, schema: { type: string } }
@@ -3676,6 +3686,7 @@ paths:
       security: [{ adminKey: [] }]
       parameters:
         - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/TenantQuery'
         - { name: retention_days, in: query, required: false, schema: { type: integer, minimum: 30, maximum: 36500 } }
       responses:
         '200':
@@ -3708,6 +3719,7 @@ paths:
       security: [{ adminKey: [] }]
       parameters:
         - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/TenantQuery'
         - { name: userId, in: path, required: true, schema: { type: string } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
       responses:
@@ -3737,6 +3749,7 @@ paths:
       security: [{ adminKey: [] }]
       parameters:
         - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/TenantQuery'
         - { name: hours, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 168, default: 24 } }
       responses:
         '200':
@@ -3764,7 +3777,7 @@ paths:
         A provider may also accept a credential scoped to the tenant (scope
         admin.audit:read); it reads that tenant's log only.
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       responses:
         '200':
           description: Entry counts over recent windows
@@ -3882,7 +3895,7 @@ paths:
         the console's own tenant are not created here (403 not_allowed).
         Offered when capabilities.administrator_created_accounts is true.
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       requestBody:
         required: true
         content:
@@ -4025,7 +4038,7 @@ paths:
         may also accept a credential scoped to the tenant (scope
         admin.users:read).
       security: [{ adminKey: [] }]
-      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
       requestBody:
         required: true
         content:
@@ -4320,7 +4333,13 @@ components:
       name: X-Tenant-ID
       in: header
       required: false
-      description: The tenant the call acts on. A tenant_id query parameter works too.
+      description: The tenant the call acts on. The tenant_id query parameter says the same.
+      schema: { type: string }
+    TenantQuery:
+      name: tenant_id
+      in: query
+      required: false
+      description: The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given.
       schema: { type: string }
     Token:
       name: token

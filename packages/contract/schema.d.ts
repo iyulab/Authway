@@ -3958,8 +3958,10 @@ export interface components {
          *     reports the outcome.
          */
         StrictSync: boolean;
-        /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+        /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
         TenantHeader: string;
+        /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+        TenantQuery: string;
         Token: string;
         /** @description Opaque flow id, URL-encoded. */
         Flow: string;
@@ -6459,9 +6461,12 @@ export interface operations {
     };
     createClient: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -6642,8 +6647,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         client: components["schemas"]["Client"];
-                        /** @description The client secret, shown once (confidential clients). */
-                        credentials?: Record<string, never>;
+                        /** @description The client's identifier and secret, shown once. A confidential client's secret is never empty; a public client has no secret, and a provider may leave this out for it or answer an empty one. */
+                        credentials?: {
+                            client_id: string;
+                            client_secret: string;
+                        };
                         message?: string;
                     };
                 };
@@ -7052,12 +7060,14 @@ export interface operations {
     listInvitations: {
         parameters: {
             query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
                 status?: "pending" | "accepted" | "expired" | "revoked";
                 limit?: number;
                 offset?: number;
             };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -7095,9 +7105,12 @@ export interface operations {
     };
     createInvitation: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -7597,13 +7610,15 @@ export interface operations {
     listDelegations: {
         parameters: {
             query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
                 /** @description Only those this user granted */
                 user_id?: string;
                 /** @description Only those granted to this client (its OAuth client_id) */
                 client_id?: string;
             };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -7638,9 +7653,12 @@ export interface operations {
     };
     revokeDelegation: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path: {
@@ -7665,9 +7683,12 @@ export interface operations {
     };
     listWebhooks: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -7702,9 +7723,12 @@ export interface operations {
     };
     createWebhook: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -7966,6 +7990,8 @@ export interface operations {
     listAuditLogs: {
         parameters: {
             query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
                 actor_id?: string;
                 /** @description One of GET /api/v1/audit/actions. */
                 action?: string;
@@ -7979,7 +8005,7 @@ export interface operations {
                 offset?: number;
             };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -8046,10 +8072,12 @@ export interface operations {
     purgeAuditLogs: {
         parameters: {
             query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
                 retention_days?: number;
             };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -8087,10 +8115,12 @@ export interface operations {
     getUserAuditActivity: {
         parameters: {
             query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
                 limit?: number;
             };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path: {
@@ -8120,10 +8150,12 @@ export interface operations {
     getSecurityAuditEvents: {
         parameters: {
             query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
                 hours?: number;
             };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -8151,9 +8183,12 @@ export interface operations {
     };
     getAuditSummary: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -8253,9 +8288,12 @@ export interface operations {
     };
     createUser: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
@@ -8383,9 +8421,12 @@ export interface operations {
     };
     searchUsers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
             header?: {
-                /** @description The tenant the call acts on. A tenant_id query parameter works too. */
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
                 "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
             };
             path?: never;
