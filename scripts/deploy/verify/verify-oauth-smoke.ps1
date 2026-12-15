@@ -40,6 +40,9 @@
 #     → -Native 와 같은 검사를, 등록하지 않은 클라이언트가 자기 메타데이터 문서 주소를 client_id 로
 #       쓰는 꼴로(dev-docs/client-metadata-documents.md). 임시 테넌트에 그 주소 하나만 허용 목록으로 두고,
 #       발견 문서가 가리키는 인가 끝점(API 앞단)으로 들어간다. 끝나면 문서 클라이언트·목록·테넌트를 지운다.
+#   ... -Native|-MetadataDocument ... -Resource <리소스 서버 식별자>
+#     → 등록 audience 를 -Audience 와 -Resource 둘로 두고, 인가·코드 교환·리프레시가 resource(RFC 8707)로
+#       그 하나만 이름한다 → 액세스 토큰의 aud 가 정확히 그 값 하나(코드에서도, 리프레시에서도).
 # ============================================================
 
 param(
@@ -65,7 +68,10 @@ param(
     [string]$Audience = "https://api.verify.invalid",
 
     # 등록하지 않은 클라이언트의 메타데이터 문서 주소(client_id). -Native 를 함께 켠다.
-    [string]$MetadataDocument
+    [string]$MetadataDocument,
+
+    # -Native 의 등록 audience 에 더하고, 요청마다 resource(RFC 8707)로 이 하나만 이름한다.
+    [string]$Resource
 )
 
 $ErrorActionPreference = "Stop"
@@ -77,6 +83,11 @@ if ($MetadataDocument) {
     }
     $Native = $true
 }
+if ($Resource -and -not $Native) {
+    Write-Host "❌ -Resource 는 -Native 또는 -MetadataDocument 와 함께 돈다" -ForegroundColor Red
+    exit 1
+}
+$registeredAudience = if ($Resource) { @($Audience, $Resource) } else { @($Audience) }
 
 if ($Native -and $WithDelegation) {
     Write-Host "❌ -Native 와 -WithDelegation 은 함께 쓰지 않는다(위임 client 는 기밀이다)" -ForegroundColor Red
@@ -259,7 +270,7 @@ try {
         }
         $Tenant = $t.Json.id
         $termsTenantCreated = $true
-        $policy = Invoke-AdminJson -Method PUT -Path "/api/v1/tenants/$Tenant/client-metadata-policy" -Body @{ prefixes = @($MetadataDocument); audience = @($Audience); scopes = $scopes; access_token_strategy = 'jwt' }
+        $policy = Invoke-AdminJson -Method PUT -Path "/api/v1/tenants/$Tenant/client-metadata-policy" -Body @{ prefixes = @($MetadataDocument); audience = $registeredAudience; scopes = $scopes; access_token_strategy = 'jwt' }
         if ($policy.Status -ne '200') {
             Write-Host "❌ 허용 목록 설정 실패(HTTP $($policy.Status)): $($policy.Text)" -ForegroundColor Red
             exit 1
@@ -285,7 +296,7 @@ try {
         $createClientBody.redirect_uris = @("http://127.0.0.1/callback")
         $createClientBody.Remove('allowed_origins')
         $createClientBody.grant_types = @("authorization_code", "refresh_token")
-        $createClientBody.audience = @($Audience)
+        $createClientBody.audience = $registeredAudience
     }
     if ($WithDelegation) {
         # 위임을 교환하는 client 는 기밀이다(자기 자격증명으로 교환한다).
@@ -370,6 +381,7 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
         $challenge = [Convert]::ToBase64String($sha).TrimEnd('=').Replace('+', '-').Replace('/', '_')
         $authUrl += "&code_challenge=$challenge&code_challenge_method=S256"
     }
+    if ($Resource) { $authUrl += "&resource=$([uri]::EscapeDataString($Resource))" }
     $r1 = Invoke-CurlCapture -CookieJar $cookieJar -CurlArgs @($authUrl)
     # The API's front (/oauth2/authorize) answers with the authorization server's own endpoint first.
     if ($r1.Location -and $r1.Location -notmatch 'login_challenge=' -and $r1.Location -match '/oauth2/auth\?') {
@@ -491,6 +503,7 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
         '--data-urlencode', "redirect_uri=$redirectUri", '-d', "client_id=$clientId")
     if ($codeVerifier) { $codeArgs += @('-d', "code_verifier=$codeVerifier") }
     if ($clientSecret) { $codeArgs += @('--data-urlencode', "client_secret=$clientSecret") }
+    if ($Resource) { $codeArgs += @('--data-urlencode', "resource=$Resource") }
     $tokenResp = & curl.exe @codeArgs
     $tokenJson = $tokenResp | ConvertFrom-Json
     if (-not $tokenJson.access_token) {
@@ -532,7 +545,11 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
     if ($Native) {
         Write-Host "7️⃣-1b 데스크톱 앱 모양 — aud · client_id · 리프레시 회전" -ForegroundColor Yellow
         $tokenAlg = ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($hb64)) | ConvertFrom-Json).alg
-        if (@($claims.aud) -notcontains $Audience) {
+        if ($Resource -and (@($claims.aud) -join ',') -ne $Resource) {
+            Write-Host "❌ resource 로 하나만 이름했는데 액세스 토큰 aud='$(@($claims.aud) -join ',')' — '$Resource' 하나여야 함" -ForegroundColor Red
+            exit 1
+        }
+        if (-not $Resource -and @($claims.aud) -notcontains $Audience) {
             Write-Host "❌ 액세스 토큰 aud 에 $Audience 가 없음 (aud='$(@($claims.aud) -join ',')') — 등록한 audience 가 실리지 않음" -ForegroundColor Red
             exit 1
         }
@@ -544,11 +561,24 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
             Write-Host "❌ offline_access 를 동의했는데 리프레시 토큰이 없음" -ForegroundColor Red
             exit 1
         }
-        $refreshOnce = { param($rt) & curl.exe -s -X POST $tokenEndpoint -d 'grant_type=refresh_token' --data-urlencode "refresh_token=$rt" -d "client_id=$clientId" | ConvertFrom-Json }
+        $refreshOnce = { param($rt)
+            $refreshArgs = @('-s', '-X', 'POST', $tokenEndpoint, '-d', 'grant_type=refresh_token', '--data-urlencode', "refresh_token=$rt", '-d', "client_id=$clientId")
+            if ($Resource) { $refreshArgs += @('--data-urlencode', "resource=$Resource") }
+            & curl.exe @refreshArgs | ConvertFrom-Json
+        }
         $renewed = & $refreshOnce $tokenJson.refresh_token
         if (-not $renewed.access_token -or -not $renewed.refresh_token -or $renewed.refresh_token -eq $tokenJson.refresh_token) {
             Write-Host "❌ 리프레시가 새 액세스·리프레시 토큰을 주지 않음: $($renewed | ConvertTo-Json -Compress)" -ForegroundColor Red
             exit 1
+        }
+        if ($Resource) {
+            $rb64 = $renewed.access_token.Split('.')[1].Replace('-', '+').Replace('_', '/')
+            $rb64 += '=' * ((4 - $rb64.Length % 4) % 4)
+            $renewedAud = @(([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($rb64)) | ConvertFrom-Json).aud) -join ','
+            if ($renewedAud -ne $Resource) {
+                Write-Host "❌ resource 로 리프레시한 액세스 토큰 aud='$renewedAud' — '$Resource' 하나여야 함" -ForegroundColor Red
+                exit 1
+            }
         }
         $reused = & $refreshOnce $tokenJson.refresh_token
         if ($reused.error -ne 'invalid_grant') {
@@ -561,7 +591,8 @@ VALUES (gen_random_uuid(), '$Tenant', '$verifyEmail', '$VerifyPasswordHash', 'po
             Write-Host "❌ 재사용 감지 뒤에도 그 계열의 새 액세스 토큰이 받아들여짐(HTTP $renewedNow)" -ForegroundColor Red
             exit 1
         }
-        Write-Host "   ✅ aud ∋ $Audience · client_id 최상위 · 리프레시는 새 토큰, 옛 토큰 재사용은 invalid_grant 이고 그 계열이 끝남" -ForegroundColor Green
+        $audSaid = if ($Resource) { "aud = $Resource 하나(코드·리프레시 모두, 등록은 둘)" } else { "aud ∋ $Audience" }
+        Write-Host "   ✅ $audSaid · client_id 최상위 · 리프레시는 새 토큰, 옛 토큰 재사용은 invalid_grant 이고 그 계열이 끝남" -ForegroundColor Green
         Write-Host "   리소스 서버가 받는 액세스 토큰:" -ForegroundColor Gray
         Write-Host "     iss=$($claims.iss)  alg=$tokenAlg  kid=$tokenKid" -ForegroundColor Gray
         Write-Host "     sub=<사용자 id, UUID>  aud=$(@($claims.aud) -join ',')  client_id=$($claims.client_id)" -ForegroundColor Gray
