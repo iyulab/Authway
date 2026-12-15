@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { XMarkIcon } from '@heroicons/react/24/outline'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,10 @@ export interface ModalProps {
   showCloseButton?: boolean
   closeOnOverlayClick?: boolean
   footer?: React.ReactNode
+  /** The id of a title the content draws itself, when no `title` is given: it names the dialog. */
+  labelledBy?: string
+  /** The id of a description the content draws itself, when no `description` is given. */
+  describedBy?: string
 }
 
 const sizeStyles = {
@@ -33,8 +37,12 @@ export const Modal: React.FC<ModalProps> = ({
   showCloseButton = true,
   closeOnOverlayClick = true,
   footer,
+  labelledBy,
+  describedBy,
 }) => {
   const { t } = useTranslation('common')
+  const titleId = useId()
+  const descriptionId = useId()
   // Handle escape key
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -72,6 +80,10 @@ export const Modal: React.FC<ModalProps> = ({
       {/* Modal container */}
       <div className="flex min-h-full items-center justify-center p-4">
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? titleId : labelledBy}
+          aria-describedby={description ? descriptionId : describedBy}
           className={cn(
             'relative w-full transform rounded-lg bg-white shadow-xl transition-all',
             sizeStyles[size]
@@ -83,10 +95,10 @@ export const Modal: React.FC<ModalProps> = ({
             <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
               <div>
                 {title && (
-                  <h3 className="text-lg font-medium text-gray-900">{title}</h3>
+                  <h3 id={titleId} className="text-lg font-medium text-gray-900">{title}</h3>
                 )}
                 {description && (
-                  <p className="mt-1 text-sm text-gray-500">{description}</p>
+                  <p id={descriptionId} className="mt-1 text-sm text-gray-500">{description}</p>
                 )}
               </div>
               {showCloseButton && (

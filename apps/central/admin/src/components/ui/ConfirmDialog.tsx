@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import { Modal } from './Modal'
@@ -47,9 +47,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 }) => {
   const { t } = useTranslation('common')
   const styles = variantStyles[variant]
+  const titleId = useId()
+  const messageId = useId()
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="sm" showCloseButton={false}>
+    <Modal isOpen={isOpen} onClose={onClose} size="sm" showCloseButton={false} labelledBy={titleId} describedBy={messageId}>
       <div className="sm:flex sm:items-start">
         <div
           className={`mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${styles.iconBg} sm:mx-0 sm:h-10 sm:w-10`}
@@ -60,11 +62,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           />
         </div>
         <div className="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left">
-          <h3 className="text-base font-semibold leading-6 text-gray-900">
+          <h3 id={titleId} className="text-base font-semibold leading-6 text-gray-900">
             {title}
           </h3>
           <div className="mt-2">
-            <p className="text-sm text-gray-500">{message}</p>
+            <p id={messageId} className="text-sm text-gray-500">{message}</p>
           </div>
         </div>
       </div>
