@@ -53,8 +53,8 @@ func TestRegistrationDrift_NamesTheDifferingAuthMethod(t *testing.T) {
 // difference; a value where Authway sends none is.
 func TestRegistrationDrift_EmptyIsEmptyOnEitherSide(t *testing.T) {
 	engine := registered()
-	engine.Audience = nil       // Authway sends []
-	engine.SkipConsent = false  // Authway sends false
+	engine.Audience = nil      // Authway sends []
+	engine.SkipConsent = false // Authway sends false
 	engine.BackChannelLogoutURI = ""
 	fields, err := registrationDrift(registered(), engine)
 	if err != nil {
