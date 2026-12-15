@@ -72,16 +72,30 @@ type Accounts interface {
 	GetByID(id uuid.UUID) (*user.User, error)
 }
 
-// Ceremonies runs passkey ceremonies.
+// Ceremonies runs passkey ceremonies for one relying party: the deployment's
+// login screen, or (At) a tenant's login domain.
 type Ceremonies struct {
 	wa       *webauthn.WebAuthn
 	store    ephemeral.Store
 	passkeys user.PasskeyService
 	accounts Accounts
+	// rp is the login domain these ceremonies run for, "" for the
+	// deployment's own screen. It is what a passkey made here is stored
+	// under, and the only passkeys a sign-in here accepts.
+	rp     string
+	rpName string
 }
 
 // New returns the ceremonies of one relying party.
 func New(cfg Config, store ephemeral.Store, passkeys user.PasskeyService, accounts Accounts) (*Ceremonies, error) {
+	wa, err := newRelyingParty(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &Ceremonies{wa: wa, store: store, passkeys: passkeys, accounts: accounts, rpName: cfg.RPName}, nil
+}
+
+func newRelyingParty(cfg Config) (*webauthn.WebAuthn, error) {
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:                  cfg.RPID,
 		RPDisplayName:         cfg.RPName,
@@ -100,7 +114,23 @@ func New(cfg Config, store ephemeral.Store, passkeys user.PasskeyService, accoun
 	if err != nil {
 		return nil, fmt.Errorf("invalid passkey configuration: %w", err)
 	}
-	return &Ceremonies{wa: wa, store: store, passkeys: passkeys, accounts: accounts}, nil
+	return wa, nil
+}
+
+// At returns the ceremonies of a tenant's login domain host: its relying
+// party id is host and the only page that may run them is https://host. host
+// must be a proved login domain of the flow's client; which one is the
+// caller's to decide. Passkeys made here work only here, and a sign-in here
+// accepts only them.
+func (c *Ceremonies) At(host string) (*Ceremonies, error) {
+	if host == "" {
+		return c, nil
+	}
+	wa, err := newRelyingParty(Config{RPID: host, RPName: c.rpName, Origins: []string{"https://" + host}})
+	if err != nil {
+		return nil, err
+	}
+	return &Ceremonies{wa: wa, store: c.store, passkeys: c.passkeys, accounts: c.accounts, rp: host, rpName: c.rpName}, nil
 }
 
 // account is an account as the library sees it: an opaque handle, two names
@@ -146,7 +176,7 @@ func (c *Ceremonies) BeginRegistration(ctx context.Context, u *user.User, displa
 	if err != nil {
 		return nil, fmt.Errorf("could not begin the passkey registration: %w", err)
 	}
-	id, err := c.keep(ctx, kindRegister, binding{UserID: u.ID, TenantID: u.TenantID}, session)
+	id, err := c.keep(ctx, kindRegister, binding{UserID: u.ID, TenantID: u.TenantID, RP: c.rp}, session)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +187,7 @@ func (c *Ceremonies) BeginRegistration(ctx context.Context, u *user.User, displa
 // browser's toJSON() writes it — and stores the passkey under name. The answer
 // must be for a ceremony begun for u.
 func (c *Ceremonies) FinishRegistration(ctx context.Context, u *user.User, ceremonyID string, answer []byte, name string) (*user.Passkey, error) {
-	session, err := c.recall(ctx, kindRegister, binding{UserID: u.ID, TenantID: u.TenantID}, ceremonyID)
+	session, err := c.recall(ctx, kindRegister, binding{UserID: u.ID, TenantID: u.TenantID, RP: c.rp}, ceremonyID)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +214,7 @@ func (c *Ceremonies) FinishRegistration(ctx context.Context, u *user.User, cerem
 		Transports:   joinTransports(credential.Transport),
 		Flags:        int16(credential.Flags.ProtocolValue()),
 		Name:         cleanName(name),
+		RPID:         c.rp,
 		CreatedAt:    time.Now(),
 	}
 	if err := c.passkeys.Add(p); err != nil {
@@ -201,9 +232,11 @@ func (c *Ceremonies) account(u *user.User, displayName string) (*account, error)
 	if displayName == "" {
 		displayName = u.Email
 	}
-	credentials := make([]webauthn.Credential, len(rows))
-	for i, row := range rows {
-		credentials[i] = credentialOf(row)
+	credentials := make([]webauthn.Credential, 0, len(rows))
+	for _, row := range rows {
+		if row.RPID == c.rp {
+			credentials = append(credentials, credentialOf(row))
+		}
 	}
 	return &account{user: u, displayName: displayName, credentials: credentials}, nil
 }
@@ -266,6 +299,9 @@ type binding struct {
 	UserID   uuid.UUID
 	TenantID uuid.UUID
 	Flow     string
+	// RP is the relying party the ceremony was begun for: an answer to one
+	// host's ceremony is never checked as another's.
+	RP string
 }
 
 func ceremonyKey(kind ceremonyKind, id string) string {
@@ -285,7 +321,7 @@ func (c *Ceremonies) keep(ctx context.Context, kind ceremonyKind, b binding, ses
 	if err != nil {
 		return "", fmt.Errorf("could not keep the ceremony: %w", err)
 	}
-	fields := map[string]string{"session": string(data), "user_id": b.UserID.String(), "tenant_id": b.TenantID.String(), "flow": b.Flow}
+	fields := map[string]string{"session": string(data), "user_id": b.UserID.String(), "tenant_id": b.TenantID.String(), "flow": b.Flow, "rp": b.RP}
 	if err := c.store.Put(ctx, ceremonyKey(kind, id), fields, ceremonyTTL); err != nil {
 		return "", fmt.Errorf("could not keep the ceremony: %w", err)
 	}
@@ -304,7 +340,7 @@ func (c *Ceremonies) recall(ctx context.Context, kind ceremonyKind, want binding
 	if err != nil {
 		return nil, fmt.Errorf("could not read the ceremony: %w", err)
 	}
-	if len(fields) == 0 || fields["user_id"] != want.UserID.String() || fields["tenant_id"] != want.TenantID.String() || fields["flow"] != want.Flow {
+	if len(fields) == 0 || fields["user_id"] != want.UserID.String() || fields["tenant_id"] != want.TenantID.String() || fields["flow"] != want.Flow || fields["rp"] != want.RP {
 		return nil, ErrCeremonyNotFound
 	}
 	var session webauthn.SessionData
@@ -332,7 +368,7 @@ func (c *Ceremonies) BeginLogin(ctx context.Context, flow string, tenantID uuid.
 	if err != nil {
 		return nil, fmt.Errorf("could not begin the passkey sign-in: %w", err)
 	}
-	id, err := c.keep(ctx, kindLogin, binding{TenantID: tenantID, Flow: flow}, session)
+	id, err := c.keep(ctx, kindLogin, binding{TenantID: tenantID, Flow: flow, RP: c.rp}, session)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +389,7 @@ type SignIn struct {
 // be of tenant: a passkey registered in one tenant signs in nowhere else, however
 // the answer is carried.
 func (c *Ceremonies) FinishLogin(ctx context.Context, flow string, tenantID uuid.UUID, ceremonyID string, answer []byte) (*SignIn, error) {
-	session, err := c.recall(ctx, kindLogin, binding{TenantID: tenantID, Flow: flow}, ceremonyID)
+	session, err := c.recall(ctx, kindLogin, binding{TenantID: tenantID, Flow: flow, RP: c.rp}, ceremonyID)
 	if err != nil {
 		return nil, err
 	}
@@ -375,6 +411,9 @@ func (c *Ceremonies) FinishLogin(ctx context.Context, flow string, tenantID uuid
 				lookupFailed = err
 			}
 			return nil, err
+		}
+		if p.RPID != c.rp {
+			return nil, errors.New("the passkey was made for another relying party")
 		}
 		if !bytes.Equal(userHandle, p.UserID[:]) {
 			return nil, errors.New("the user handle is not the passkey's account")

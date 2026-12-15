@@ -31,7 +31,10 @@ type Passkey struct {
 	// Flags is the authenticator-data flags byte of the last ceremony.
 	Flags int16 `gorm:"not null"`
 	// Name is what the user calls the passkey.
-	Name       string     `gorm:"not null"`
+	Name string `gorm:"not null"`
+	// RPID is the login domain the passkey was made for, or "" for the
+	// deployment's own login screen. A passkey works only there.
+	RPID       string     `gorm:"column:rp_id;not null;default:''"`
 	CreatedAt  time.Time  `gorm:"not null"`
 	LastUsedAt *time.Time `gorm:"column:last_used_at"`
 }
