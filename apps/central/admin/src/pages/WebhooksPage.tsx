@@ -11,7 +11,7 @@ import {
   BuildingOfficeIcon,
   KeyIcon,
 } from '@heroicons/react/24/outline'
-import { webhooksApi, Webhook } from '@/lib/features-api'
+import { webhooksApi, Webhook, type WebhookEvent } from '@/lib/features-api'
 import { apiErrorMessage, refusalAt } from '@/lib/api'
 import { formatDay } from '@/lib/utils'
 import {
@@ -41,12 +41,12 @@ const WEBHOOK_EVENTS = [
   { value: 'client.created', key: 'clientCreated' },
   { value: 'client.updated', key: 'clientUpdated' },
   { value: 'client.deleted', key: 'clientDeleted' },
-]
+] as const satisfies readonly { value: WebhookEvent; key: string }[]
 
 interface WebhookFormData {
   name: string
   url: string
-  events: string[]
+  events: WebhookEvent[]
   enabled: boolean
   retry_count: number
   timeout_secs: number
@@ -199,7 +199,7 @@ const WebhooksPage: React.FC = () => {
     setShowDeleteConfirm(true)
   }
 
-  const handleEventToggle = (event: string) => {
+  const handleEventToggle = (event: WebhookEvent) => {
     edit({
       events: formData.events.includes(event)
         ? formData.events.filter((e) => e !== event)

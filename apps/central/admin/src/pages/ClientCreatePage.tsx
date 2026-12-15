@@ -50,10 +50,11 @@ const ClientCreatePage: React.FC = () => {
         allowed_origins: allowedOrigins.length > 0 ? allowedOrigins : undefined,
         audience: audience.length > 0 ? audience : undefined,
         backchannel_logout_uri: backChannelLogoutUri || undefined,
-        grant_types: data.grant_types,
+        // The form's lists are plain strings; the API judges them against the contract's names.
+        grant_types: data.grant_types as Parameters<typeof clientsApi.create>[0]['grant_types'],
         scopes: data.scopes,
         public: data.public,
-        enabled_auth_providers: data.enabled_auth_providers || ['email', 'google'],
+        enabled_auth_providers: (data.enabled_auth_providers || ['email', 'google']) as Parameters<typeof clientsApi.create>[0]['enabled_auth_providers'],
         skip_consent: data.skip_consent || false,
         skip_logout_consent: data.skip_logout_consent || false,
         // '' means "inherit the server setting" — send nothing.
@@ -64,7 +65,7 @@ const ClientCreatePage: React.FC = () => {
     },
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: ['clients'] })
-      setCredentials(response.data.credentials)
+      setCredentials(response.data.credentials ?? null)
       setShowCredentialsModal(true)
       toast.success(t('create.created'))
     },

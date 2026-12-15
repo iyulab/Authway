@@ -9,7 +9,7 @@ import {
   XMarkIcon,
   BuildingOfficeIcon,
 } from '@heroicons/react/24/outline'
-import { invitationsApi, Invitation } from '@/lib/features-api'
+import { invitationsApi, Invitation, type InvitationStatus } from '@/lib/features-api'
 import { apiErrorMessage, clientsApi, refusalAt } from '@/lib/api'
 import { formatDateTime, formatDay } from '@/lib/utils'
 import {
@@ -46,7 +46,7 @@ const InvitationsPage: React.FC = () => {
 
   // State
   const [currentPage, setCurrentPage] = useState(1)
-  const [statusFilter, setStatusFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<InvitationStatus | ''>('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showRevokeConfirm, setShowRevokeConfirm] = useState(false)
   const [selectedInvitation, setSelectedInvitation] = useState<Invitation | null>(null)

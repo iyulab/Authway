@@ -8,7 +8,7 @@ import {
   CheckCircleIcon,
   XCircleIcon,
 } from '@heroicons/react/24/outline'
-import { auditLogsApi, AuditLog } from '@/lib/features-api'
+import { auditLogsApi, AuditLog, type AuditSeverity } from '@/lib/features-api'
 import {
   Button,
   Card,
@@ -28,7 +28,7 @@ const AuditLogsPage: React.FC = () => {
 
   // State
   const [currentPage, setCurrentPage] = useState(1)
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<{ action: string; severity: AuditSeverity | ''; success: string }>({
     action: '',
     severity: '',
     success: '',
@@ -188,7 +188,7 @@ const AuditLogsPage: React.FC = () => {
               <label className="block text-sm font-medium text-gray-700">{t('filter.severity')}</label>
               <select
                 value={filters.severity}
-                onChange={(e) => setFilters({ ...filters, severity: e.target.value })}
+                onChange={(e) => setFilters({ ...filters, severity: e.target.value as AuditSeverity | '' })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
               >
                 <option value="">{t('filter.all')}</option>

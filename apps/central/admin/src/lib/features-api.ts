@@ -1,105 +1,69 @@
-﻿import { api } from './api'
+﻿import { send } from './api'
 import type { AuditLog, Invitation, Webhook, WebhookDelivery } from './contract'
-import { route } from './route'
+import type { Query, RequestBody } from './route'
 
 // The shapes below are the contract's (contract.ts); the screens import them from here.
 export type { AuditLog, Invitation, Webhook, WebhookDelivery }
+export type { AuditSeverity } from './contract'
+
+/** An event a webhook can subscribe to, by the contract's names. */
+export type WebhookEvent = RequestBody<'post', '/api/v1/webhooks'>['events'][number]
+/** Where an invitation stands. */
+export type InvitationStatus = Invitation['status']
 
 // Webhooks API
 export const webhooksApi = {
-  list: (params?: { tenant_id?: string }) =>
-    api.get<{ webhooks: Webhook[] }>(route('get', '/api/v1/webhooks'), { params }),
+  list: (query?: Query<'get', '/api/v1/webhooks'>) => send('get', '/api/v1/webhooks', { query }),
 
-  get: (id: string) =>
-    api.get<{ webhook: Webhook }>(route('get', '/api/v1/webhooks/{id}', { id })),
+  get: (id: string) => send('get', '/api/v1/webhooks/{id}', { path: { id } }),
 
   // Created in the selected tenant, which the API client sends as X-Tenant-ID.
-  create: (data: {
-    name: string
-    url: string
-    events: string[]
-    enabled?: boolean
-    retry_count?: number
-    timeout_secs?: number
-  }) =>
-    api.post<{ webhook: Webhook; secret: string }>(route('post', '/api/v1/webhooks'), data),
+  create: (body: RequestBody<'post', '/api/v1/webhooks'>) => send('post', '/api/v1/webhooks', { body }),
 
   // PATCH: the API changes only the fields the body names.
-  update: (id: string, data: Partial<Webhook>) =>
-    api.patch<{ webhook: Webhook }>(route('patch', '/api/v1/webhooks/{id}', { id }), data),
+  update: (id: string, body: RequestBody<'patch', '/api/v1/webhooks/{id}'>) =>
+    send('patch', '/api/v1/webhooks/{id}', { path: { id }, body }),
 
-  delete: (id: string) =>
-    api.delete<{ message: string }>(route('delete', '/api/v1/webhooks/{id}', { id })),
+  delete: (id: string) => send('delete', '/api/v1/webhooks/{id}', { path: { id } }),
 
   // The old secret stops signing as soon as this answers.
-  rotateSecret: (id: string) =>
-    api.post<{ secret: string }>(route('post', '/api/v1/webhooks/{id}/rotate-secret', { id })),
+  rotateSecret: (id: string) => send('post', '/api/v1/webhooks/{id}/rotate-secret', { path: { id } }),
 
   // Sends one test event; a receiver that refuses or cannot be reached still
   // answers 200, and the delivery says how it went.
-  test: (id: string) =>
-    api.post<{ delivery: WebhookDelivery }>(route('post', '/api/v1/webhooks/{id}/test', { id })),
+  test: (id: string) => send('post', '/api/v1/webhooks/{id}/test', { path: { id } }),
 
-  deliveries: (id: string, params?: { limit?: number }) =>
-    api.get<{ deliveries: WebhookDelivery[] }>(route('get', '/api/v1/webhooks/{id}/deliveries', { id }), { params }),
+  deliveries: (id: string, query?: Query<'get', '/api/v1/webhooks/{id}/deliveries'>) =>
+    send('get', '/api/v1/webhooks/{id}/deliveries', { path: { id }, query }),
 }
 
 // Audit Logs API
 export const auditLogsApi = {
-  list: (params?: {
-    tenant_id?: string
-    actor_id?: string
-    action?: string
-    resource_type?: string
-    severity?: string
-    success?: boolean
-    start_time?: string
-    end_time?: string
-    limit?: number
-    offset?: number
-  }) =>
-    api.get<{ logs: AuditLog[]; total: number; limit: number; offset: number }>(route('get', '/api/v1/audit/logs'), { params }),
+  list: (query?: Query<'get', '/api/v1/audit/logs'>) => send('get', '/api/v1/audit/logs', { query }),
 
-  get: (id: string) =>
-    api.get<{ log: AuditLog }>(route('get', '/api/v1/audit/logs/{id}', { id })),
+  get: (id: string) => send('get', '/api/v1/audit/logs/{id}', { path: { id } }),
 
-  userActivity: (userId: string, params?: { tenant_id?: string; limit?: number }) =>
-    api.get<{ logs: AuditLog[] }>(route('get', '/api/v1/audit/users/{userId}/activity', { userId }), { params }),
+  userActivity: (userId: string, query?: Query<'get', '/api/v1/audit/users/{userId}/activity'>) =>
+    send('get', '/api/v1/audit/users/{userId}/activity', { path: { userId }, query }),
 
-  security: (params?: { tenant_id?: string; hours?: number }) =>
-    api.get<{ logs: AuditLog[]; hours: number }>(route('get', '/api/v1/audit/security'), { params }),
+  security: (query?: Query<'get', '/api/v1/audit/security'>) => send('get', '/api/v1/audit/security', { query }),
 
-  summary: (params?: { tenant_id?: string }) =>
-    api.get<{ summary: { total_24h: number; total_7d: number; total_30d: number; security_events: number; failed_operations: number } }>(route('get', '/api/v1/audit/summary'), { params }),
+  summary: (query?: Query<'get', '/api/v1/audit/summary'>) => send('get', '/api/v1/audit/summary', { query }),
 
-  actions: () =>
-    api.get<{ actions: { action: string; description: string }[]; severities: { severity: string; description: string }[] }>(route('get', '/api/v1/audit/actions')),
+  actions: () => send('get', '/api/v1/audit/actions'),
 }
 
 // Invitations API
 export const invitationsApi = {
-  list: (params?: { tenant_id?: string; status?: string; limit?: number; offset?: number }) =>
-    api.get<{ invitations: Invitation[]; total: number; limit: number; offset: number }>(route('get', '/api/v1/invitations'), { params }),
+  list: (query?: Query<'get', '/api/v1/invitations'>) => send('get', '/api/v1/invitations', { query }),
 
-  get: (id: string) =>
-    api.get<{ invitation: Invitation }>(route('get', '/api/v1/invitations/{id}', { id })),
+  get: (id: string) => send('get', '/api/v1/invitations/{id}', { path: { id } }),
 
   // Created in the selected tenant, which the API client sends as X-Tenant-ID.
-  create: (data: {
-    email: string
-    message?: string
-    // The OAuth client_id of the application the invitation is for: after
-    // accepting, the user is sent to its sign-in start URL (or home page).
-    client_id?: string
-    // The language of the invitation email (`ko`, `en`): the invited person's,
-    // which the administrator knows and the API does not.
-    locale?: string
-  }) =>
-    api.post<{ invitation: Invitation; message: string }>(route('post', '/api/v1/invitations'), data),
+  // client_id names the application the invitation is for; locale is the language of the mail.
+  create: (body: RequestBody<'post', '/api/v1/invitations'>) => send('post', '/api/v1/invitations', { body }),
 
-  revoke: (id: string) =>
-    api.delete<{ message: string }>(route('delete', '/api/v1/invitations/{id}', { id })),
+  revoke: (id: string) => send('delete', '/api/v1/invitations/{id}', { path: { id } }),
 
-  resend: (id: string) =>
-    api.post<{ message: string }>(route('post', '/api/v1/invitations/{id}/resend', { id })),
+  resend: (id: string) => send('post', '/api/v1/invitations/{id}/resend', { path: { id } }),
 }

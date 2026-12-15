@@ -63,7 +63,7 @@ const ClientDetailPage: React.FC = () => {
         grant_types: data.grant_types as Client['grant_types'],
         scopes: data.scopes,
         public: data.public,
-        enabled_auth_providers: data.enabled_auth_providers || ['email', 'google'],
+        enabled_auth_providers: (data.enabled_auth_providers || ['email', 'google']) as Parameters<typeof clientsApi.update>[1]['enabled_auth_providers'],
         skip_consent: data.skip_consent ?? false,
         skip_logout_consent: data.skip_logout_consent ?? false,
         // '' is meaningful on update: it clears the pin and restores inheritance.

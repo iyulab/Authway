@@ -1,10 +1,10 @@
-import axios from 'axios'
+import axios, { type AxiosResponse } from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 import { consolePath, getConfig } from '../config'
 import i18n from '@/i18n'
 import type { Capabilities, Client, ConsoleMe, LoginDomain, SupportAccess, Tenant, TenantSettings, User } from './contract'
-import { route } from './route'
+import { route, type Answer, type CallOptions, type Method, type PathsWith, type Query, type RequestBody } from './route'
 
 // The shapes of the API are the contract's (contract.ts); the screens import them from here.
 export type { Capabilities, Client, ConsoleMe, LoginDomain, SupportAccess, Tenant, TenantSettings, User }
@@ -70,11 +70,27 @@ api.interceptors.response.use(
   }
 )
 
+/**
+ * A call the contract has. Its address, query and body are checked against the contract
+ * (packages/contract/openapi.yaml), and so is the body it answers with — a shape written out
+ * a second time here would be left behind when the contract changes.
+ */
+export function send<M extends Method, P extends PathsWith<M> & string>(
+  method: M,
+  path: P,
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- {} is "nothing required"
+  ...[options]: {} extends CallOptions<M, P> ? [CallOptions<M, P>?] : [CallOptions<M, P>]
+): Promise<AxiosResponse<Answer<M, P>>> {
+  const given = (options ?? {}) as { path?: Record<string, string>; query?: unknown; body?: unknown }
+  const address = route as (method: Method, path: string, values?: Record<string, string>) => string
+  return api.request<Answer<M, P>>({ method, url: address(method, path, given.path), params: given.query, data: given.body })
+}
+
 // The API's refusals, and their words in the console's language.
 export { serverRefusal, refusalMessage, refusalAt, apiErrorMessage } from '@/i18n/problem'
 export type { ServerRefusal } from '@/i18n/problem'
 
-// API types: User, from the contract.
+
 
 export interface LoginRequest {
   password: string
@@ -97,7 +113,7 @@ export const authApi = {
 // Who the caller is (GET /api/v1/console/me), whichever way it came in: ConsoleMe, from the contract.
 
 export const consoleApi = {
-  me: () => api.get<ConsoleMe>(route('get', '/api/v1/console/me')),
+  me: () => send('get', '/api/v1/console/me'),
 }
 
 /**
@@ -110,115 +126,67 @@ export const needsSupportAccess = (me: ConsoleMe | undefined) =>
   Boolean(me && me.operator && me.actor_type === 'console_user')
 
 export const supportAccessApi = {
-  list: () => api.get<{ support_access: SupportAccess[] }>(route('get', '/api/v1/console/support-access')),
+  list: () => send('get', '/api/v1/console/support-access'),
   start: (tenantId: string, reason: string) =>
-    api.post<{ support_access: SupportAccess }>(route('post', '/api/v1/console/support-access'), { tenant_id: tenantId, reason }),
-  end: (id: string) => api.delete<void>(route('delete', '/api/v1/console/support-access/{id}', { id })),
+    send('post', '/api/v1/console/support-access', { body: { tenant_id: tenantId, reason } }),
+  end: (id: string) => send('delete', '/api/v1/console/support-access/{id}', { path: { id } }),
 }
 
 // Users API
 export const usersApi = {
-  list: (params?: { limit?: number; offset?: number; tenant_id?: string }) =>
-    api.get<{ users: User[]; total: number; limit: number; offset: number }>(route('get', '/api/v1/users'), { params }),
+  list: (query?: Query<'get', '/api/v1/users'>) => send('get', '/api/v1/users', { query }),
 
-  get: (id: string) =>
-    api.get<{ user: User }>(route('get', '/api/v1/users/{id}', { id })),
+  get: (id: string) => send('get', '/api/v1/users/{id}', { path: { id } }),
 
-  update: (id: string, data: { name?: string; avatar_url?: string; active?: boolean }) =>
-    api.put<{ message: string; user: User }>(route('put', '/api/v1/users/{id}', { id }), data),
+  update: (id: string, body: RequestBody<'put', '/api/v1/users/{id}'>) =>
+    send('put', '/api/v1/users/{id}', { path: { id }, body }),
 
-  delete: (id: string) =>
-    api.delete<{ message: string }>(route('delete', '/api/v1/users/{id}', { id })),
+  delete: (id: string) => send('delete', '/api/v1/users/{id}', { path: { id } }),
 }
 
-// What this deployment offers (GET /api/v1/capabilities): Capabilities, from the contract.
-
+// What this deployment offers (GET /api/v1/capabilities).
 export const capabilitiesApi = {
-  get: () => api.get<Capabilities>(route('get', '/api/v1/capabilities')),
+  get: () => send('get', '/api/v1/capabilities'),
 }
 
 /** What the API says about itself (GET /health): the deployed version and the database migrations it ships. */
-export interface Health {
-  status: string
-  version: string
-  migrations?: string[]
-}
+export type Health = Answer<'get', '/health'>
 
 export const healthApi = {
-  get: () => api.get<Health>(route('get', '/health')),
+  get: () => send('get', '/health'),
 }
 
 // Clients API
 export const clientsApi = {
-  list: (params?: { limit?: number; offset?: number; tenant_id?: string }) =>
-    api.get<{ clients: Client[]; total: number; limit: number; offset: number }>(route('get', '/api/v1/clients'), { params }),
+  list: (query?: Query<'get', '/api/v1/clients'>) => send('get', '/api/v1/clients', { query }),
 
-  get: (id: string) =>
-    api.get<{ client: Client }>(route('get', '/api/v1/clients/{id}', { id })),
+  get: (id: string) => send('get', '/api/v1/clients/{id}', { path: { id } }),
 
-  create: (data: {
-    tenant_id: string
-    name: string
-    description?: string
-    client_uri?: string
-    initiate_login_uri?: string
-    logo?: string
-    redirect_uris: string[]
-    post_logout_redirect_uris?: string[]
-    allowed_origins?: string[]
-    audience?: string[]
-    backchannel_logout_uri?: string
-    grant_types: string[]
-    scopes: string[]
-    public: boolean
-    enabled_auth_providers?: string[]
-    skip_consent?: boolean
-    skip_logout_consent?: boolean
-    access_token_strategy?: string
-    token_endpoint_auth_method?: Client['token_endpoint_auth_method']
-    login_domain?: string
-  }) =>
-    api.post<{ message: string; client: Client; credentials: { client_id: string; client_secret: string } }>(route('post', '/api/v1/clients'), data),
+  create: (body: RequestBody<'post', '/api/v1/clients'>) => send('post', '/api/v1/clients', { body }),
 
   // access_token_strategy accepts '' on update, which the API reads as "clear the
   // pin and go back to inheriting the server setting". The response never uses ''.
-  update: (
-    id: string,
-    data: Partial<Omit<Client, 'access_token_strategy'>> & {
-      access_token_strategy?: 'jwt' | 'opaque' | ''
-    }
-  ) => api.put<{ message: string; client: Client }>(route('put', '/api/v1/clients/{id}', { id }), data),
+  update: (id: string, body: RequestBody<'put', '/api/v1/clients/{id}'>) =>
+    send('put', '/api/v1/clients/{id}', { path: { id }, body }),
 
-  delete: (id: string) =>
-    api.delete<{ message: string }>(route('delete', '/api/v1/clients/{id}', { id })),
+  delete: (id: string) => send('delete', '/api/v1/clients/{id}', { path: { id } }),
 
-  regenerateSecret: (id: string) =>
-    api.post<{ message: string; credentials: { client_id: string; client_secret: string } }>(route('post', '/api/v1/clients/{id}/regenerate-secret', { id })),
+  regenerateSecret: (id: string) => send('post', '/api/v1/clients/{id}/regenerate-secret', { path: { id } }),
 }
 
 // Tenants API
 export const tenantsApi = {
-  list: (params?: { limit?: number; offset?: number }) =>
-    api.get<Tenant[]>(route('get', '/api/v1/tenants'), { params }),
+  list: (query?: Query<'get', '/api/v1/tenants'>) => send('get', '/api/v1/tenants', { query }),
 
-  get: (id: string) =>
-    api.get<Tenant>(route('get', '/api/v1/tenants/{id}', { id })),
+  get: (id: string) => send('get', '/api/v1/tenants/{id}', { path: { id } }),
 
-  create: (data: {
-    name: string
-    slug: string
-    description?: string
-    settings?: TenantSettings
-  }) =>
-    api.post<Tenant>(route('post', '/api/v1/tenants'), data),
+  create: (body: RequestBody<'post', '/api/v1/tenants'>) => send('post', '/api/v1/tenants', { body }),
 
-  update: (id: string, data: Partial<Tenant>) =>
-    api.put<Tenant>(route('put', '/api/v1/tenants/{id}', { id }), data),
+  update: (id: string, body: RequestBody<'put', '/api/v1/tenants/{id}'>) =>
+    send('put', '/api/v1/tenants/{id}', { path: { id }, body }),
 
-  delete: (id: string) =>
-    api.delete<void>(route('delete', '/api/v1/tenants/{id}', { id })),
+  delete: (id: string) => send('delete', '/api/v1/tenants/{id}', { path: { id } }),
 }
-
 
 /**
  * The hosts a tenant shows its login screen at (dev-docs/login-domains.md):
@@ -226,12 +194,11 @@ export const tenantsApi = {
  * its login_domain. Offered when capabilities.login_domains is true.
  */
 export const loginDomainsApi = {
-  list: (tenantId: string) =>
-    api.get<{ login_domains: LoginDomain[] }>(route('get', '/api/v1/tenants/{id}/login-domains', { id: tenantId })),
+  list: (tenantId: string) => send('get', '/api/v1/tenants/{id}/login-domains', { path: { id: tenantId } }),
   add: (tenantId: string, host: string) =>
-    api.post<LoginDomain>(route('post', '/api/v1/tenants/{id}/login-domains', { id: tenantId }), { host }),
+    send('post', '/api/v1/tenants/{id}/login-domains', { path: { id: tenantId }, body: { host } }),
   verify: (tenantId: string, host: string) =>
-    api.post<LoginDomain>(route('post', '/api/v1/tenants/{id}/login-domains/{host}/verify', { id: tenantId, host })),
+    send('post', '/api/v1/tenants/{id}/login-domains/{host}/verify', { path: { id: tenantId, host } }),
   remove: (tenantId: string, host: string) =>
-    api.delete<void>(route('delete', '/api/v1/tenants/{id}/login-domains/{host}', { id: tenantId, host })),
+    send('delete', '/api/v1/tenants/{id}/login-domains/{host}', { path: { id: tenantId, host } }),
 }
