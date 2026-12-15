@@ -455,7 +455,7 @@ const SettingsPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="delete-tenant-confirm" className="block text-sm font-medium text-gray-700 mb-2">
               <Trans
                 t={t}
                 i18nKey="deleteModal.confirm"
@@ -464,6 +464,7 @@ const SettingsPage: React.FC = () => {
               />
             </label>
             <Input
+              id="delete-tenant-confirm"
               type="text"
               placeholder={selectedTenant?.slug}
               value={deleteConfirmText}

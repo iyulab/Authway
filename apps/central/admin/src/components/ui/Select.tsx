@@ -1,5 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/utils'
+import { useFieldId } from './fieldId'
 
 export interface SelectOption {
   value: string
@@ -20,7 +21,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     { className, label, error, helperText, options, placeholder, id, ...props },
     ref
   ) => {
-    const selectId = id || label?.toLowerCase().replace(/\s+/g, '-')
+    const selectId = useFieldId(id)
 
     return (
       <div className="w-full">

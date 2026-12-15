@@ -43,7 +43,7 @@ beforeEach(() => {
 
 const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(await screen.findByRole('button', { name: /invite user/i }))
-  await user.type(screen.getByPlaceholderText('user@example.com'), 'person@example.com')
+  await user.type(screen.getByLabelText(/^email/i), 'person@example.com')
 }
 
 describe('inviting a user to an application', () => {
@@ -130,7 +130,7 @@ describe('inviting a user to an application', () => {
     await user.click(screen.getByRole('button', { name: 'Send Invitation' }))
 
     expect(await screen.findByText('This tenant only accepts email addresses from its allowed domains.')).toBeInTheDocument()
-    await user.type(screen.getByPlaceholderText('user@example.com'), 'x')
+    await user.type(screen.getByLabelText(/^email/i), 'x')
     expect(screen.queryByText('This tenant only accepts email addresses from its allowed domains.')).not.toBeInTheDocument()
   })
 })

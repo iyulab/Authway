@@ -386,8 +386,8 @@ const WebhooksPage: React.FC = () => {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700">{t('form.name')}</label>
             <Input
+              label={t('form.name')}
               value={formData.name}
               onChange={(e) => edit({ name: e.target.value })}
               error={refused('name')}
@@ -397,8 +397,8 @@ const WebhooksPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">{t('form.url')}</label>
             <Input
+              label={t('form.url')}
               type="url"
               value={formData.url}
               onChange={(e) => edit({ url: e.target.value })}
@@ -408,8 +408,8 @@ const WebhooksPage: React.FC = () => {
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">{t('form.events')}</label>
+          <fieldset>
+            <legend className="block text-sm font-medium text-gray-700 mb-2">{t('form.events')}</legend>
             <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto">
               {WEBHOOK_EVENTS.map((event) => (
                 <label key={event.value} className="flex items-center space-x-2">
@@ -424,12 +424,12 @@ const WebhooksPage: React.FC = () => {
               ))}
             </div>
             {refused('events') && <p className="mt-1 text-sm text-red-600">{refused('events')}</p>}
-          </div>
+          </fieldset>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700">{t('form.retryCount')}</label>
               <Input
+                label={t('form.retryCount')}
                 type="number"
                 min={0}
                 max={10}
@@ -439,8 +439,8 @@ const WebhooksPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">{t('form.timeout')}</label>
               <Input
+                label={t('form.timeout')}
                 type="number"
                 min={1}
                 max={60}
@@ -451,15 +451,15 @@ const WebhooksPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center">
+          <label className="flex items-center">
             <input
               type="checkbox"
               checked={formData.enabled}
               onChange={(e) => edit({ enabled: e.target.checked })}
               className="rounded border-gray-300"
             />
-            <label className="ml-2 text-sm text-gray-700">{t('form.enabled')}</label>
-          </div>
+            <span className="ml-2 text-sm text-gray-700">{t('form.enabled')}</span>
+          </label>
 
           <div className="flex justify-end space-x-3 pt-4">
             <Button

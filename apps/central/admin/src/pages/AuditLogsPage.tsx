@@ -166,9 +166,10 @@ const AuditLogsPage: React.FC = () => {
         <Card className="p-4">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700">{t('filter.action')}</label>
+              <label htmlFor="audit-filter-action" className="block text-sm font-medium text-gray-700">{t('filter.action')}</label>
               {/* The API refuses an action it does not know, so offer only the ones it lists. */}
               <select
+                id="audit-filter-action"
                 value={filters.action}
                 onChange={(e) => {
                   setFilters({ ...filters, action: e.target.value })
@@ -185,8 +186,9 @@ const AuditLogsPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">{t('filter.severity')}</label>
+              <label htmlFor="audit-filter-severity" className="block text-sm font-medium text-gray-700">{t('filter.severity')}</label>
               <select
+                id="audit-filter-severity"
                 value={filters.severity}
                 onChange={(e) => setFilters({ ...filters, severity: e.target.value as AuditSeverity | '' })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
@@ -199,8 +201,9 @@ const AuditLogsPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">{t('filter.status')}</label>
+              <label htmlFor="audit-filter-status" className="block text-sm font-medium text-gray-700">{t('filter.status')}</label>
               <select
+                id="audit-filter-status"
                 value={filters.success}
                 onChange={(e) => setFilters({ ...filters, success: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"

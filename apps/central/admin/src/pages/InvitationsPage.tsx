@@ -355,8 +355,8 @@ const InvitationsPage: React.FC = () => {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700">{t('form.email')}</label>
             <Input
+              label={t('form.email')}
               type="email"
               value={formData.email}
               onChange={(e) => edit({ email: e.target.value })}
@@ -402,8 +402,9 @@ const InvitationsPage: React.FC = () => {
           />
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">{t('form.message')}</label>
+            <label htmlFor="invitation-message" className="block text-sm font-medium text-gray-700">{t('form.message')}</label>
             <textarea
+              id="invitation-message"
               value={formData.message}
               onChange={(e) => edit({ message: e.target.value })}
               placeholder={t('form.messagePlaceholder')}

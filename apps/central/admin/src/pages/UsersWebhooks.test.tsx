@@ -72,9 +72,12 @@ describe('webhooks', () => {
     render(<WebhooksPage />)
 
     await user.click(await screen.findByRole('button', { name: /add webhook/i }))
-    await user.type(screen.getByPlaceholderText('My Webhook'), 'Hook')
-    await user.type(screen.getByPlaceholderText('https://example.com/webhook'), 'https://example.com/hook')
-    const retry = screen.getAllByRole('spinbutton')[0]
+    await user.type(screen.getByLabelText(/^name/i), 'Hook')
+    await user.type(screen.getByLabelText(/^url/i), 'https://example.com/hook')
+    const retry = screen.getByLabelText('Retry Count')
+    expect(screen.getByLabelText('Timeout (seconds)')).toHaveValue(30)
+    expect(screen.getByLabelText('Enabled')).toBeChecked()
+    expect(screen.getByRole('group', { name: 'Events' })).toBeInTheDocument()
     await user.clear(retry)
     await user.click(screen.getByRole('button', { name: /^create$|create webhook|save/i }))
     expect(error).toHaveBeenCalledWith('Retry count must be a number from 0 to 10')
@@ -90,8 +93,8 @@ describe('webhooks', () => {
     render(<WebhooksPage />)
 
     await user.click(await screen.findByRole('button', { name: /add webhook/i }))
-    await user.type(screen.getByPlaceholderText('My Webhook'), 'Hook')
-    await user.type(screen.getByPlaceholderText('https://example.com/webhook'), 'https://10.0.0.1/hook')
+    await user.type(screen.getByLabelText(/^name/i), 'Hook')
+    await user.type(screen.getByLabelText(/^url/i), 'https://10.0.0.1/hook')
     await user.click(screen.getByLabelText('User Created'))
     await user.click(screen.getByRole('button', { name: /^create$/i }))
     expect(await screen.findByText('url must not point at a local or private address')).toBeInTheDocument()
