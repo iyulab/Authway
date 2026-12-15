@@ -281,6 +281,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/login-flows/{flow}/passkey-offer/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start making a passkey for the login domain a sign-in was accepted at
+         * @description Takes up a `PasskeyOffer`. Returns `options`, the
+         *     `PublicKeyCredentialCreationOptions` in the JSON form
+         *     `PublicKeyCredential.parseCreationOptionsFromJSON()` takes, whose
+         *     relying party is the host; `ceremony_id` names this attempt in
+         *     `finish`. The offer is not used up here. `400 offer_expired` when the
+         *     offer is unknown, used, expired, of another flow, or its host is no
+         *     longer proved by the account's tenant; `404 passkeys_unavailable` where
+         *     passkeys are not set up.
+         */
+        post: operations["beginPasskeyOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/login-flows/{flow}/passkey-offer/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store the passkey made for the login domain, and go on
+         * @description `credential` is the device's answer as `PublicKeyCredential.toJSON()`
+         *     writes it. Uses the offer up, whatever the outcome. The passkey works
+         *     only at the host; the account is told by mail, as for any change to
+         *     how it signs in. Answers the redirect the sign-in was going to.
+         *     `400 offer_expired` (as in begin), `400 ceremony_expired`,
+         *     `400 passkey_rejected` (the answer is not accepted — counts toward the
+         *     rate limit), `409 passkey_already_registered`. On any refusal the
+         *     screen goes on to the application: the sign-in is done.
+         */
+        post: operations["finishPasskeyOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/login-flows/{flow}/passkey/finish": {
         parameters: {
             query?: never;
@@ -2704,7 +2764,27 @@ export interface webhooks {
 }
 export interface components {
     schemas: {
+        /**
+         * @description The sign-in is done and accepted, at a client's login domain (see
+         *     `login_domain` on the client). Before going on to `redirect_to`, the
+         *     screen there may offer to make a passkey for that host — a passkey made
+         *     on the deployment's screen does not work at another host. Take it up
+         *     with POST /api/v1/login-flows/{flow}/passkey-offer/begin and …/finish,
+         *     quoting `passkey_offer`: single use, valid for five minutes, and only
+         *     for this flow. Skipping is going on to `redirect_to`. Offered only to an
+         *     account that has a way in of its own (not one signed in by a ticket)
+         *     and has no passkey for the host yet.
+         */
+        PasskeyOffer: {
+            /** @constant */
+            next: "passkey_offer";
+            flow: string;
+            passkey_offer: string;
+            redirect_to: string;
+        };
         Passkey: {
+            /** @description The login domain host the passkey was made at, where alone it works; absent for a passkey of the deployment's own login screen. It is no way in of the account's own: it never stops the last one being removed. */
+            login_domain?: string;
             /**
              * Format: uuid
              * @description Names this passkey in DELETE /api/v1/users/passkeys/{id}. The credential id and the key are not shown.
@@ -3928,7 +4008,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Redirect"] | components["schemas"]["TermsRequired"];
+                "application/json": components["schemas"]["Redirect"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"];
             };
         };
         /** @description Rate limited; retry_after is in seconds */
@@ -4346,7 +4426,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"];
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"];
                 };
             };
             400: components["responses"]["Error"];
@@ -4424,6 +4504,76 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    beginPasskeyOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passkey_offer: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The browser's input */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ceremony_id: string;
+                        /** @description PublicKeyCredentialCreationOptionsJSON of the WebAuthn specification. */
+                        options: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    finishPasskeyOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passkey_offer: string;
+                    ceremony_id: string;
+                    /** @description What the person calls the passkey; optional. */
+                    name?: string;
+                    /** @description RegistrationResponseJSON of the WebAuthn specification. */
+                    credential: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Redirect"];
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     submitPasskey: {
         parameters: {
             query?: never;
@@ -4454,7 +4604,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"];
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"];
                 };
             };
             400: components["responses"]["Error"];
@@ -4682,7 +4832,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"];
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"];
                 };
             };
             400: components["responses"]["Error"];
@@ -4726,7 +4876,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"];
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"];
                 };
             };
             400: components["responses"]["Error"];

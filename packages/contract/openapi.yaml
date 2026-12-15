@@ -303,6 +303,7 @@ paths:
                   - $ref: '#/components/schemas/Redirect'
                   - $ref: '#/components/schemas/MFARequired'
                   - $ref: '#/components/schemas/TermsRequired'
+                  - $ref: '#/components/schemas/PasskeyOffer'
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
@@ -387,6 +388,83 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
 
+  /api/v1/login-flows/{flow}/passkey-offer/begin:
+    parameters: [{ $ref: '#/components/parameters/Flow' }]
+    post:
+      operationId: beginPasskeyOffer
+      summary: Start making a passkey for the login domain a sign-in was accepted at
+      description: |
+        Takes up a `PasskeyOffer`. Returns `options`, the
+        `PublicKeyCredentialCreationOptions` in the JSON form
+        `PublicKeyCredential.parseCreationOptionsFromJSON()` takes, whose
+        relying party is the host; `ceremony_id` names this attempt in
+        `finish`. The offer is not used up here. `400 offer_expired` when the
+        offer is unknown, used, expired, of another flow, or its host is no
+        longer proved by the account's tenant; `404 passkeys_unavailable` where
+        passkeys are not set up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [passkey_offer]
+              properties:
+                passkey_offer: { type: string }
+      responses:
+        '200':
+          description: The browser's input
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ceremony_id, options]
+                properties:
+                  ceremony_id: { type: string }
+                  options:
+                    type: object
+                    description: PublicKeyCredentialCreationOptionsJSON of the WebAuthn specification.
+                    additionalProperties: true
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/login-flows/{flow}/passkey-offer/finish:
+    parameters: [{ $ref: '#/components/parameters/Flow' }]
+    post:
+      operationId: finishPasskeyOffer
+      summary: Store the passkey made for the login domain, and go on
+      description: |
+        `credential` is the device's answer as `PublicKeyCredential.toJSON()`
+        writes it. Uses the offer up, whatever the outcome. The passkey works
+        only at the host; the account is told by mail, as for any change to
+        how it signs in. Answers the redirect the sign-in was going to.
+        `400 offer_expired` (as in begin), `400 ceremony_expired`,
+        `400 passkey_rejected` (the answer is not accepted — counts toward the
+        rate limit), `409 passkey_already_registered`. On any refusal the
+        screen goes on to the application: the sign-in is done.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [passkey_offer, ceremony_id, credential]
+              properties:
+                passkey_offer: { type: string }
+                ceremony_id: { type: string }
+                name: { type: string, description: What the person calls the passkey; optional. }
+                credential:
+                  type: object
+                  description: RegistrationResponseJSON of the WebAuthn specification.
+                  additionalProperties: true
+      responses:
+        '200': { $ref: '#/components/responses/Redirect' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/v1/login-flows/{flow}/passkey/finish:
     parameters: [{ $ref: '#/components/parameters/Flow' }]
     post:
@@ -431,6 +509,7 @@ paths:
                   - $ref: '#/components/schemas/Redirect'
                   - $ref: '#/components/schemas/MFARequired'
                   - $ref: '#/components/schemas/TermsRequired'
+                  - $ref: '#/components/schemas/PasskeyOffer'
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
@@ -626,6 +705,7 @@ paths:
                   - $ref: '#/components/schemas/Redirect'
                   - $ref: '#/components/schemas/MFARequired'
                   - $ref: '#/components/schemas/TermsRequired'
+                  - $ref: '#/components/schemas/PasskeyOffer'
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
@@ -661,6 +741,7 @@ paths:
                   - $ref: '#/components/schemas/Redirect'
                   - $ref: '#/components/schemas/MFARequired'
                   - $ref: '#/components/schemas/TermsRequired'
+                  - $ref: '#/components/schemas/PasskeyOffer'
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
 
@@ -4430,6 +4511,7 @@ components:
             oneOf:
               - $ref: '#/components/schemas/Redirect'
               - $ref: '#/components/schemas/TermsRequired'
+              - $ref: '#/components/schemas/PasskeyOffer'
     TooManyRequests:
       description: Rate limited; retry_after is in seconds
       content:
@@ -4460,10 +4542,30 @@ components:
                   sync_status: { $ref: '#/components/schemas/SyncStatus' }
 
   schemas:
+    PasskeyOffer:
+      description: |
+        The sign-in is done and accepted, at a client's login domain (see
+        `login_domain` on the client). Before going on to `redirect_to`, the
+        screen there may offer to make a passkey for that host — a passkey made
+        on the deployment's screen does not work at another host. Take it up
+        with POST /api/v1/login-flows/{flow}/passkey-offer/begin and …/finish,
+        quoting `passkey_offer`: single use, valid for five minutes, and only
+        for this flow. Skipping is going on to `redirect_to`. Offered only to an
+        account that has a way in of its own (not one signed in by a ticket)
+        and has no passkey for the host yet.
+      type: object
+      required: [next, flow, passkey_offer, redirect_to]
+      properties:
+        next: { const: passkey_offer }
+        flow: { type: string, minLength: 1 }
+        passkey_offer: { type: string, minLength: 1 }
+        redirect_to: { type: string, minLength: 1 }
+
     Passkey:
       type: object
       required: [id, name, created_at, last_used_at, synced]
       properties:
+        login_domain: { type: string, description: 'The login domain host the passkey was made at, where alone it works; absent for a passkey of the deployment''s own login screen. It is no way in of the account''s own: it never stops the last one being removed.' }
         id: { type: string, format: uuid, description: 'Names this passkey in DELETE /api/v1/users/passkeys/{id}. The credential id and the key are not shown.' }
         name: { type: string }
         created_at: { type: string }

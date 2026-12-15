@@ -58,7 +58,7 @@ func NewPasskeyHandler(users user.Service, passkeys user.PasskeyService, clients
 // passkeyView is a passkey as the account screen sees it. The credential id and
 // the key are not shown: nothing on the screen needs them.
 func passkeyView(p user.Passkey) fiber.Map {
-	return fiber.Map{
+	view := fiber.Map{
 		"id":           p.ID,
 		"name":         p.Name,
 		"created_at":   p.CreatedAt,
@@ -67,6 +67,11 @@ func passkeyView(p user.Passkey) fiber.Map {
 		// it reported at its last use.
 		"synced": p.Flags&int16(protocol.FlagBackupState) != 0,
 	}
+	if p.RPID != "" {
+		// Made at a login domain, and works only there.
+		view["login_domain"] = p.RPID
+	}
+	return view
 }
 
 // account returns the token's user, once the call is known to be the account
