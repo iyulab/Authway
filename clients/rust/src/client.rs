@@ -172,10 +172,10 @@ impl NativeClient {
             return Ok(None);
         };
         let ahead = self.inner.config.refresh_ahead.as_secs();
-        if let Some(held) = self.held(&stored) {
-            if held.expires_at > now() + ahead {
-                return Ok(Some(held.token));
-            }
+        if let Some(held) = self.held(&stored)
+            && held.expires_at > now() + ahead
+        {
+            return Ok(Some(held.token));
         }
         let Some(refresh_token) = stored.refresh_token.clone() else {
             self.remove()?;

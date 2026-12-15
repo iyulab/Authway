@@ -46,10 +46,10 @@ pub(crate) fn claims(
         Some(_) => return Err(Error::IdToken("it has expired".into())),
         None => return Err(Error::IdToken("it has no expiry".into())),
     }
-    if let Some(nonce) = nonce {
-        if claims.get("nonce").and_then(Value::as_str) != Some(nonce) {
-            return Err(Error::IdToken("its nonce is not this sign-in's".into()));
-        }
+    if let Some(nonce) = nonce
+        && claims.get("nonce").and_then(Value::as_str) != Some(nonce)
+    {
+        return Err(Error::IdToken("its nonce is not this sign-in's".into()));
     }
     if claims
         .get("sub")
