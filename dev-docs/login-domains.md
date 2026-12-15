@@ -96,9 +96,55 @@ flowchart LR
   routes and the account screen's stay closed to it. A tenant controls its
   host's DNS and can point it anywhere, so the host is trusted with no more than
   its own flows.
-- Passkeys are scoped to the deployment's login UI host, so a passkey made there
-  does not work at another host. A flow whose screen is at a client's host does
-  not offer passkeys.
+- A passkey works only at the host it was made for (below).
+
+## Passkeys at a login domain
+
+A passkey is bound to its relying party id, and a browser offers it only on a
+page at that domain. A passkey made on the deployment's screen therefore never
+works at a client's host, and one host's passkey never works at another. So a
+host gets passkeys of its own: the relying party id of a ceremony is the host
+whose screen runs it.
+
+```mermaid
+stateDiagram-v2
+  [*] --> SignedIn: sign-in at the host, every step done
+  SignedIn --> Offer: passkeys offered, host proved, account has its own way in, none for this host
+  SignedIn --> Done: otherwise
+  Offer --> Done: made one (relying party id = host)
+  Offer --> Done: skipped
+  Done --> [*]: login accepted
+```
+
+- **Made there, at the end of a sign-in.** The account screen is the
+  deployment's and stays closed to the host, so a passkey for the host is made
+  on the host's own sign-in screen: once a sign-in there has done every step, the
+  flow offers to make one before it is accepted. The person may skip; the next
+  sign-in at the host offers again.
+- **Offered only to an account that has a way in of its own.** A passkey for a
+  host is a convenience at that host, never an account's way in: it does not
+  count where Authway asks whether an account can still sign in (the last way
+  in an account may not remove, and whether a sign-in ticket may be issued).
+  An account signed in by a ticket is not offered one, so a ticket never turns
+  into a lasting credential through a host.
+- **Accepted only where it belongs.** An answer is accepted when the flow's
+  screen is at the host the passkey was made for, that host is the flow
+  client's login domain and is proved by the client's tenant now, the passkey
+  belongs to that tenant, and the page's origin is exactly `https://<host>`.
+  Any other answer is the same refusal as a wrong passkey.
+- **While the proof lapses** a host's passkeys stay and are not offered; they
+  work again when the host is proved again by the same tenant. **When the host
+  is removed**, or proved by another tenant, its passkeys are deleted with it.
+- **Seen and removed on the account screen** with the host they belong to, as
+  any other passkey; a person is told by mail when one is added or removed, as
+  for any change to how the account signs in.
+
+Rejected: one passkey for the deployment and every host through related
+origins (`/.well-known/webauthn` at the deployment), because browsers promise
+only five registrable domains to one relying party id, so it stops at the
+fifth host; and running the passkey step on the deployment's screen, because
+it shows the deployment's address at the one step the host exists to avoid,
+and sends the browser between two hosts in the middle of a sign-in.
 
 ## Installs
 
