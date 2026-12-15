@@ -39,6 +39,13 @@ type Passkey struct {
 	LastUsedAt *time.Time `gorm:"column:last_used_at"`
 }
 
+// IsAWayIn reports whether the passkey is one of the account's own ways in.
+// A passkey of a login domain is a convenience at that host — the host is the
+// tenant's and its proof can lapse — so it never keeps an account reachable:
+// it does not count against removing the last way in, nor against issuing a
+// sign-in ticket.
+func (p Passkey) IsAWayIn() bool { return p.RPID == "" }
+
 // TableName is the table the passkeys live in.
 func (Passkey) TableName() string { return "user_passkeys" }
 
@@ -135,8 +142,10 @@ func (s *passkeyService) Remove(userID, passkeyID uuid.UUID) error {
 			}
 			return err
 		}
-		if err := requireAnotherWayToSignIn(tx, userID, 0, 1); err != nil {
-			return err
+		if p.IsAWayIn() {
+			if err := requireAnotherWayToSignIn(tx, userID, 0, 1); err != nil {
+				return err
+			}
 		}
 		return tx.Delete(&p).Error
 	})
@@ -214,7 +223,8 @@ func requireAnotherWayToSignIn(tx *gorm.DB, userID uuid.UUID, dropIdentities, dr
 	if err := tx.Model(&LinkedIdentity{}).Where("user_id = ?", userID).Count(&identities).Error; err != nil {
 		return err
 	}
-	if err := tx.Model(&Passkey{}).Where("user_id = ?", userID).Count(&passkeys).Error; err != nil {
+	// Only the deployment's passkeys are ways in (Passkey.IsAWayIn).
+	if err := tx.Model(&Passkey{}).Where("user_id = ? AND rp_id = ''", userID).Count(&passkeys).Error; err != nil {
 		return err
 	}
 	left := identities - dropIdentities + passkeys - dropPasskeys

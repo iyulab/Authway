@@ -216,7 +216,8 @@ func (s *Store) Get(ctx context.Context, tenantID uuid.UUID, host string) (*Doma
 }
 
 // Remove deletes the tenant's host and clears it from the tenant's clients,
-// whose flows then open the deployment's own screen.
+// whose flows then open the deployment's own screen. The passkeys made at the
+// host go with it: they can never be used anywhere else.
 func (s *Store) Remove(ctx context.Context, tenantID uuid.UUID, host string) error {
 	d, err := s.Get(ctx, tenantID, host)
 	if err != nil {
@@ -224,6 +225,9 @@ func (s *Store) Remove(ctx context.Context, tenantID uuid.UUID, host string) err
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(`UPDATE clients SET login_domain = '' WHERE tenant_id = ? AND login_domain = ?`, tenantID, d.Host).Error; err != nil {
+			return err
+		}
+		if err := forgetPasskeys(tx, tenantID, d.Host); err != nil {
 			return err
 		}
 		return tx.Delete(&Domain{}, "id = ?", d.ID).Error
@@ -277,8 +281,8 @@ func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*D
 			if still {
 				return nil, ErrTaken
 			}
-			if err := s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", other.ID).
-				Update("proved_at", nil).Error; err != nil {
+			// The old owner's proof ends; its passkeys for the host go below.
+			if err := s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", other.ID).Update("proved_at", nil).Error; err != nil {
 				return nil, err
 			}
 		}
@@ -292,8 +296,20 @@ func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*D
 	} else {
 		d.ProvedAt = nil
 	}
-	if err := s.db.WithContext(ctx).Model(&Domain{}).Where("id = ?", d.ID).
-		Updates(map[string]any{"proved_at": d.ProvedAt, "checked_at": d.CheckedAt}).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&Domain{}).Where("id = ?", d.ID).
+			Updates(map[string]any{"proved_at": d.ProvedAt, "checked_at": d.CheckedAt}).Error; err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+		// The host is this tenant's now. Every other tenant's passkeys for it
+		// go — whether that tenant's proof ended just above or had lapsed
+		// before: the host is no longer theirs to sign in at, and must not
+		// become so again by proving it anew.
+		return tx.Exec(`DELETE FROM user_passkeys WHERE rp_id = ? AND tenant_id <> ?`, d.Host, tenantID).Error
+	}); err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(err.Error(), "uq_login_domains_proved_host") {
 			return nil, ErrTaken // another tenant proved it at the same moment
 		}
@@ -370,4 +386,11 @@ func (s *Store) ProvedOrigin(origin string) (bool, error) {
 func (s *Store) Belongs(ctx context.Context, tenantID uuid.UUID, host string) bool {
 	_, err := s.Get(ctx, tenantID, host)
 	return err == nil
+}
+
+// forgetPasskeys deletes the passkeys tenantID's people made at host
+// (user_passkeys.rp_id). They are no account's way in, so deleting them locks
+// no one out.
+func forgetPasskeys(tx *gorm.DB, tenantID uuid.UUID, host string) error {
+	return tx.Exec(`DELETE FROM user_passkeys WHERE tenant_id = ? AND rp_id = ?`, tenantID, host).Error
 }

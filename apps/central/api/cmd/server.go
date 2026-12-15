@@ -393,9 +393,16 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// Accounts an administrator creates without mail sign in first — or, if a
 	// program operates them, only — by single-use tickets.
 	signInTickets := user.NewTickets(db)
+	// The passkeys that are an account's own ways in: not a login domain's.
 	passkeyCount := func(id uuid.UUID) (int, error) {
 		keys, err := passkeyService.List(id)
-		return len(keys), err
+		n := 0
+		for _, k := range keys {
+			if k.IsAWayIn() {
+				n++
+			}
+		}
+		return n, err
 	}
 	authHandler.AcceptsTickets(signInTickets, tenantService.AutomationAccounts, passkeyCount)
 	authHandler.OpensScreensAt(loginDomains)

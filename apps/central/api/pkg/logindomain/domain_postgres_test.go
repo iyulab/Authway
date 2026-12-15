@@ -16,6 +16,7 @@ import (
 
 	"authway/apps/central/api/internal/database"
 	"authway/apps/central/api/pkg/tenant"
+	"authway/apps/central/api/pkg/user"
 )
 
 func setupPostgres(t *testing.T) *gorm.DB {
@@ -301,5 +302,122 @@ func TestRemove_ClearsTheHostFromTheTenantsClients(t *testing.T) {
 	}
 	if s.Belongs(ctx, tenantID, host) {
 		t.Error("the host is still registered")
+	}
+}
+
+// fixturePasskey stores a passkey of a new account of tenantID made for rpID
+// ("" for the deployment's screen) and returns its id.
+func fixturePasskey(t *testing.T, db *gorm.DB, tenantID uuid.UUID, rpID string) uuid.UUID {
+	t.Helper()
+	u := &user.User{ID: uuid.New(), TenantID: tenantID, Email: uuid.New().String()[:8] + "@example.com", Active: true}
+	if err := db.Create(u).Error; err != nil {
+		t.Fatalf("create account: %v", err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, u.ID) })
+	id := uuid.New()
+	if err := db.Exec(`INSERT INTO user_passkeys (id, tenant_id, user_id, credential_id, public_key, rp_id) VALUES (?, ?, ?, ?, ?, ?)`,
+		id, tenantID, u.ID, []byte(id.String()), []byte("key"), rpID).Error; err != nil {
+		t.Fatalf("insert passkey: %v", err)
+	}
+	return id
+}
+
+func passkeyExists(t *testing.T, db *gorm.DB, id uuid.UUID) bool {
+	t.Helper()
+	var n int64
+	db.Raw(`SELECT count(*) FROM user_passkeys WHERE id = ?`, id).Scan(&n)
+	return n == 1
+}
+
+// Removing a host deletes the passkeys made at it, and only those: the
+// deployment's passkeys and another host's stay.
+func TestRemove_DeletesThePasskeysMadeAtTheHost(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	s := NewStore(db, &fakeDNS{records: map[string][]string{}})
+	tenantID, other := fixtureTenant(t, db), fixtureTenant(t, db)
+	host, elsewhere := uniqueHost(), uniqueHost()
+	if _, err := s.Register(ctx, tenantID, host); err != nil {
+		t.Fatal(err)
+	}
+	atHost := fixturePasskey(t, db, tenantID, host)
+	deployment := fixturePasskey(t, db, tenantID, "")
+	atOtherHost := fixturePasskey(t, db, tenantID, elsewhere)
+	othersAtHost := fixturePasskey(t, db, other, host)
+
+	if err := s.Remove(ctx, tenantID, host); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if passkeyExists(t, db, atHost) {
+		t.Error("a passkey made at the removed host is still there")
+	}
+	for name, id := range map[string]uuid.UUID{"the deployment's": deployment, "another host's": atOtherHost, "another tenant's at the host": othersAtHost} {
+		if !passkeyExists(t, db, id) {
+			t.Errorf("%s passkey was deleted", name)
+		}
+	}
+}
+
+// When a host changes hands, the old owner's passkeys for it go with its proof.
+func TestVerify_TheOldOwnersPasskeysGoWithItsProof(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	dns := &fakeDNS{records: map[string][]string{}}
+	s := NewStore(db, dns)
+	before, after := fixtureTenant(t, db), fixtureTenant(t, db)
+	host := uniqueHost()
+	old, _ := s.Register(ctx, before, host)
+	dns.publish(ChallengePrefix+host, old.Challenge)
+	if _, err := s.Verify(ctx, before, host); err != nil {
+		t.Fatal(err)
+	}
+	oldKey := fixturePasskey(t, db, before, host)
+	oldDeploymentKey := fixturePasskey(t, db, before, "")
+
+	mine, _ := s.Register(ctx, after, host)
+	dns.publish(ChallengePrefix+host, mine.Challenge)
+	if _, err := s.Verify(ctx, after, host); err != nil {
+		t.Fatalf("the new owner proving: %v", err)
+	}
+	if passkeyExists(t, db, oldKey) {
+		t.Error("the old owner's passkey for the host survived the change of hands")
+	}
+	if !passkeyExists(t, db, oldDeploymentKey) {
+		t.Error("the old owner's own passkey was deleted")
+	}
+}
+
+// The same when the old owner's proof had already lapsed before the new owner
+// proved the host: its passkeys there would otherwise work again the day it
+// proves the host anew.
+func TestVerify_ALapsedOwnersPasskeysGoWhenAnotherProvesTheHost(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	dns := &fakeDNS{records: map[string][]string{}}
+	s := NewStore(db, dns)
+	before, after := fixtureTenant(t, db), fixtureTenant(t, db)
+	host := uniqueHost()
+	old, _ := s.Register(ctx, before, host)
+	dns.publish(ChallengePrefix+host, old.Challenge)
+	if _, err := s.Verify(ctx, before, host); err != nil {
+		t.Fatal(err)
+	}
+	oldKey := fixturePasskey(t, db, before, host)
+	// The record goes; the old owner's proof lapses on its next check.
+	dns.records = map[string][]string{}
+	if _, err := s.Verify(ctx, before, host); !errors.Is(err, ErrNotProved) {
+		t.Fatalf("the lapsed owner's check: %v, want ErrNotProved", err)
+	}
+	if !passkeyExists(t, db, oldKey) {
+		t.Fatal("a lapsed proof deleted its passkeys; they should only stop being offered")
+	}
+
+	mine, _ := s.Register(ctx, after, host)
+	dns.publish(ChallengePrefix+host, mine.Challenge)
+	if _, err := s.Verify(ctx, after, host); err != nil {
+		t.Fatalf("the new owner proving: %v", err)
+	}
+	if passkeyExists(t, db, oldKey) {
+		t.Error("the lapsed owner's passkey for the host survived the change of hands")
 	}
 }

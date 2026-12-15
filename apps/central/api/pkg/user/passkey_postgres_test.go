@@ -292,3 +292,33 @@ func TestPasskeys_AnAdministratorMayRemoveTheLastOne(t *testing.T) {
 		t.Fatalf("a second removal = %v, want ErrPasskeyNotFound", err)
 	}
 }
+
+// A login domain's passkey is no way in: it does not keep the account's last
+// way in removable, and removing it is never refused as the last way in.
+func TestPasskeys_ALoginDomainsPasskeyIsNoWayIn(t *testing.T) {
+	db := setupPostgres(t)
+	svc, ts := newTestService(t, db)
+	keys := NewPasskeyService(db, zap.NewNop())
+	tn := freshTenant(t, db, ts)
+	u := newAccount(t, svc, tn.ID, "correct-horse-9")
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, u.ID) })
+	withoutPassword(t, db, u)
+
+	own := newPasskey(u, "laptop")
+	atHost := newPasskey(u, "at the shop's address")
+	atHost.RPID = "login.example.org"
+	for _, k := range []*Passkey{own, atHost} {
+		if err := keys.Add(k); err != nil {
+			t.Fatalf("Add: %v", err)
+		}
+	}
+	if own.IsAWayIn() == false || atHost.IsAWayIn() {
+		t.Fatal("IsAWayIn: the deployment's passkey is a way in, a login domain's is not")
+	}
+	if err := keys.Remove(u.ID, own.ID); !errors.Is(err, ErrLastSignInMethod) {
+		t.Fatalf("removing the only way in while a login domain's passkey remains = %v, want ErrLastSignInMethod", err)
+	}
+	if err := keys.Remove(u.ID, atHost.ID); err != nil {
+		t.Fatalf("removing a login domain's passkey = %v, want it allowed", err)
+	}
+}
