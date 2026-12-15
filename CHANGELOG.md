@@ -511,8 +511,8 @@
   `Production` failed at its first token (`At least one encryption key must be
   registered`). Its signing and encryption keys are now made on first start and
   kept in its database (`server_keys`, a migration for each database), and the
-  data protection key ring that protects them, the session cookie and mailed
-  links is kept there too (`data_protection_keys`) — in every environment, so a
+  data protection key ring that protects them and the sign-in cookie is kept
+  there too (`data_protection_keys`) — in every environment, so a
   restart or a second server keeps the tokens already issued. A `Development`
   installation's earlier tokens end once, when it first runs this version.
   Outside development, an invitation's link, like a verification or reset link,
