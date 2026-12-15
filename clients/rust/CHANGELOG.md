@@ -3,6 +3,13 @@
 All notable changes to `authway-native` are recorded here. It is released together with `Authway.Native` (the same client for
 another language), under the same version, apart from the Authway service.
 
+## Unreleased
+
+### Changed
+
+- The minimum supported Rust version is 1.88 (was 1.85): `sha2` 0.11, which the PKCE challenge is computed with, needs it.
+  `base64` 0.23 and `getrandom` 0.4 come along; nothing in the client's API changes.
+
 ## 0.1.1 — 2026-10-24
 
 ### Changed
