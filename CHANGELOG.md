@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-16
+
+> Minor. The single-tenant .NET edition becomes installable — it runs outside
+> development, answers over https, signs people in with passkeys, invites
+> without mail and ships as a container image (`ghcr.io/iyulab/authway-dotnet`).
+> An application's login screen can live on its own domain (sign-in, consent,
+> sign-out, passkeys and mail links). Also: passkeys and several provider
+> accounts per person, resource indicators, client ID metadata documents,
+> accounts without mail, machine-to-machine clients issued by a tenant,
+> Korean and English throughout. Migrations 052 to 068 — 057 drops columns,
+> in a deployment of its own. Breaking before 1.0: see «Changed» and «Removed».
+
 ### Added
 
 - **Authway.NET as a container image** — `deploy/dotnet/Dockerfile` builds the
