@@ -35,7 +35,9 @@ design behind it is `dev-docs/login-domains.md`.
 
 - You are an **owner** of the tenant your clients belong to. Registering,
   proving and removing hosts is owner-only (`403 insufficient_scope`
-  otherwise).
+  otherwise). A caller that administers every tenant — the deployment's admin
+  key — counts as an owner of each, so a backend holding that key can do all
+  of it on a tenant's behalf.
 - You control the DNS of the host you want to use. Pick a host for sign-in
   alone, such as `login.example.com`. It may not be an IP address, a name
   without a dot, `localhost`, or one of the deployment's own hosts.
@@ -49,7 +51,7 @@ design behind it is `dev-docs/login-domains.md`.
 
 ```http
 POST /api/v1/tenants/{tenant_id}/login-domains
-Authorization: Bearer <an owner's console token>
+Authorization: Bearer <an owner's console token, or the admin key>
 Content-Type: application/json
 
 { "host": "login.example.com" }
