@@ -2,6 +2,18 @@
 
 ### Added
 
+- **Mail links open at the application's login domain** — an invitation that
+  names a client with a proved login domain links to the accept page at that
+  host, and a password reset asked from that client's sign-in screen links to
+  the reset page there, so the person stays on the address they sign in at.
+  The invitation or reset remembers the host, and its token is redeemed only
+  while the tenant still proves it — `403 link_lapsed` once the host lapsed or
+  another tenant took it — and, from a browser, only from that host (without
+  cookies) or the deployment's own origins — `403 origin_not_allowed`
+  otherwise. Migration 068 adds `link_host` to invitations and resets. Verification mail, emailed sign-in, and an invitation or a reset
+  that names no client still open at the deployment's screen. A login screen
+  served at a host must answer `/invitation/accept` and `/reset-password`, as
+  every build of the login screen does.
 - **An installation without mail can still invite people** — where no mail
   server is configured (the single-tenant edition may run without one),
   creating or resending an invitation answers with the invitation's link,

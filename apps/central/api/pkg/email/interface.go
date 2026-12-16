@@ -11,7 +11,10 @@ type EmailService interface {
 	// locale is the language of the message: a language tag or an
 	// Accept-Language value (mail.Negotiate reads it); "" is the default.
 	SendVerificationEmail(toEmail, locale, organization, token string) error
-	SendPasswordResetEmail(toEmail, locale, organization, token string) error
+	// SendPasswordResetEmail sends linkURL, the reset page with its token: the
+	// caller builds it (maillink.ResetPassword), because where the page opens
+	// depends on the application the reset was asked from.
+	SendPasswordResetEmail(toEmail, locale, organization, linkURL string) error
 	SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error
 	SendMagicLinkEmail(toEmail, locale, organization, linkURL, code string, isNewUser bool) error
 	// SendSignInChangeEmail tells the account's owner that how the account

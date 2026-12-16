@@ -1,7 +1,9 @@
 package invitation
 
 import (
+	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/tenantscope"
+	"context"
 	"errors"
 	"net/url"
 	"strings"
@@ -27,6 +29,27 @@ type Handler struct {
 	// audits records who invited, resent and revoked (RecordTo); nil records
 	// nothing.
 	audits audit.Service
+	// links checks an invitation's token before it is read or accepted
+	// (ChecksLinksWith); nil lets every request through.
+	links LinkGuard
+}
+
+// LinkGuard decides whether a mail link's token may be redeemed, and from
+// which page (logindomain.LinkGuard).
+type LinkGuard interface {
+	Check(ctx context.Context, tenantID uuid.UUID, linkHost, origin, self string) error
+}
+
+// ChecksLinksWith has every read and acceptance of an invitation checked
+// first: the host its link opens at (Service.OpensLinksAt) must still be its
+// tenant's, and the page must be there or the deployment's own.
+func (h *Handler) ChecksLinksWith(g LinkGuard) { h.links = g }
+
+func (h *Handler) checkLink(c *fiber.Ctx, inv *Invitation) error {
+	if h.links == nil {
+		return nil
+	}
+	return h.links.Check(c.Context(), inv.TenantID, inv.LinkHost, c.Get(fiber.HeaderOrigin), c.BaseURL())
 }
 
 // SetSignInOffer says which providers an invitation can be accepted with
@@ -219,6 +242,9 @@ func (h *Handler) GetInvitationByToken(c *fiber.Ctx) error {
 	if err != nil {
 		return apierror.Refuse(c, fiber.StatusNotFound, "invalid_token", "invitation not found or expired")
 	}
+	if err := h.checkLink(c, invitation); err != nil {
+		return logindomain.RefuseLink(c, err)
+	}
 
 	if !invitation.CanBeAccepted() {
 		status := "invalid"
@@ -259,6 +285,16 @@ func (h *Handler) AcceptInvitation(c *fiber.Ctx) error {
 
 	if req.Token == "" {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "token is required")
+	}
+
+	// The link's host must still be the tenant's and the page one it may
+	// come from. A token that matches nothing is left to Accept to refuse.
+	if h.links != nil {
+		if inv, err := h.service.GetByToken(req.Token); err == nil {
+			if err := h.checkLink(c, inv); err != nil {
+				return logindomain.RefuseLink(c, err)
+			}
+		}
 	}
 
 	// Check if user is already logged in

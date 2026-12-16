@@ -95,8 +95,8 @@ func (s *SendwayEmailService) SendVerificationEmail(toEmail, locale, organizatio
 }
 
 // SendPasswordResetEmail sends a password reset link via Sendway.
-func (s *SendwayEmailService) SendPasswordResetEmail(toEmail, locale, organization, token string) error {
-	return s.send(toEmail)(resetMessage(locale, organization, maillink.ResetPassword(s.frontendURL, token)))
+func (s *SendwayEmailService) SendPasswordResetEmail(toEmail, locale, organization, linkURL string) error {
+	return s.send(toEmail)(resetMessage(locale, organization, linkURL))
 }
 
 // SendInvitationEmail sends a tenant invitation link via Sendway.

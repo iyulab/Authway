@@ -134,13 +134,13 @@ func TestCreatePasswordReset_InvalidatesPriorUnusedTokens(t *testing.T) {
 	repo := NewRepository(db)
 	userID := fixtureUser(t, db)
 
-	first, err := repo.CreatePasswordReset(userID)
+	first, err := repo.CreatePasswordReset(userID, "")
 	if err != nil {
 		t.Fatalf("CreatePasswordReset (1st): %v", err)
 	}
 	t.Cleanup(func() { db.Exec(`DELETE FROM password_resets WHERE user_id = ?`, userID) })
 
-	second, err := repo.CreatePasswordReset(userID)
+	second, err := repo.CreatePasswordReset(userID, "")
 	if err != nil {
 		t.Fatalf("CreatePasswordReset (2nd): %v", err)
 	}
@@ -168,7 +168,7 @@ func TestMarkPasswordResetAsUsed_PersistsAndBlocksFutureLookup(t *testing.T) {
 	repo := NewRepository(db)
 	userID := fixtureUser(t, db)
 
-	reset, err := repo.CreatePasswordReset(userID)
+	reset, err := repo.CreatePasswordReset(userID, "")
 	if err != nil {
 		t.Fatalf("CreatePasswordReset: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestDeleteVerificationsAndResetsByUserID_RemoveAllRowsForThatUser(t *testin
 		t.Fatalf("expected 0 verifications after DeleteVerificationsByUserID, got %d", verificationCount)
 	}
 
-	if _, err := repo.CreatePasswordReset(userID); err != nil {
+	if _, err := repo.CreatePasswordReset(userID, ""); err != nil {
 		t.Fatalf("CreatePasswordReset: %v", err)
 	}
 	if err := repo.DeletePasswordResetsByUserID(userID); err != nil {

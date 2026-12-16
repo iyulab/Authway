@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"authway/apps/central/api/internal/service/social"
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/invitation"
+	"authway/apps/central/api/pkg/logindomain"
 )
 
 // fakeInvitations answers the few things accepting an invitation with a
@@ -193,6 +195,16 @@ func TestStartInvitationSocial_SendsTheBrowserToGoogleHintingTheInvitedAddress(t
 	}
 }
 
+// lapsedHosts proves no host: a link sent to one is lapsed.
+type lapsedHosts struct{}
+
+func (lapsedHosts) Check(_ context.Context, _ uuid.UUID, linkHost, _, _ string) error {
+	if linkHost != "" {
+		return logindomain.ErrLinkLapsed
+	}
+	return nil
+}
+
 func TestStartInvitationSocial_RefusalsEndOnTheAcceptScreen(t *testing.T) {
 	tenant := uuid.New()
 	ta := newInvitationTestApp(t, invitationClient(tenant, "email", "google"), &googleAccount{})
@@ -203,12 +215,19 @@ func TestStartInvitationSocial_RefusalsEndOnTheAcceptScreen(t *testing.T) {
 	expired := pendingInvitation(tenant, "c@example.test")
 	expired.ExpiresAt = time.Now().Add(-time.Hour)
 	ta.inv.byToken["expired"] = expired
+	// A link sent to a login domain its tenant no longer proves starts
+	// nothing, as the accept page's own calls are refused.
+	lapsed := pendingInvitation(tenant, "d@example.test")
+	lapsed.LinkHost = "login.lapsed.example"
+	ta.inv.byToken["lapsed"] = lapsed
+	ta.h.ChecksInvitationLinksWith(lapsedHosts{})
 
 	for _, tc := range []struct{ target, wantQuery string }{
 		{"/invitations/token/ok/social/github", "error=provider_unavailable&token=ok"},
 		{"/invitations/token/used/social/google", "error=invitation_unavailable"},
 		{"/invitations/token/expired/social/google", "error=invitation_unavailable"},
 		{"/invitations/token/unknown/social/google", "error=invitation_unavailable"},
+		{"/invitations/token/lapsed/social/google", "error=invitation_unavailable"},
 	} {
 		resp := get(t, ta.app, tc.target, "")
 		want := testFrontendURL + "/invitation/accept?" + tc.wantQuery

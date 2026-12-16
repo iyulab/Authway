@@ -73,11 +73,19 @@ flowchart LR
   from the request.
 - A sign-out opens at the login domain of the client that asked for it (the
   logout request names it); one that names no client stays on the deployment's.
+- A mail link opens where the person signs in to the application it is about:
+  an invitation that names a client links to the accept page at the client's
+  proved host, and a reset asked from a client's sign-in screen links to the
+  reset page there. The host is read from what the server holds (the
+  invitation's client, the client the request names, in whose tenant the
+  account was found), never from the page, and only while the proof holds
+  when the mail is sent. The invitation or reset remembers it.
 - What stays on the deployment's screen: device codes (a device's client is
   known only once its code is typed there), the error screen for a request that
-  names no flow, and every page a mail link opens
-  (verify an address, reset a password, accept an invitation, emailed sign-in),
-  whose address is the deployment's.
+  names no flow, the other pages a mail link opens (verify an address, an
+  emailed sign-in, an invitation that names no client, a reset asked without
+  one), and the end of an invitation accepted with a provider, which the
+  provider returns to the deployment's screen.
 - Removing a host clears it from the clients that named it.
 - The console offers all of it to the tenant's owners: *Settings → Login
   domains* registers a host, shows the record to publish and proves it, and a
@@ -92,6 +100,14 @@ flowchart LR
   login screen links to, and the public documents. A proved host is admitted to
   those, from a browser, without cookies — the flow id is the credential, as it
   is from the deployment's own screen, which sends none either.
+- On the accept and reset pages a mail link opened it calls the routes that
+  read and redeem the link's token. A token is redeemed only while its tenant
+  still proves the host its link was sent to, whoever presents it: the host
+  holds the token, so a host whose proof lapsed, or that another tenant took,
+  redeems nothing even without a browser. A browser page redeems it only
+  from that host or the deployment's own origins. Accounts belong to one
+  tenant, so a tenant's host sees no token it could not already have asked its
+  own users for.
 - It is never one of the deployment's own origins: the admin API, the console's
   routes and the account screen's stay closed to it. A tenant controls its
   host's DNS and can point it anywhere, so the host is trusted with no more than

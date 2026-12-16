@@ -70,6 +70,18 @@ var loginScreenPaths = []string{
 	"/api/v1/email/forgot-password",
 }
 
+// mailLinkPaths are the routes the pages a mail link opens call with the
+// link's one-time token: an invitation's accept page and the reset page.
+// Such a link opens at the login domain of the application it was sent
+// for; the handler then lets a page there redeem only its own tenant's
+// tokens (logindomain.OriginGuard).
+var mailLinkPaths = []string{
+	"/api/v1/invitations/token/",
+	"/api/v1/invitations/accept",
+	"/api/v1/email/verify-reset-token",
+	"/api/v1/email/reset-password",
+}
+
 // CORS decides which pages may call the API from a browser:
 //
 //   - the public documents, from any origin;
@@ -84,7 +96,10 @@ var loginScreenPaths = []string{
 //     domain a tenant registered and proved (loginScreen reports whether an
 //     origin is one). The flow id is the credential there, as it is from the
 //     deployment's own screens, which send no cookies either. Such an origin
-//     is never one of the deployment's own: its DNS is the tenant's.
+//     is never one of the deployment's own: its DNS is the tenant's;
+//   - the routes of the pages a mail link opens, without cookies, from such
+//     a login domain too. The token is the credential; the handler checks
+//     that the host is one of the token's tenant.
 //
 // registered and loginScreen may be nil, which admits no such origin.
 func CORS(deploymentOrigins []string, registered, loginScreen func(origin string) bool) fiber.Handler {
@@ -110,7 +125,7 @@ func CORS(deploymentOrigins []string, registered, loginScreen func(origin string
 			return admitOrigin(c, "*")
 		case registered != nil && matchesAny(path, userTokenPaths) && registered(origin):
 			return admitOrigin(c, origin)
-		case loginScreen != nil && matchesAny(path, loginScreenPaths) && loginScreen(origin):
+		case loginScreen != nil && (matchesAny(path, loginScreenPaths) || matchesAny(path, mailLinkPaths)) && loginScreen(origin):
 			return admitOrigin(c, origin)
 		}
 		return deployment(c)

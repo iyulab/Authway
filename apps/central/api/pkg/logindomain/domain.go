@@ -394,3 +394,54 @@ func (s *Store) Belongs(ctx context.Context, tenantID uuid.UUID, host string) bo
 func forgetPasskeys(tx *gorm.DB, tenantID uuid.UUID, host string) error {
 	return tx.Exec(`DELETE FROM user_passkeys WHERE tenant_id = ? AND rp_id = ?`, tenantID, host).Error
 }
+
+// ErrLinkLapsed is a mail link's token whose link opens at a host its tenant
+// no longer proves: the proof lapsed, or another tenant proved the host since
+// the mail was sent.
+var ErrLinkLapsed = errors.New("the host this link was sent to is no longer the tenant's login domain")
+
+// ErrForeignPage is a page that may not redeem the token it presents.
+var ErrForeignPage = errors.New("this page may not use the link")
+
+// LinkGuard decides whether a mail link's token — an invitation's, a password
+// reset's — may be redeemed. A token remembers the host its link opens at
+// (linkHost, "" for the deployment's own screen):
+//
+//   - it is redeemed only while its tenant still proves that host, whoever
+//     presents it, so a host that changed hands or lapsed since the mail was
+//     sent redeems nothing, not even from a program that sends no Origin;
+//   - a browser page presents it from that host or from the deployment's own
+//     origins; any other page is refused.
+type LinkGuard struct {
+	store *Store
+	own   map[string]bool
+}
+
+// NewLinkGuard guards with store's proofs; ownOrigins are the deployment's
+// own origins (its screens, its API, the CORS list).
+func NewLinkGuard(store *Store, ownOrigins ...string) *LinkGuard {
+	own := map[string]bool{}
+	for _, o := range ownOrigins {
+		if o = strings.TrimRight(o, "/"); o != "" {
+			own[o] = true
+		}
+	}
+	return &LinkGuard{store: store, own: own}
+}
+
+// Check answers whether a token of tenantID whose link opens at linkHost may
+// be redeemed now by a page on origin ("" when the request names none) sent
+// to self, the origin the request was made to: nil, ErrLinkLapsed or
+// ErrForeignPage.
+func (g *LinkGuard) Check(ctx context.Context, tenantID uuid.UUID, linkHost, origin, self string) error {
+	if linkHost != "" && (g.store == nil || g.store.ScreenHost(ctx, tenantID, linkHost) != linkHost) {
+		return ErrLinkLapsed
+	}
+	switch {
+	case origin == "", origin == self, g.own[origin]:
+		return nil
+	case linkHost != "" && origin == "https://"+linkHost:
+		return nil
+	}
+	return ErrForeignPage
+}

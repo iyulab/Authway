@@ -76,6 +76,11 @@ func (s *SocialHandler) StartInvitationSocial(c *fiber.Ctx) error {
 	if err != nil || !inv.CanBeAccepted() {
 		return s.invitationFailed(c, "", "invitation_unavailable")
 	}
+	if s.invitationLinks != nil {
+		if err := s.invitationLinks.Check(c.Context(), inv.TenantID, inv.LinkHost, c.Get(fiber.HeaderOrigin), c.BaseURL()); err != nil {
+			return s.invitationFailed(c, "", "invitation_unavailable")
+		}
+	}
 	if provider != "google" || !slices.Contains(s.OfferForInvitation(inv), provider) {
 		return s.invitationFailed(c, token, "provider_unavailable")
 	}

@@ -1,6 +1,7 @@
 package invitation
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -90,6 +91,16 @@ type Service interface {
 	// expired more than closedFor ago — and with them the invited address
 	// and the inviter's message.
 	PurgeClosed(closedFor time.Duration) (int64, error)
+	// OpensLinksAt has the mail of an invitation that names an application
+	// with a proved login domain link to the accept page at that host.
+	OpensLinksAt(hosts ScreenHosts)
+}
+
+// ScreenHosts answers which host shows the screens of a tenant's application
+// whose login domain is host: host while its proof holds, "" otherwise
+// (logindomain.Store).
+type ScreenHosts interface {
+	ScreenHost(ctx context.Context, tenantID uuid.UUID, host string) string
 }
 
 type service struct {
@@ -100,6 +111,35 @@ type service struct {
 	logger        *zap.Logger
 	frontendURL   string
 	expiry        time.Duration
+	screenHosts   ScreenHosts
+}
+
+func (s *service) OpensLinksAt(hosts ScreenHosts) { s.screenHosts = hosts }
+
+// linkHost is where the accept page of an invitation that names the
+// application clientRow opens: its login domain while that host is proved,
+// "" (the deployment's screen) otherwise. The person is joining that
+// application's tenant, whose screens open there.
+func (s *service) linkHost(tenantID uuid.UUID, clientRow *uuid.UUID) string {
+	if s.screenHosts == nil || clientRow == nil {
+		return ""
+	}
+	var domains []string
+	err := s.db.Table("clients").Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", *clientRow, tenantID).Pluck("login_domain", &domains).Error
+	if err != nil || len(domains) != 1 || domains[0] == "" {
+		return ""
+	}
+	return s.screenHosts.ScreenHost(context.Background(), tenantID, domains[0])
+}
+
+// acceptLink is the accept page with token, at host ("" the deployment's
+// screen).
+func (s *service) acceptLink(host, token string) string {
+	base := s.frontendURL
+	if host != "" {
+		base = "https://" + host
+	}
+	return maillink.InvitationAccept(base, token)
 }
 
 func NewService(db *gorm.DB, userService user.Service, tenantService *tenant.Service, emailSender EmailSender, logger *zap.Logger, frontendURL string) Service {
@@ -178,6 +218,7 @@ func (s *service) Create(tenantID uuid.UUID, by Inviter, req *CreateInvitationRe
 		Message:   req.Message,
 		ExpiresAt: time.Now().Add(s.expiry),
 		ClientID:  clientRow,
+		LinkHost:  s.linkHost(tenantID, clientRow),
 	}
 	if err := s.db.Create(invitation).Error; err != nil {
 		return nil, fmt.Errorf("failed to create invitation: %w", err)
@@ -186,7 +227,7 @@ func (s *service) Create(tenantID uuid.UUID, by Inviter, req *CreateInvitationRe
 	invitation.InviterName = inviterName
 	invitation.App = app
 	if s.emailSender != nil {
-		inviteURL := maillink.InvitationAccept(s.frontendURL, token)
+		inviteURL := s.acceptLink(invitation.LinkHost, token)
 		if err := s.emailSender.SendInvitationEmail(email, req.Locale, inviterName, t.Name, req.Message, inviteURL); err != nil {
 			s.logger.Error("Failed to send invitation email", zap.Error(err), zap.String("email", email))
 		}
@@ -522,11 +563,12 @@ func (s *service) Resend(id uuid.UUID, locale string) error {
 	}
 	inv.TokenHash = tokenhash.Hash(token)
 	inv.ExpiresAt = time.Now().Add(s.expiry)
+	inv.LinkHost = s.linkHost(inv.TenantID, inv.ClientID)
 	if err := s.db.Save(inv).Error; err != nil {
 		return fmt.Errorf("failed to update invitation: %w", err)
 	}
 	if s.emailSender != nil {
-		inviteURL := maillink.InvitationAccept(s.frontendURL, token)
+		inviteURL := s.acceptLink(inv.LinkHost, token)
 		if err := s.emailSender.SendInvitationEmail(inv.Email, locale, inv.InviterName, inv.TenantName, inv.Message, inviteURL); err != nil {
 			s.logger.Error("Failed to resend invitation email", zap.Error(err), zap.String("email", inv.Email))
 		}

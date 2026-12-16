@@ -15,7 +15,8 @@ design behind it is `dev-docs/login-domains.md`.
 |---|---|
 | Sign-in, consent, and a sign-out the application asks for, for a client that names a proved host | `https://<your host>/…?flow=<id>` |
 | A sign-out that names no client, device codes (the device's client is known only once its code is typed), the error screen of a request that names no flow | The deployment's address |
-| Every page an email links to (verify an address, reset a password, accept an invitation, emailed sign-in) | The deployment's address |
+| The page an invitation's email links to, when the invitation names a client with a proved host; the page a password reset's email links to, when the reset was asked from that client's sign-in screen | `https://<your host>/invitation/accept?token=…` · `https://<your host>/reset-password?token=…` |
+| The other pages an email links to (verify an address, an emailed sign-in, an invitation that names no client, a reset asked elsewhere), and the last step of an invitation accepted with Google | The deployment's address |
 
 - **Your host has passkeys of its own.** A passkey belongs to the host it was
   made at, so one made on the deployment's screen does not work on yours. Once
@@ -114,8 +115,10 @@ There are two ways:
 
   The API answers your host's page once the host is proved. It answers the
   sign-in, consent and sign-out flow calls and the password-reset request, without
-  cookies; the flow id is what the page holds. The account screen, the
-  console and the admin API stay closed to it.
+  cookies; the flow id is what the page holds. It answers the accept and reset
+  pages too, for the links sent to your host: the link's token is what the
+  page holds, and it is redeemed only while your host is proved. The account screen, the console and the admin
+  API stay closed to it.
 
 Check it before the next step: `https://login.example.com/` answers with the
 login screen.
@@ -165,6 +168,8 @@ named it open the deployment's screen again.
 | `400 login_domain_not_registered` | A client names a host its tenant has not registered | Register the host first |
 | `403 not_allowed` | The console's own tenant | Use your application's tenant |
 | `403 insufficient_scope` | The caller is not an owner of the tenant | Ask an owner |
+| `403 link_lapsed` | An invitation or reset link sent to your host after the host stopped being proved (its record is gone, or another tenant proved it) | Prove the host again, or send a new invitation or reset |
+| `403 origin_not_allowed` | An accept or reset page that is neither at the host the link was sent to nor on the deployment | Open the link from the mail |
 
 ## Other installations
 

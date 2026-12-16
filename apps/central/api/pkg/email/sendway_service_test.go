@@ -173,7 +173,9 @@ func TestSendwayEmailService_HtmlBody_PopulatedForEveryEmailType(t *testing.T) {
 		name string
 		send func() error
 	}{
-		{"reset", func() error { return svc.SendPasswordResetEmail("user@example.com", "", "", "tok") }},
+		{"reset", func() error {
+			return svc.SendPasswordResetEmail("user@example.com", "", "", "https://app.example.com/reset-password?token=t")
+		}},
 		{"invitation", func() error {
 			return svc.SendInvitationEmail("user@example.com", "", "Alice", "Acme", "welcome", "https://app.example.com/invite?token=t")
 		}},
@@ -208,7 +210,7 @@ func TestSendwayEmailService_IdempotencyKeyFollowsTheMessage(t *testing.T) {
 	svc := newTestSendwayService(t, ts)
 
 	for _, token := range []string{"tok-a", "tok-a", "tok-b"} {
-		if err := svc.SendPasswordResetEmail("user@example.com", "", "", token); err != nil {
+		if err := svc.SendPasswordResetEmail("user@example.com", "", "", "https://app.example.com/reset-password?token="+token); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -336,7 +338,9 @@ func TestSendwayEmailService_WritesEachMessageInTheLocaleItIsGiven(t *testing.T)
 	}
 
 	sends := map[string]func(locale string) error{
-		"reset": func(l string) error { return svc.SendPasswordResetEmail("user@example.com", l, "", "tok") },
+		"reset": func(l string) error {
+			return svc.SendPasswordResetEmail("user@example.com", l, "", "https://app.example.com/reset-password?token=t")
+		},
 		"invitation": func(l string) error {
 			return svc.SendInvitationEmail("user@example.com", l, "Alice", "Acme", "", "https://app.example.com/invite?token=t")
 		},

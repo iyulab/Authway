@@ -212,7 +212,9 @@ func TestRememberOrigins(t *testing.T) {
 // reaches them this way.
 func TestCORS_ALoginDomainReachesTheFlowRoutesOnly(t *testing.T) {
 	app := newCORSApp()
-	for _, path := range []string{"/api/v1/login-flows/f1", "/api/v1/consent-flows/f1/accept", "/api/v1/logout-flows/f1"} {
+	for _, path := range []string{"/api/v1/login-flows/f1", "/api/v1/consent-flows/f1/accept", "/api/v1/logout-flows/f1",
+		// the pages a mail link opens there: an invitation's, a reset's
+		"/api/v1/invitations/token/t1", "/api/v1/invitations/accept", "/api/v1/email/verify-reset-token", "/api/v1/email/reset-password"} {
 		resp := preflight(t, app, fiber.MethodPost, path, loginDomainOrigin)
 		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != loginDomainOrigin {
 			t.Errorf("%s: Access-Control-Allow-Origin = %q, want the login domain", path, got)
@@ -224,7 +226,7 @@ func TestCORS_ALoginDomainReachesTheFlowRoutesOnly(t *testing.T) {
 			t.Errorf("%s: a stranger is admitted (%q)", path, got)
 		}
 	}
-	for _, path := range []string{"/api/v1/tenants", "/api/v1/webhooks", "/api/v1/profile/me"} {
+	for _, path := range []string{"/api/v1/tenants", "/api/v1/webhooks", "/api/v1/profile/me", "/api/v1/invitations", "/api/v1/email/send-verification"} {
 		if got := preflight(t, app, fiber.MethodGet, path, loginDomainOrigin).Header.Get("Access-Control-Allow-Origin"); got != "" {
 			t.Errorf("%s: a login domain is admitted (%q)", path, got)
 		}

@@ -351,7 +351,7 @@ export class Provider {
   }
 
   /** An admin invitation, as far as the acceptance screen shows it: the mailed link's token. */
-  async invite(writtenAs?: (address: string) => string): Promise<{ email: string; token: string }> {
+  async invite(writtenAs?: (address: string) => string): Promise<{ email: string; token: string; link: URL }> {
     const email = `conformance-${randomToken(6)}@example.test`
     // `writtenAs` changes how the address is typed on the invitation (its
     // case, say); the mail is then looked for by the plain address.
@@ -370,7 +370,7 @@ export class Provider {
     const shown = await fetch(`${this.config.api}/api/v1/invitations/token/${encodeURIComponent(token)}`)
     await conform('GET', '/api/v1/invitations/token/{token}', shown)
     if (!shown.ok) throw new Error(`Showing the invitation failed: ${shown.status} ${await shown.text()}`)
-    return { email, token }
+    return { email, token, link }
   }
 
   /** Submits the acceptance screen's form; the answer is returned whatever it is. */

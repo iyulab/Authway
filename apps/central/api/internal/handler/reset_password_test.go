@@ -53,7 +53,7 @@ func TestResetPassword_ProvesTheAddressAndHoldsThePasswordToTheRule(t *testing.T
 	}
 	app := emailApp(h)
 
-	reset, err := repo.CreatePasswordReset(u.ID)
+	reset, err := repo.CreatePasswordReset(u.ID, "")
 	if err != nil {
 		t.Fatalf("create reset: %v", err)
 	}

@@ -406,12 +406,19 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	}
 	authHandler.AcceptsTickets(signInTickets, tenantService.AutomationAccounts, passkeyCount)
 	authHandler.OpensScreensAt(loginDomains)
+	// A mail link of an invitation or a reset asked from an application with
+	// a proved login domain opens at that host. Its token is redeemed only
+	// while the tenant still proves the host, from a page there or on the
+	// deployment's own origins.
+	mailLinks := logindomain.NewLinkGuard(loginDomains, append([]string{originOf(cfg.App.FrontendURL), originOf(cfg.App.BaseURL)}, cfg.CORS.AllowedOrigins...)...)
+	newFeatureServices.InvitationService.OpensLinksAt(loginDomains)
+	newFeatureServices.InvitationHandler.ChecksLinksWith(mailLinks)
 	authHandler.OffersHostPasskeys(handler.NewPasskeyOfferStore(signInState), passkeyService.List)
 	createdAccounts := handler.NewCreatedAccounts(userService, signInTickets, clientService, tenantService.GetTenantByID, passkeyCount, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler.RevokesSessionsWith(hydraClient)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
-	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode)
+	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).OpensScreensAt(loginDomains, mailLinks)
 	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
 	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService)
 	mfaHandler := handler.NewMFAHandler(mfaService, userService, zapLogger, newFeatureServices.AuditService, hydraClient)
@@ -555,6 +562,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// (the lookup's sign_in_with), the start is a page navigation, and the
 	// receipt is what the screen shows once it is accepted.
 	socialHandler.SetInvitations(newFeatureServices.InvitationService)
+	socialHandler.ChecksInvitationLinksWith(mailLinks)
 	newFeatureServices.InvitationHandler.SetSignInOffer(socialHandler.OfferForInvitation)
 	v1.Get("/invitations/token/:token/social/:provider", flowStartLimit, socialHandler.StartInvitationSocial)
 	v1.Get("/invitations/receipts/:id", socialHandler.InvitationReceipt)
@@ -801,6 +809,15 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 }
 
 // hostOf is the lower-case host of a configured address, or "".
+// originOf is the scheme and host of address ("" when it has none).
+func originOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 func hostOf(address string) string {
 	u, err := url.Parse(strings.TrimSpace(address))
 	if err != nil {

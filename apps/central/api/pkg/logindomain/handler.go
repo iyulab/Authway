@@ -141,3 +141,13 @@ func (h *Handler) Remove(c *fiber.Ctx) error {
 	h.record(c, tenantID, audit.ActionTenantLoginDomainRemoved, host)
 	return c.SendStatus(fiber.StatusNoContent)
 }
+
+// RefuseLink answers a request whose mail-link token may not be redeemed
+// (LinkGuard.Check): 403 link_lapsed when the host the link opens at is no
+// longer the tenant's, 403 origin_not_allowed for a page on another host.
+func RefuseLink(c *fiber.Ctx, err error) error {
+	if errors.Is(err, ErrLinkLapsed) {
+		return apierror.Refuse(c, fiber.StatusForbidden, "link_lapsed", "the address this link opens at is no longer the application's: ask for a new link")
+	}
+	return apierror.Refuse(c, fiber.StatusForbidden, "origin_not_allowed", "this page may not use the link: open it from the mail")
+}

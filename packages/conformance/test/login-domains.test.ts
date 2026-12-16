@@ -120,6 +120,39 @@ describe.skipIf(!(await provider.offers('login_domains')))('login domains', () =
     expect(((await res.json()) as { code: string }).code).toBe('login_domain_not_registered')
   })
 
+  // A mail link sent for an application with a proved login domain opens at
+  // that host, and is redeemed from there or from the deployment's own pages.
+  // With no DNS record to prove one, this holds the rest: a page on a host
+  // that is not proved neither reads nor accepts an invitation, which stays
+  // open for the page the mail opened, the deployment's screen.
+  it('lets no page on a host that is not proved redeem a mail link', async () => {
+    const { token, link } = await provider.invite()
+    const origin = `https://${host}`
+    const shown = await fetch(`${config.api}/api/v1/invitations/token/${encodeURIComponent(token)}`, { headers: { Origin: origin } })
+    await conform('GET', '/api/v1/invitations/token/{token}', shown.clone())
+    expect(shown.status).toBe(403)
+    expect(((await shown.json()) as { code: string }).code).toBe('origin_not_allowed')
+
+    const body = JSON.stringify({ token, password: `Cf-${randomToken(12)}`, name: 'Conformance User' })
+    const refused = await fetch(`${config.api}/api/v1/invitations/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body,
+    })
+    await conform('POST', '/api/v1/invitations/accept', refused.clone())
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { code: string }).code).toBe('origin_not_allowed')
+
+    // The page the mail opened — the deployment's screen — accepts it.
+    const accepted = await fetch(`${config.api}/api/v1/invitations/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: link.origin },
+      body,
+    })
+    await conform('POST', '/api/v1/invitations/accept', accepted.clone())
+    expect(accepted.status).toBe(200)
+  })
+
   // A sign-in accepted at a proved host is offered a passkey for it; the offer
   // is the only thing that lets the host's screen make one. Proving a host
   // needs a DNS record, so this holds the refusals: an offer the server did not

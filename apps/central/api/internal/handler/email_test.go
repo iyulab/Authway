@@ -23,7 +23,7 @@ func TestResolveUserByEmail_ScopesByClientTenant(t *testing.T) {
 	clients := newFakeClientService(&client.Client{Active: true, ID: uuid.New(), TenantID: rightUser.TenantID, ClientID: testClientID})
 	h := &EmailHandler{userSvc: users, clientSvc: clients, logger: zap.NewNop()}
 
-	got, err := h.resolveUserByEmail(testClientID, "shared@example.com")
+	got, _, err := h.resolveUserByEmail(testClientID, "shared@example.com")
 	if err != nil {
 		t.Fatalf("resolveUserByEmail: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestResolveUserByEmail_WithoutClientIDFindsTheOnlyAccount(t *testing.T) {
 	solo := &user.User{ID: uuid.New(), TenantID: uuid.New(), Email: "solo@example.com"}
 	h := &EmailHandler{userSvc: newFakeUserService(solo), clientSvc: newFakeClientService(), logger: zap.NewNop()}
 
-	got, err := h.resolveUserByEmail("", "solo@example.com")
+	got, _, err := h.resolveUserByEmail("", "solo@example.com")
 	if err != nil {
 		t.Fatalf("resolveUserByEmail: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestResolveUserByEmail_WithoutClientIDPicksNoneOfSeveral(t *testing.T) {
 	b := &user.User{ID: uuid.New(), TenantID: uuid.New(), Email: "shared@example.com"}
 	h := &EmailHandler{userSvc: newFakeUserService(a, b), clientSvc: newFakeClientService(), logger: zap.NewNop()}
 
-	if got, err := h.resolveUserByEmail("", "shared@example.com"); err == nil {
+	if got, _, err := h.resolveUserByEmail("", "shared@example.com"); err == nil {
 		t.Fatalf("resolved %s, want no account", got.ID)
 	}
 }
@@ -68,7 +68,7 @@ func TestResolveUserByEmail_UnknownClientIDIsRefused(t *testing.T) {
 	solo := &user.User{ID: uuid.New(), TenantID: uuid.New(), Email: "solo@example.com"}
 	h := &EmailHandler{userSvc: newFakeUserService(solo), clientSvc: newFakeClientService(), logger: zap.NewNop()}
 
-	if _, err := h.resolveUserByEmail("no-such-client", "solo@example.com"); !errors.Is(err, errUnknownClient) {
+	if _, _, err := h.resolveUserByEmail("no-such-client", "solo@example.com"); !errors.Is(err, errUnknownClient) {
 		t.Fatalf("err = %v, want errUnknownClient", err)
 	}
 }

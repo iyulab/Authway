@@ -75,8 +75,9 @@ func (r *Repository) DeleteVerificationsByUserID(userID uuid.UUID) error {
 
 // === Password Reset Methods ===
 
-// CreatePasswordReset creates a new password reset record
-func (r *Repository) CreatePasswordReset(userID uuid.UUID) (*PasswordReset, error) {
+// CreatePasswordReset creates a new password reset record whose link opens
+// at linkHost ("" the deployment's screen).
+func (r *Repository) CreatePasswordReset(userID uuid.UUID, linkHost string) (*PasswordReset, error) {
 	// First, invalidate any existing unused reset tokens for this user
 	if err := r.db.Model(&PasswordReset{}).
 		Where("user_id = ? AND used = ?", userID, false).
@@ -94,6 +95,7 @@ func (r *Repository) CreatePasswordReset(userID uuid.UUID) (*PasswordReset, erro
 	reset := &PasswordReset{
 		UserID:    userID,
 		TokenHash: tokenhash.Hash(token),
+		LinkHost:  linkHost,
 	}
 
 	if err := r.db.Create(reset).Error; err != nil {

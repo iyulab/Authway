@@ -57,8 +57,8 @@ func (s *Service) SendVerificationEmail(toEmail, locale, organization, token str
 }
 
 // SendPasswordResetEmail sends a password reset link
-func (s *Service) SendPasswordResetEmail(toEmail, locale, organization, token string) error {
-	return s.send(toEmail)(resetMessage(locale, organization, maillink.ResetPassword(s.frontendURL, token)))
+func (s *Service) SendPasswordResetEmail(toEmail, locale, organization, linkURL string) error {
+	return s.send(toEmail)(resetMessage(locale, organization, linkURL))
 }
 
 // SendInvitationEmail sends a tenant invitation link via SMTP

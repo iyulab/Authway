@@ -56,6 +56,9 @@ type PasswordReset struct {
 	ExpiresAt time.Time      `json:"expires_at" gorm:"not null"`
 	Used      bool           `json:"used" gorm:"default:false"`
 	UsedAt    *time.Time     `json:"used_at"`
+	// LinkHost is the host the mailed link opens at (a client's proved login
+	// domain), "" for the deployment's own screen.
+	LinkHost  string         `json:"-" gorm:"column:link_host;not null;default:''"`
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"deleted_at" gorm:"index"`

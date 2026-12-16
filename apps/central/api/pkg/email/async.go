@@ -94,8 +94,8 @@ func (a *Async) SendVerificationEmail(toEmail, locale, organization, token strin
 	return a.send("verification", toEmail, func() error { return a.inner.SendVerificationEmail(toEmail, locale, organization, token) })
 }
 
-func (a *Async) SendPasswordResetEmail(toEmail, locale, organization, token string) error {
-	return a.send("password_reset", toEmail, func() error { return a.inner.SendPasswordResetEmail(toEmail, locale, organization, token) })
+func (a *Async) SendPasswordResetEmail(toEmail, locale, organization, linkURL string) error {
+	return a.send("password_reset", toEmail, func() error { return a.inner.SendPasswordResetEmail(toEmail, locale, organization, linkURL) })
 }
 
 func (a *Async) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error {

@@ -56,6 +56,10 @@ type Invitation struct {
 	// clients row). The accepted user is sent on to it (App).
 	ClientID *uuid.UUID     `json:"-" gorm:"column:client_id;type:uuid"`
 	App      *InvitationApp `json:"client,omitempty" gorm:"-"`
+	// LinkHost is the host the mailed link opens at: the login domain of the
+	// application, proved when the link was sent; "" is the deployment's own
+	// screen. The token is redeemed only while the tenant still proves it.
+	LinkHost string `json:"-" gorm:"column:link_host;not null;default:''"`
 }
 
 // IsExpired checks if the invitation has expired

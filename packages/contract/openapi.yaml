@@ -1457,7 +1457,11 @@ paths:
                   password_min_length: { $ref: '#/components/schemas/PasswordMinLengthInForce' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
-        # The link was sent before an administrator suspended the account (code account_suspended).
+        # The link was sent before an administrator suspended the account
+        # (code account_suspended); the link was sent to a login domain its
+        # tenant no longer proves (code link_lapsed); or the page is neither at
+        # the host the link opens at nor on the deployment (code
+        # origin_not_allowed).
         '403': { $ref: '#/components/responses/Error' }
 
   /api/v1/email/reset-password:
@@ -1477,7 +1481,9 @@ paths:
         '200': { $ref: '#/components/responses/Message' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
-        # The account is suspended (code account_suspended); the password is unchanged.
+        # The account is suspended (code account_suspended), the link's login
+        # domain lapsed (code link_lapsed), or the page may not use it (code
+        # origin_not_allowed); the password is unchanged.
         '403': { $ref: '#/components/responses/Error' }
 
   /api/v1/invitations/token/{token}:
@@ -1500,6 +1506,10 @@ paths:
                   invitation: { $ref: '#/components/schemas/Invitation' }
                   password_min_length: { $ref: '#/components/schemas/PasswordMinLengthInForce' }
         '400': { $ref: '#/components/responses/Error' }
+        # The link was sent to a login domain its tenant no longer proves
+        # (code link_lapsed), or the page is neither at the host the link
+        # opens at nor on the deployment (code origin_not_allowed).
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/invitations/token/{token}/social/{provider}:
@@ -1600,6 +1610,9 @@ paths:
                       email: { type: string }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
+        # The link's login domain lapsed (code link_lapsed), or the page may
+        # not use it (code origin_not_allowed); the invitation stays open.
+        '403': { $ref: '#/components/responses/Error' }
 
   /api/v1/logout:
     post:

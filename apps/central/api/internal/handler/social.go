@@ -31,11 +31,17 @@ type SocialHandler struct {
 	flows            *signIn
 	frontendURL      string // login UI: the error screen and the second factor step
 	invitations      invitation.Service
+	invitationLinks  LinkGuard
 }
 
 // SetInvitations lets a sign-in with a provider accept an invitation: the
 // accept screen offers it, and the callback finishes it.
 func (s *SocialHandler) SetInvitations(svc invitation.Service) { s.invitations = svc }
+
+// ChecksInvitationLinksWith has an invitation accepted with a provider
+// checked as the accept page's calls are (invitation.Handler.ChecksLinksWith):
+// a link sent to a login domain its tenant no longer proves starts nothing.
+func (s *SocialHandler) ChecksInvitationLinksWith(g LinkGuard) { s.invitationLinks = g }
 
 // NewSocialHandlerWithAllProviders creates a SocialHandler with all OAuth providers
 func NewSocialHandlerWithAllProviders(

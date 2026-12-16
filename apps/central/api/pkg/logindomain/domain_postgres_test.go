@@ -421,3 +421,54 @@ func TestVerify_ALapsedOwnersPasskeysGoWhenAnotherProvesTheHost(t *testing.T) {
 		t.Error("the lapsed owner's passkey for the host survived the change of hands")
 	}
 }
+
+// A mail link's token is redeemed only while its tenant still proves the host
+// the link opens at — whoever presents it, so a program sending no Origin is
+// held to it too — and from a page there or on the deployment's own origins.
+// A token whose link opens at the deployment's screen is not redeemed from a
+// login domain.
+func TestLinkGuard_RedeemsOnlyWhileTheHostIsTheTenantsAndFromItsPages(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	dns := &fakeDNS{records: map[string][]string{}}
+	s := NewStore(db, dns)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	tenantID, other := fixtureTenant(t, db), fixtureTenant(t, db)
+	host := uniqueHost()
+	origin := "https://" + host
+	const self = "https://api.example.com"
+	guard := NewLinkGuard(s, "https://auth.example.com/", "")
+
+	check := func(what string, tenant uuid.UUID, linkHost, origin string, want error) {
+		t.Helper()
+		if got := guard.Check(ctx, tenant, linkHost, origin, self); !errors.Is(got, want) {
+			t.Errorf("%s: %v, want %v", what, got, want)
+		}
+	}
+	check("a deployment link with no page", other, "", "", nil)
+	check("a deployment link from the deployment's screen", other, "", "https://auth.example.com", nil)
+	check("a deployment link from the API's own origin", other, "", self, nil)
+	check("a deployment link from elsewhere", other, "", "https://evil.example", ErrForeignPage)
+	check("a link to a host never proved", tenantID, host, "", ErrLinkLapsed)
+
+	d, err := s.Register(ctx, tenantID, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns.publish(ChallengePrefix+host, d.Challenge)
+	if _, err := s.Verify(ctx, tenantID, host); err != nil {
+		t.Fatal(err)
+	}
+	check("the host's link from its page", tenantID, host, origin, nil)
+	check("the host's link from the deployment's screen", tenantID, host, "https://auth.example.com", nil)
+	check("the host's link with no page", tenantID, host, "", nil)
+	check("the host's link from elsewhere", tenantID, host, "https://evil.example", ErrForeignPage)
+	check("the host's link over plain http", tenantID, host, "http://"+host, ErrForeignPage)
+	check("another tenant's token at the host", other, host, origin, ErrLinkLapsed)
+	check("a deployment link from the login domain", tenantID, "", origin, ErrForeignPage)
+
+	dns.withdraw(ChallengePrefix + host)
+	now = now.Add(RecheckAfter + time.Minute)
+	check("the host's link once the record is gone", tenantID, host, "", ErrLinkLapsed)
+}

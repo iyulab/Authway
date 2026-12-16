@@ -7,6 +7,8 @@ import (
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/logindomain"
+	"authway/apps/central/api/pkg/maillink"
 	"authway/apps/central/api/pkg/user"
 	"authway/packages/mail"
 	"context"
@@ -46,6 +48,12 @@ type EmailHandler struct {
 	signupMode func(tenantID uuid.UUID) string
 	// mailLimit counts the messages sent to one account (see LimitsMailPerAccount).
 	mailLimit ephemeral.Store
+	// frontendURL is the deployment's own login screen, where a reset link
+	// opens unless the application it was asked from has a login domain.
+	frontendURL string
+	// screenHosts and links: see OpensScreensAt.
+	screenHosts ScreenHosts
+	links       LinkGuard
 }
 
 // NewEmailHandler creates a new email handler
@@ -59,6 +67,7 @@ func NewEmailHandler(
 	logger *zap.Logger,
 	auditService audit.Service,
 	organization func(tenantID uuid.UUID) string,
+	frontendURL string,
 ) *EmailHandler {
 	return &EmailHandler{
 		emailRepo:    emailRepo,
@@ -70,7 +79,45 @@ func NewEmailHandler(
 		logger:       logger,
 		auditService: auditService,
 		organization: organization,
+		frontendURL:  frontendURL,
 	}
+}
+
+// OpensScreensAt has a reset asked from an application with a proved login
+// domain send its link to that host, and has links check every reset token
+// before it is redeemed: the host it was sent to must still be the
+// account's tenant's, and the page must be there or the deployment's own.
+// Without it every link opens at frontendURL and is redeemed from anywhere.
+func (h *EmailHandler) OpensScreensAt(hosts ScreenHosts, links LinkGuard) *EmailHandler {
+	h.screenHosts, h.links = hosts, links
+	return h
+}
+
+// resetHost is the host a reset asked from cl opens at: cl's login domain
+// while it is proved, "" (the deployment's screen) otherwise.
+func (h *EmailHandler) resetHost(ctx context.Context, cl *client.Client) string {
+	if cl == nil || cl.LoginDomain == "" || h.screenHosts == nil {
+		return ""
+	}
+	return h.screenHosts.ScreenHost(ctx, cl.TenantID, cl.LoginDomain)
+}
+
+// linkBase is where a link that opens at host ("" the deployment's screen)
+// points.
+func (h *EmailHandler) linkBase(host string) string {
+	if host == "" {
+		return h.frontendURL
+	}
+	return "https://" + host
+}
+
+// checkReset is nil when the reset reset of an account of tenantID (uuid.Nil
+// when the account is gone) may be redeemed by the request c.
+func (h *EmailHandler) checkReset(c *fiber.Ctx, tenantID uuid.UUID, reset *email.PasswordReset) error {
+	if h.links == nil {
+		return nil
+	}
+	return h.links.Check(c.Context(), tenantID, reset.LinkHost, c.Get(fiber.HeaderOrigin), c.BaseURL())
 }
 
 // errUnknownClient is a client_id that names no registered client.
@@ -83,15 +130,26 @@ var errUnknownClient = errors.New("client_id names no registered client")
 // Without one — the caller has no OAuth context, e.g. a bookmarked link — the
 // account is found only when the address has exactly one: with accounts in
 // several tenants there is no telling which is meant, and none is sent mail.
-func (h *EmailHandler) resolveUserByEmail(clientID, emailAddr string) (*user.User, error) {
+func (h *EmailHandler) resolveUserByEmail(clientID, emailAddr string) (*user.User, *client.Client, error) {
 	if clientID == "" {
-		return h.userSvc.GetSoleAccountByEmail(emailAddr)
+		u, err := h.userSvc.GetSoleAccountByEmail(emailAddr)
+		return u, nil, err
 	}
 	requestedClient, err := h.clientSvc.GetByClientID(clientID)
 	if err != nil {
-		return nil, errUnknownClient
+		return nil, nil, errUnknownClient
 	}
-	return h.userSvc.GetByEmailAndTenant(requestedClient.TenantID, emailAddr)
+	u, err := h.userSvc.GetByEmailAndTenant(requestedClient.TenantID, emailAddr)
+	return u, requestedClient, err
+}
+
+// tenantOf is the tenant of an account loaded with err, uuid.Nil when it is
+// not.
+func tenantOf(u *user.User, err error) uuid.UUID {
+	if err != nil || u == nil {
+		return uuid.Nil
+	}
+	return u.TenantID
 }
 
 // refuseUnknownClient answers a request whose client_id names no client. The
@@ -140,7 +198,7 @@ func (h *EmailHandler) SendVerificationEmail(c *fiber.Ctx) error {
 
 	// No mail for an account that is verified already or suspended; the answer
 	// is the same either way, so it says nothing about the account.
-	usr, err := h.resolveUserByEmail(req.ClientID, req.Email)
+	usr, _, err := h.resolveUserByEmail(req.ClientID, req.Email)
 	if errors.Is(err, errUnknownClient) {
 		return refuseUnknownClient(c)
 	}
@@ -243,7 +301,7 @@ func (h *EmailHandler) ForgotPassword(c *fiber.Ctx) error {
 
 	// A suspended account is sent nothing — it could not sign in with the new
 	// password — and gets the same answer as an address with no account.
-	usr, err := h.resolveUserByEmail(req.ClientID, req.Email)
+	usr, requestedClient, err := h.resolveUserByEmail(req.ClientID, req.Email)
 	if errors.Is(err, errUnknownClient) {
 		return refuseUnknownClient(c)
 	}
@@ -252,15 +310,18 @@ func (h *EmailHandler) ForgotPassword(c *fiber.Ctx) error {
 		return c.JSON(answer)
 	}
 
-	// Create password reset token
-	reset, err := h.emailRepo.CreatePasswordReset(usr.ID)
+	// The link opens where the application's sign-in does: the account was
+	// found in that application's tenant, so its login domain is one the
+	// account already signs in at. The reset remembers the host.
+	host := h.resetHost(c.Context(), requestedClient)
+	reset, err := h.emailRepo.CreatePasswordReset(usr.ID, host)
 	if err != nil {
 		h.logger.Error("Failed to create password reset", zap.Error(err))
 		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to create password reset")
 	}
 
-	// Send reset email
-	if err := h.emailSvc.SendPasswordResetEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), reset.Token); err != nil {
+	link := maillink.ResetPassword(h.linkBase(host), reset.Token)
+	if err := h.emailSvc.SendPasswordResetEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), link); err != nil {
 		h.logger.Error("Failed to send reset email", zap.Error(err))
 	}
 
@@ -322,7 +383,11 @@ func (h *EmailHandler) VerifyResetToken(c *fiber.Ctx) error {
 	// being reset. An account that is gone leaves the reset to fail when it
 	// is submitted; the screen is told what every tenant asks.
 	least := user.MinPasswordLength
-	if account, err := h.userSvc.GetByID(reset.UserID); err == nil {
+	account, accountErr := h.userSvc.GetByID(reset.UserID)
+	if err := h.checkReset(c, tenantOf(account, accountErr), reset); err != nil {
+		return logindomain.RefuseLink(c, err)
+	}
+	if accountErr == nil {
 		if !account.Active {
 			return refuseSuspendedReset(c)
 		}
@@ -370,6 +435,9 @@ func (h *EmailHandler) ResetPassword(c *fiber.Ctx) error {
 	resetUser, resetUserErr := h.userSvc.GetByID(reset.UserID)
 	if resetUserErr != nil {
 		h.logger.Warn("Failed to load user for password_reset audit", zap.Error(resetUserErr))
+	}
+	if err := h.checkReset(c, tenantOf(resetUser, resetUserErr), reset); err != nil {
+		return logindomain.RefuseLink(c, err)
 	}
 	if resetUser != nil && !resetUser.Active {
 		return refuseSuspendedReset(c)

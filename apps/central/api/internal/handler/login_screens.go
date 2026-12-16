@@ -14,6 +14,12 @@ type ScreenHosts interface {
 	ScreenHost(ctx context.Context, tenantID uuid.UUID, host string) string
 }
 
+// LinkGuard decides whether a mail link's token may be redeemed, and from
+// which page (logindomain.LinkGuard).
+type LinkGuard interface {
+	Check(ctx context.Context, tenantID uuid.UUID, linkHost, origin, self string) error
+}
+
 // OpensScreensAt has flows of a client that names a login domain open their
 // screens at that host while its proof holds.
 func (h *AuthHandler) OpensScreensAt(hosts ScreenHosts) { h.screenHosts = hosts }
