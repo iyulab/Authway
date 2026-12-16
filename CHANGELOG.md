@@ -2,6 +2,12 @@
 
 ### Added
 
+- **Authway.NET as a container image** — `deploy/dotnet/Dockerfile` builds the
+  single-tenant edition and its sign-in screens into one image that runs as
+  an unprivileged user on a read-only root file system; give it a database
+  and a proxy that ends TLS (`deploy/dotnet/README.md`). A product release
+  publishes it as `ghcr.io/iyulab/authway-dotnet`, and CI starts it on every
+  change (`deploy/dotnet/smoke.sh`).
 - **Mail links open at the application's login domain** — an invitation that
   names a client with a proved login domain links to the accept page at that
   host, and a password reset asked from that client's sign-in screen links to

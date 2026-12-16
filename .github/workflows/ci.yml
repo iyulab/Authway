@@ -377,6 +377,25 @@ jobs:
         working-directory: ${{ runner.temp }}/bundle
         run: docker compose -f docker-compose.yml -f mail.yml logs --no-color --tail 200 || true
 
+  # The Authway.NET image (deploy/dotnet) as an installation runs it: built from
+  # this commit, started outside development behind a proxy, as its
+  # unprivileged user on a read-only root file system, on a fresh PostgreSQL
+  # (deploy/dotnet/smoke.sh). The server is the apps/dotnet submodule.
+  dotnet-image:
+    name: Authway.NET image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Build the image
+        run: docker build -t authway-dotnet:local -f deploy/dotnet/Dockerfile .
+
+      - name: Start it and check what people and applications reach
+        run: sh deploy/dotnet/smoke.sh authway-dotnet:local
+
   # The two Vite apps live outside the pnpm workspace (each has its own
   # package-lock.json), so they were invisible to CI — their test suites only ever
   # ran on a developer machine. Build + test them here; no artifacts are uploaded

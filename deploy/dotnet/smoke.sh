@@ -1,0 +1,74 @@
+#!/usr/bin/env sh
+# Starts the Authway.NET image the way an installation runs it — outside
+# development, behind a proxy that ends TLS, as its unprivileged user on a
+# read-only root file system — on a fresh PostgreSQL, and checks what a person
+# and an application reach:
+#
+#   sh deploy/dotnet/smoke.sh [image]        (default authway-dotnet:local)
+#
+# Among the checks: the server publishes a signing key outside development.
+# The proxy is played by the requests' X-Forwarded-* headers. Everything it
+# starts is removed when it ends, whether it passed or not.
+set -eu
+
+image=${1:-authway-dotnet:local}
+name=authway-dotnet-smoke-$$
+port=${AUTHWAY_SMOKE_PORT:-18080}
+key=smoke-admin-key-$$
+host=auth.example.test
+base=http://localhost:$port
+
+cleanup() {
+	status=$?
+	if [ "$status" -ne 0 ]; then docker logs "$name" 2>&1 | tail -60 || true; fi
+	docker rm -f "$name" "$name-db" >/dev/null 2>&1 || true
+	docker network rm "$name" >/dev/null 2>&1 || true
+	exit "$status"
+}
+trap cleanup EXIT INT TERM
+
+docker network create "$name" >/dev/null
+docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=authway -e POSTGRES_PASSWORD=authway \
+	-e POSTGRES_DB=authway postgres:17-alpine >/dev/null
+i=0
+until docker exec "$name-db" pg_isready -U authway -d authway >/dev/null 2>&1; do
+	i=$((i + 1)); [ "$i" -lt 60 ] || { echo "the database did not start"; exit 1; }; sleep 1
+done
+
+# MSYS_NO_PATHCONV keeps Git Bash on Windows from turning /tmp into a Windows path.
+MSYS_NO_PATHCONV=1 docker run -d --name "$name" --network "$name" --read-only --tmpfs /tmp -p "$port:8080" \
+	-e ASPNETCORE_ENVIRONMENT=Production \
+	-e "ConnectionStrings__Authway=Host=$name-db;Database=authway;Username=authway;Password=authway" \
+	-e "Authway__Admin__ApiKey=$key" \
+	-e "Authway__Ui__BaseUrl=https://$host" \
+	-e Authway__Proxy__ForwardedHeaders=true \
+	-e Authway__Proxy__KnownNetworks__0=0.0.0.0/0 \
+	"$image" >/dev/null
+
+i=0
+until [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/health")" = 200 ]; do
+	i=$((i + 1)); [ "$i" -lt 90 ] || { echo "the server did not answer /health"; exit 1; }; sleep 1
+done
+
+fail=0
+expect() { # what, wanted, got
+	if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$3', want '$2'"; fail=1; fi
+}
+https() { curl -s -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: $host" "$@"; }
+
+expect "runs as its unprivileged user" yes "$([ "$(docker exec "$name" id -u)" != 0 ] && echo yes || echo no)"
+expect "cannot write its files" no "$(docker exec "$name" sh -c 'touch /app/probe 2>/dev/null && echo yes || echo no')"
+expect "a page over http goes to https" "308 https://$host/sign-in" \
+	"$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'X-Forwarded-Proto: http' -H "X-Forwarded-Host: $host" "$base/sign-in")"
+expect "a page over https is the login screen" 200 "$(https -o /dev/null -w '%{http_code}' "$base/sign-in")"
+expect "an https answer carries HSTS" yes "$(https -D - -o /dev/null "$base/sign-in" | grep -qi '^strict-transport-security' && echo yes || echo no)"
+expect "the screen finds the API on its own address" 'window.__AUTHWAY_CONFIG__ = {"apiUrl":""};' "$(https "$base/config.js")"
+expect "the issuer is the address people use" "\"issuer\": \"https://$host/\"" \
+	"$(https "$base/.well-known/openid-configuration" | grep -o '"issuer": *"[^"]*"' | sed 's/": *"/": "/')"
+# Outside development the server must have made its signing keys (they live in the database).
+jwks=$(https "$base/.well-known/openid-configuration" | grep -o '"jwks_uri": *"[^"]*"' | sed 's/.*"\(https:[^"]*\)"/\1/; s|^https://[^/]*||')
+expect "it publishes a signing key" yes "$(https "$base$jwks" | grep -q '"kid"' && echo yes || echo no)"
+expect "the administration key works" 200 "$(https -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $key" "$base/api/v1/tenants")"
+expect "the first start logged no failure" 0 "$(docker logs "$name" 2>&1 | grep -c -E '^(fail|crit):' || true)"
+
+exit "$fail"

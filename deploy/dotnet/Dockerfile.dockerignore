@@ -1,0 +1,24 @@
+# Context for deploy/dotnet/Dockerfile (BuildKit reads this instead of the
+# root .dockerignore): the server, the message files built into it, the login
+# UI and the script that builds it, nothing else.
+*
+!apps/dotnet/global.json
+!apps/dotnet/nuget.config
+!apps/dotnet/.editorconfig
+!apps/dotnet/Directory.Build.props
+!apps/dotnet/Directory.Packages.props
+!apps/dotnet/src/
+!packages/mail/
+!apps/branding/auth-ui/
+!packages/ui/
+!packages/contract/schema.d.ts
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+packages/ui/login/
+packages/ui/console/
+**/coverage/
+# A developer's build settings must not reach this build.
+**/.env*
+**/appsettings.Development.json
