@@ -546,11 +546,13 @@
 ### Fixed
 
 - **The single-tenant edition answers only over https outside development** —
-  a browser that comes over plain http (as a proxy that ends TLS reports it) is
-  sent to the same address over https, and an https answer carries HSTS, so an
+  a browser that asks for a page over plain http (as a proxy that ends TLS
+  reports it) is sent to the same address over https, and an https answer
+  carries HSTS, so an
   installation no longer depends on its proxy to keep the password screen off
   plain http. Behind a proxy the https port is `Authway:Proxy:HttpsPort` (443
-  unless set); `/health` still answers over http for probes.
+  unless set). The API, the protocol endpoints and `/health` are not
+  redirected: a backend or a probe may call them at an internal http address.
 - **A new single-tenant installation starts without an error in its log** — on
   an empty database the key ring was read before the schema was made, which
   logged a failure the server then recovered from. The schema is now made
