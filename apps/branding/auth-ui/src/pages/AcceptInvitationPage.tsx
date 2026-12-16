@@ -339,14 +339,14 @@ const AcceptInvitationPage: React.FC = () => {
               <label htmlFor="firstName" className="block text-sm font-medium text-gray-700">
                 {t('auth:register.firstNameLabel')}
               </label>
-              <input {...register('firstName')} type="text" autoComplete="given-name" className={inputClass} placeholder={t('auth:register.firstNamePlaceholder')} />
+              <input id="firstName" {...register('firstName')} type="text" autoComplete="given-name" className={inputClass} placeholder={t('auth:register.firstNamePlaceholder')} />
               {errors.firstName && <p className="mt-1 text-sm text-red-600">{errors.firstName.message}</p>}
             </div>
             <div>
               <label htmlFor="lastName" className="block text-sm font-medium text-gray-700">
                 {t('auth:register.lastNameLabel')}
               </label>
-              <input {...register('lastName')} type="text" autoComplete="family-name" className={inputClass} placeholder={t('auth:register.lastNamePlaceholder')} />
+              <input id="lastName" {...register('lastName')} type="text" autoComplete="family-name" className={inputClass} placeholder={t('auth:register.lastNamePlaceholder')} />
               {errors.lastName && <p className="mt-1 text-sm text-red-600">{errors.lastName.message}</p>}
             </div>
           </div>
@@ -355,7 +355,7 @@ const AcceptInvitationPage: React.FC = () => {
             <label htmlFor="password" className="block text-sm font-medium text-gray-700">
               {t('auth:register.passwordLabel')}
             </label>
-            <input {...register('password')} type="password" autoComplete="new-password" className={inputClass} placeholder={t('auth:register.passwordPlaceholder')} />
+            <input id="password" {...register('password')} type="password" autoComplete="new-password" className={inputClass} placeholder={t('auth:register.passwordPlaceholder')} />
             {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>}
           </div>
 
@@ -363,7 +363,7 @@ const AcceptInvitationPage: React.FC = () => {
             <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700">
               {t('auth:register.confirmPasswordLabel')}
             </label>
-            <input {...register('confirmPassword')} type="password" autoComplete="new-password" className={inputClass} placeholder={t('auth:register.confirmPasswordPlaceholder')} />
+            <input id="confirmPassword" {...register('confirmPassword')} type="password" autoComplete="new-password" className={inputClass} placeholder={t('auth:register.confirmPasswordPlaceholder')} />
             {errors.confirmPassword && <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>}
           </div>
         </div>
