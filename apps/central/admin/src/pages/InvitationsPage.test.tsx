@@ -158,3 +158,49 @@ describe('the invitation list', () => {
     expect(screen.queryByText(/Expires In/)).not.toBeInTheDocument()
   })
 })
+
+describe('an installation that sends no mail', () => {
+  const pending = { id: 'i1', tenant_id: 't1', email: 'a@example.com', inviter_id: null, inviter_name: 'system', tenant_name: 'Tenant', status: 'pending', expires_at: '2026-10-22T00:00:00Z', created_at: '2026-10-15T00:00:00Z' }
+
+  it('hands the administrator the link of a new invitation, once', async () => {
+    vi.spyOn(invitationsApi, 'create').mockResolvedValue(
+      answer({ invitation: {}, message: 'sends no mail', accept_url: 'https://auth.example/invitation/accept?token=abc' }),
+    )
+    const user = userEvent.setup()
+    render(<InvitationsPage />)
+    await openDialog(user)
+    await user.click(screen.getByRole('button', { name: 'Send Invitation' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Give the person this link' })
+    expect(dialog).toHaveTextContent('person@example.com')
+    expect(dialog).toHaveTextContent('https://auth.example/invitation/accept?token=abc')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Give the person this link' })).not.toBeInTheDocument())
+  })
+
+  it('hands over the new link when an invitation is sent again', async () => {
+    vi.spyOn(invitationsApi, 'list').mockResolvedValue(answer({ invitations: [pending], total: 1, limit: 10, offset: 0 }))
+    const resend = vi.spyOn(invitationsApi, 'resend').mockResolvedValue(
+      answer({ message: 'sends no mail', accept_url: 'https://auth.example/invitation/accept?token=new' }),
+    )
+    const user = userEvent.setup()
+    render(<InvitationsPage />)
+    await user.click(await screen.findByTitle('Resend'))
+
+    expect(resend).toHaveBeenCalledWith('i1')
+    const dialog = await screen.findByRole('dialog', { name: 'Give the person this link' })
+    expect(dialog).toHaveTextContent('a@example.com')
+    expect(dialog).toHaveTextContent('token=new')
+  })
+
+  it('shows no link where the installation mails it', async () => {
+    vi.spyOn(invitationsApi, 'create').mockResolvedValue(answer({ invitation: {}, message: 'mailed' }))
+    const user = userEvent.setup()
+    render(<InvitationsPage />)
+    await openDialog(user)
+    await user.click(screen.getByRole('button', { name: 'Send Invitation' }))
+
+    await waitFor(() => expect(invitationsApi.create).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog', { name: 'Give the person this link' })).not.toBeInTheDocument()
+  })
+})

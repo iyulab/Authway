@@ -66,5 +66,11 @@
     "revokeFailed": "Failed to revoke invitation",
     "resent": "Invitation resent successfully",
     "resendFailed": "Failed to resend invitation"
+  },
+  "handOver": {
+    "title": "Give the person this link",
+    "body": "This installation sends no mail. Give this link to <strong>{{email}}</strong> yourself — it is shown only now. Sending the invitation again makes a new link.",
+    "copy": "Copy the link",
+    "done": "Done"
   }
 }

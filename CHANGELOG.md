@@ -2,6 +2,13 @@
 
 ### Added
 
+- **An installation without mail can still invite people** — where no mail
+  server is configured (the single-tenant edition may run without one),
+  creating or resending an invitation answers with the invitation's link,
+  `accept_url`, for the administrator to give the person; the console shows it
+  once, with a copy button. The token is still kept only as a hash, so the link
+  cannot be shown again — resending makes a new one. An installation that sends
+  mail never answers with the link.
 - **The single-tenant edition can be named** — `PUT /api/v1/tenants/{id}`
   takes `name` (2–255 characters), and the invitation screen and mail say it,
   instead of "Default".

@@ -8,6 +8,9 @@ import {
   ArrowPathIcon,
   XMarkIcon,
   BuildingOfficeIcon,
+  CheckIcon,
+  ClipboardDocumentIcon,
+  ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline'
 import { invitationsApi, Invitation, type InvitationStatus } from '@/lib/features-api'
 import { apiErrorMessage, clientsApi, refusalAt } from '@/lib/api'
@@ -91,15 +94,29 @@ const InvitationsPage: React.FC = () => {
   const totalInvitations = data?.data.total || 0
   const totalPages = Math.ceil(totalInvitations / pageSize)
 
+  // An installation that sends no mail answers with the invitation's link
+  // instead (accept_url), this once: the administrator gives it to the person.
+  const [handOver, setHandOver] = useState<{ email: string; link: string } | null>(null)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const copyLink = async (link: string) => {
+    await navigator.clipboard.writeText(link)
+    setLinkCopied(true)
+    setTimeout(() => setLinkCopied(false), 2000)
+  }
+
   // Create mutation
   const createMutation = useMutation({
     mutationFn: (data: Parameters<typeof invitationsApi.create>[0]) =>
       invitationsApi.create(data),
-    onSuccess: () => {
+    onSuccess: (response, sent) => {
       queryClient.invalidateQueries({ queryKey: ['invitations'] })
       setShowCreateModal(false)
       resetForm()
-      toast.success(t('toast.created'))
+      if (response.data.accept_url) {
+        setHandOver({ email: sent.email, link: response.data.accept_url })
+      } else {
+        toast.success(t('toast.created'))
+      }
     },
     onError: (error: unknown) => {
       toast.error(apiErrorMessage(error, 'invitations:toast.createFailed'))
@@ -122,9 +139,13 @@ const InvitationsPage: React.FC = () => {
 
   // Resend mutation
   const resendMutation = useMutation({
-    mutationFn: (id: string) => invitationsApi.resend(id),
-    onSuccess: () => {
-      toast.success(t('toast.resent'))
+    mutationFn: (invitation: Invitation) => invitationsApi.resend(invitation.id),
+    onSuccess: (response, invitation) => {
+      if (response.data.accept_url) {
+        setHandOver({ email: invitation.email, link: response.data.accept_url })
+      } else {
+        toast.success(t('toast.resent'))
+      }
     },
     onError: (error: unknown) => {
       toast.error(apiErrorMessage(error, 'invitations:toast.resendFailed'))
@@ -305,7 +326,7 @@ const InvitationsPage: React.FC = () => {
                       {invitation.status === 'pending' && (
                         <div className="flex items-center justify-end space-x-2">
                           <button
-                            onClick={() => resendMutation.mutate(invitation.id)}
+                            onClick={() => resendMutation.mutate(invitation)}
                             className="text-indigo-600 hover:text-indigo-900"
                             title={t('action.resend')}
                             disabled={resendMutation.isPending}
@@ -431,6 +452,29 @@ const InvitationsPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* The link, for an installation that sends no mail */}
+      <Modal isOpen={handOver !== null} onClose={() => setHandOver(null)} title={t('handOver.title')} size="md">
+        {handOver && (
+          <div className="space-y-4">
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex">
+              <ExclamationTriangleIcon className="h-5 w-5 text-yellow-500 mt-0.5" aria-hidden="true" />
+              <p className="ml-3 text-sm text-yellow-700">
+                <Trans t={t} i18nKey="handOver.body" values={{ email: handOver.email }} components={{ strong: <strong /> }} />
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 bg-gray-100 px-3 py-2 rounded text-sm font-mono break-all">{handOver.link}</code>
+              <Button variant="secondary" size="sm" aria-label={t('handOver.copy')} onClick={() => copyLink(handOver.link)}>
+                {linkCopied ? <CheckIcon className="h-4 w-4" /> : <ClipboardDocumentIcon className="h-4 w-4" />}
+              </Button>
+            </div>
+            <div className="flex justify-end pt-2">
+              <Button onClick={() => setHandOver(null)}>{t('handOver.done')}</Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Revoke Confirmation */}

@@ -3017,6 +3017,18 @@ paths:
                       status: { type: string }
                       expires_at: { type: string }
                   message: { type: string }
+                  accept_url:
+                    description: |
+                      Only from an installation that sends no mail (one with
+                      no mail server configured — a single-tenant
+                      installation may run without one): the link the
+                      invitation's mail would have carried, for the
+                      administrator to give the person. It is given this
+                      once; the token is kept only as a hash. An installation
+                      that sends mail never answers with it — whoever accepts
+                      proves the address by the mail.
+                    type: string
+                    format: uri
         '400':
           description: Malformed request, or no tenant named (code tenant_required)
           content:
@@ -3074,7 +3086,10 @@ paths:
     post:
       tags: [admin]
       operationId: resendInvitation
-      description: Mails a new link for a pending invitation; the previous link stops working.
+      description: |
+        Makes a new link for a pending invitation and mails it; the previous
+        link stops working. An installation that sends no mail answers with
+        the new link instead (accept_url, as when creating one).
       security: [{ adminKey: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -3094,7 +3109,27 @@ paths:
                     `Accept-Language`, English when that names nothing.
                   type: string
       responses:
-        '200': { $ref: '#/components/responses/Message' }
+        '200':
+          description: A new link was made (and mailed, where the installation sends mail)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+                  accept_url:
+                    description: |
+                      Only from an installation that sends no mail (one with
+                      no mail server configured — a single-tenant
+                      installation may run without one): the link the
+                      invitation's mail would have carried, for the
+                      administrator to give the person. It is given this
+                      once; the token is kept only as a hash. An installation
+                      that sends mail never answers with it — whoever accepts
+                      proves the address by the mail.
+                    type: string
+                    format: uri
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }

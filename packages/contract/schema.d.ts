@@ -1979,7 +1979,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Mails a new link for a pending invitation; the previous link stops working. */
+        /**
+         * @description Makes a new link for a pending invitation and mails it; the previous
+         *     link stops working. An installation that sends no mail answers with
+         *     the new link instead (accept_url, as when creating one).
+         */
         post: operations["resendInvitation"];
         delete?: never;
         options?: never;
@@ -7358,6 +7362,18 @@ export interface operations {
                             expires_at: string;
                         };
                         message?: string;
+                        /**
+                         * Format: uri
+                         * @description Only from an installation that sends no mail (one with
+                         *     no mail server configured — a single-tenant
+                         *     installation may run without one): the link the
+                         *     invitation's mail would have carried, for the
+                         *     administrator to give the person. It is given this
+                         *     once; the token is kept only as a hash. An installation
+                         *     that sends mail never answers with it — whoever accepts
+                         *     proves the address by the mail.
+                         */
+                        accept_url?: string;
                     };
                 };
             };
@@ -7464,7 +7480,29 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["Message"];
+            /** @description A new link was made (and mailed, where the installation sends mail) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        /**
+                         * Format: uri
+                         * @description Only from an installation that sends no mail (one with
+                         *     no mail server configured — a single-tenant
+                         *     installation may run without one): the link the
+                         *     invitation's mail would have carried, for the
+                         *     administrator to give the person. It is given this
+                         *     once; the token is kept only as a hash. An installation
+                         *     that sends mail never answers with it — whoever accepts
+                         *     proves the address by the mail.
+                         */
+                        accept_url?: string;
+                    };
+                };
+            };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
