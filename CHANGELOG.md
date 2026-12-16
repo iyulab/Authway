@@ -2,6 +2,9 @@
 
 ### Added
 
+- **The single-tenant edition can be named** — `PUT /api/v1/tenants/{id}`
+  takes `name` (2–255 characters), and the invitation screen and mail say it,
+  instead of "Default".
 - **Login domains in the console** — a tenant's owners register a host under
   *Settings → Login domains*, see the TXT record that proves it, prove it and
   remove it there, and choose a client's login domain in its form. A guide for
@@ -535,6 +538,16 @@
 
 ### Fixed
 
+- **The single-tenant edition answers only over https outside development** —
+  a browser that comes over plain http (as a proxy that ends TLS reports it) is
+  sent to the same address over https, and an https answer carries HSTS, so an
+  installation no longer depends on its proxy to keep the password screen off
+  plain http. Behind a proxy the https port is `Authway:Proxy:HttpsPort` (443
+  unless set); `/health` still answers over http for probes.
+- **A new single-tenant installation starts without an error in its log** — on
+  an empty database the key ring was read before the schema was made, which
+  logged a failure the server then recovered from. The schema is now made
+  first.
 - **`@authway/client`: overlapping token renewals send one refresh** — calls
   to `getAccessToken()` that met an expiring access token, and the scheduled
   renewal, each sent the same refresh token; an issuer that rotates refresh
