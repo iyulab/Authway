@@ -68,8 +68,8 @@ func TestPeople_WhoMayCall(t *testing.T) {
 	}
 }
 
-// Deleting a person and changing who manages people need a recent sign-in, and
-// are refused before anything is read or changed.
+// Deleting a person, changing who manages people and putting someone in a group
+// need a recent sign-in, and are refused before anything is read or changed.
 func TestPeople_TheGraveActsNeedARecentSignIn(t *testing.T) {
 	me := &user.User{ID: uuid.New(), TenantID: uuid.New(), Active: true, PeopleManager: true}
 	h := &PeopleHandler{logger: zap.NewNop()}
@@ -81,12 +81,16 @@ func TestPeople_TheGraveActsNeedARecentSignIn(t *testing.T) {
 	})
 	server.Put("/:id", h.Update)
 	server.Delete("/:id", h.Delete)
+	server.Put("/:id/groups/:group", h.addToGroup)
 
 	for method, body := range map[string]any{fiber.MethodPut: fiber.Map{"people_manager": true}, fiber.MethodDelete: nil} {
 		status, answer := callPasskeys(t, server, method, "/"+uuid.NewString(), body)
 		if status != fiber.StatusUnauthorized || answer["code"] != "insufficient_user_authentication" {
 			t.Errorf("%s answered %d %v", method, status, answer)
 		}
+	}
+	if status, answer := callPasskeys(t, server, fiber.MethodPut, "/"+uuid.NewString()+"/groups/"+uuid.NewString(), nil); status != fiber.StatusUnauthorized || answer["code"] != "insufficient_user_authentication" {
+		t.Errorf("a group answered %d %v", status, answer)
 	}
 	for _, body := range []any{fiber.Map{}, fiber.Map{"active": true, "people_manager": true}} {
 		if status, _ := callPasskeys(t, server, fiber.MethodPut, "/"+uuid.NewString(), body); status != fiber.StatusBadRequest {

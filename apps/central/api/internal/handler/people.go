@@ -127,8 +127,15 @@ func (h *PeopleHandler) editsGroups(c *fiber.Ctx) error {
 	return c.Next()
 }
 
-// addToGroup handles PUT /api/v1/people/:id/groups/:group.
-func (h *PeopleHandler) addToGroup(c *fiber.Ctx) error { return h.setGroup(c, true) }
+// addToGroup handles PUT /api/v1/people/:id/groups/:group. An application may
+// give a group's members a great deal, so it needs a recent sign-in, as naming a
+// manager does; taking someone out does not, as suspending them does not.
+func (h *PeopleHandler) addToGroup(c *fiber.Ctx) error {
+	if !signedInRecently(c) {
+		return refuseStaleSignIn(c, "Sign in again to put someone in a group.")
+	}
+	return h.setGroup(c, true)
+}
 
 // removeFromGroup handles DELETE /api/v1/people/:id/groups/:group.
 func (h *PeopleHandler) removeFromGroup(c *fiber.Ctx) error { return h.setGroup(c, false) }

@@ -142,6 +142,19 @@ describe('PeoplePage', () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(before))
   })
 
+  it('offers a new sign-in when putting someone in a group needs one', async () => {
+    organization = { ...organization, edits_groups: true }
+    server.use(http.get(`${API}/people/groups`, () => HttpResponse.json({ groups: [{ id: 'g2', name: 'Design' }], total: 1 })))
+    people = [person('ann', { name: 'Ann' })]
+    answers('put', '/ann/groups/g2', () => problem(401, 'insufficient_user_authentication'))
+    render(<PeoplePage />)
+    await row('Ann')
+    await choose('Ann', 'Groups')
+    await user.click(await screen.findByRole('checkbox', { name: 'Design' }))
+    expect(await screen.findByRole('button', { name: 'Sign in again' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Design' })).not.toBeChecked()
+  })
+
   it('invites with the only application, without asking which', async () => {
     answers('post', '/invitations', () => HttpResponse.json({ message: 'ok' }, { status: 201 }))
     render(<PeoplePage />)

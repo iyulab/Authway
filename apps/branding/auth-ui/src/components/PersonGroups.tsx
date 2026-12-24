@@ -19,8 +19,9 @@ const SHOWN = 20
 export const PersonGroups: React.FC<{
   person: { id: string; groups?: PersonGroup[] }
   call: (path: string, init?: RequestInit) => Promise<Response>
-}> = ({ person, call }) => {
-  const { t } = useTranslation(['people', 'common'])
+  signIn: () => void
+}> = ({ person, call, signIn }) => {
+  const { t } = useTranslation(['people', 'common', 'auth'])
   const [mine, setMine] = useState(() => new Set((person.groups ?? []).map((g) => g.id)))
   // Listed first whatever the search finds: the person's groups when this
   // opened and those ticked in a search, so that a cleared box can be ticked again.
@@ -30,6 +31,7 @@ export const PersonGroups: React.FC<{
   const [found, setFound] = useState<{ groups: PersonGroup[]; total: number } | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [needsSignIn, setNeedsSignIn] = useState(false)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 250)
@@ -66,7 +68,9 @@ export const PersonGroups: React.FC<{
       const res = await call(`/api/v1/people/${person.id}/groups/${g.id}`, { method: into ? 'PUT' : 'DELETE' })
       if (!res.ok) {
         set(!into)
-        setError(problemMessage(await refusal(res), t('common:errorOccurred')))
+        const problem = await refusal(res)
+        if (problem.code === 'insufficient_user_authentication') setNeedsSignIn(true)
+        else setError(problemMessage(problem, t('common:errorOccurred')))
       }
     } catch {
       set(!into)
@@ -91,6 +95,14 @@ export const PersonGroups: React.FC<{
         onChange={(e) => setText(e.target.value)}
         className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm"
       />
+      {needsSignIn && (
+        <div role="alert" className="mt-2 text-sm text-gray-700">
+          {t('people:signInAgain')}{' '}
+          <button type="button" className="font-medium text-blue-700 underline" onClick={signIn}>
+            {t('auth:account.signInAgainButton')}
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-red-700">
           {error}

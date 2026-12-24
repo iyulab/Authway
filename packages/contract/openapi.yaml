@@ -1215,6 +1215,10 @@ paths:
       tags: [account]
       operationId: addPersonToGroup
       summary: Put a person in a group of the tenant
+      description: |
+        Needs a recent sign-in (`401 insufficient_user_authentication`), as an
+        application may give a group's members a great deal. Taking a person out
+        does not.
       security: [{ userToken: [] }]
       responses:
         '204': { description: They are in it }

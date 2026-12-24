@@ -475,7 +475,7 @@ present only for a manager, tells your application whether to show the link.
 - The last active manager stays: suspending, deleting or unmarking them there,
   or deleting their own account, is `409 last_people_manager` until another is
   named. An administrator is not held to this.
-- Deleting a person and changing who manages people need a recent sign-in.
+- Deleting a person, changing who manages people and putting someone in a group need a recent sign-in.
 - Each act is in the tenant's audit log with the manager as the actor.
 - The page shows the [groups](groups.md) a person is in. A manager changes them
   only where the tenant's setting `people_managers_edit_groups` is on (console:

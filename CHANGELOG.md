@@ -65,7 +65,8 @@
   in and, where the tenant sets `people_managers_edit_groups` (console:
   Settings; off by default), puts people in them and takes them out
   (`/api/v1/people/{id}/groups/{group}`). An application may give a group a
-  great deal, so being a people manager alone does not allow it.
+  great deal, so being a people manager alone does not allow it, and putting
+  someone in one needs a recent sign-in.
 - **Users are searched, not just looked up** — `POST /api/v1/users/search`
   takes `text`, some of a name or an address, in pages, as well as a whole
   `email`; its answer says how many there are (`total`). The console's user list

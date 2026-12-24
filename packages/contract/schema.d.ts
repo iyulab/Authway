@@ -945,7 +945,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put a person in a group of the tenant */
+        /**
+         * Put a person in a group of the tenant
+         * @description Needs a recent sign-in (`401 insufficient_user_authentication`), as an
+         *     application may give a group's members a great deal. Taking a person out
+         *     does not.
+         */
         put: operations["addPersonToGroup"];
         post?: never;
         /** Take a person out of a group of the tenant */

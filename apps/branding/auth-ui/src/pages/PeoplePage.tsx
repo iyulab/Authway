@@ -413,7 +413,7 @@ const PeoplePage: React.FC = () => {
             reload()
           }}
         >
-          <PersonGroups person={grouping} call={call} />
+          <PersonGroups person={grouping} call={call} signIn={() => void client!.loginWithRedirect({ prompt: 'login' })} />
           <div className="mt-5 flex justify-end">
             <button
               type="button"
