@@ -6,6 +6,10 @@
       "/*.{css,scss,js,png,jpg,jpeg,gif,svg,ico,woff,woff2,ttf,eot}"
     ]
   },
+  "globalHeaders": {
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Frame-Options": "DENY"
+  },
   "routes": [
     {
       "route": "/config.js",

@@ -42,6 +42,8 @@
 	redir /console /console/
 	handle_path /console/* {
 		root * /srv/console
+		header Content-Security-Policy "frame-ancestors 'none'"
+		header Referrer-Policy "same-origin"
 		try_files {path} /index.html
 		file_server
 	}
@@ -49,6 +51,8 @@
 	# Everything else is the login UI (sign-in, consent, account, …).
 	handle {
 		root * /srv/ui
+		header Content-Security-Policy "frame-ancestors 'none'"
+		header Referrer-Policy "same-origin"
 		try_files {path} /index.html
 		file_server
 	}

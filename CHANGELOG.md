@@ -63,6 +63,18 @@
   domain's screen. `deploy/cloudflare/console/` serves the console under
   `/console` of another host.
 
+### Security
+
+- **Another site cannot show the sign-in, consent or console screens in a
+  frame** — the static hosts served them without saying so, and a page that lays
+  its own over a framed consent screen can have a person approve what they do
+  not see. Azure Static Web Apps, Cloudflare Pages, the container images, the
+  on-premises proxy and Authway.NET now answer `frame-ancestors 'none'`,
+  and `Referrer-Policy: same-origin`, so that the token in the address a mailed
+  link opens is told to no other site. A login screen you host yourself needs
+  the headers too. Silent sign-in in a hidden
+  frame (`prompt=none`) shows no screen and is not affected.
+
 ### Changed
 
 - **An invitation link handed over does not prove the address.** An Authway.NET

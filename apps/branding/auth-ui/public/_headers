@@ -1,2 +1,7 @@
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  Referrer-Policy: same-origin
+  Strict-Transport-Security: max-age=15552000
 /config.js
   Cache-Control: no-cache
