@@ -128,8 +128,19 @@ func TestResetPassword_FirstProofRemovesWhatWasAddedBefore(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			db, u, users, repo := resetFixture(t)
 			link(t, db, u)
-			if err := db.Exec(`UPDATE users SET email_verified = ? WHERE id = ?`, proved, u.ID).Error; err != nil {
-				t.Fatal(err)
+			clientID, app := "app-"+uuid.NewString()[:8], uuid.New()
+			for _, s := range []struct {
+				sql  string
+				args []any
+			}{
+				{`UPDATE users SET email_verified = ?, totp_enabled = true, totp_secret = 'sealed' WHERE id = ?`, []any{proved, u.ID}},
+				{`INSERT INTO clients (id, tenant_id, client_id, name) VALUES (?, ?, ?, 'App')`, []any{app, u.TenantID, clientID}},
+				{`INSERT INTO sign_in_tickets (id, user_id, client_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, now() + interval '1 hour', now())`, []any{uuid.New(), u.ID, clientID, uuid.NewString()}},
+				{`INSERT INTO delegation_grants (id, tenant_id, user_id, client_id, scopes, handle_hash, created_at) VALUES (?, ?, ?, ?, '{}', ?, now())`, []any{uuid.New(), u.TenantID, u.ID, app, uuid.NewString()}},
+			} {
+				if err := db.Exec(s.sql, s.args...).Error; err != nil {
+					t.Fatalf("%s: %v", s.sql, err)
+				}
 			}
 			reset, err := repo.CreatePasswordReset(u.ID, "")
 			if err != nil {
@@ -154,8 +165,17 @@ func TestResetPassword_FirstProofRemovesWhatWasAddedBefore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !after.EmailVerified || kept != proved {
-				t.Errorf("verified %v, provider account kept %v; want verified and kept %v", after.EmailVerified, kept, proved)
+			if !after.EmailVerified || kept != proved || after.TOTPEnabled != proved {
+				t.Errorf("verified %v, provider account kept %v, second factor %v; want verified and the rest %v", after.EmailVerified, kept, after.TOTPEnabled, proved)
+			}
+			for _, left := range []string{`SELECT count(*) FROM sign_in_tickets WHERE user_id = ?`, `SELECT count(*) FROM delegation_grants WHERE user_id = ? AND revoked_at IS NULL`} {
+				var n int64
+				if err := db.Raw(left, u.ID).Scan(&n).Error; err != nil {
+					t.Fatal(err)
+				}
+				if (n > 0) != proved {
+					t.Errorf("%s: %d left, want any: %v", left, n, proved)
+				}
 			}
 		})
 	}
@@ -191,7 +211,7 @@ func TestSendAddressProof(t *testing.T) {
 		"a password":               {account: withPassword, flow: "flow-1", status: 200, answer: map[string]any{"next": "email_sent", "mail": "password_reset"}, mail: []string{"password_reset to " + withPassword.Email}},
 		"a flow waiting for none":  {flow: "flow-1", status: 400},
 		"an unknown flow":          {account: bare, flow: "flow-2", status: 400},
-		"someone signs in already":  {account: inUse, flow: "flow-1", status: 409},
+		"someone signs in already": {account: inUse, flow: "flow-1", status: 409},
 		"an address proved by now": {account: bare, flow: "flow-1", verified: true, status: 200, answer: map[string]any{"next": "form"}},
 	} {
 		t.Run(name, func(t *testing.T) {

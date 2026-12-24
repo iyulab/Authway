@@ -27,7 +27,8 @@
 - **A password reset that first proves an address hands the account over
   whole** — passkeys and provider accounts added before anyone had proved the
   address stayed after the reset, and with them whoever had added them. They
-  are removed now; a reset for an address already proved removes nothing.
+  are removed now, with unused sign-in tickets, delegations and the second
+  factor; a reset for an address already proved removes nothing.
 - **An outage of the authorization server is not a refused token** — when a
   bearer token could not be checked, the administration API and the account API
   answered `401 unauthorized`, which tells a caller to throw the credential

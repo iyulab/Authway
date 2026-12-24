@@ -71,7 +71,8 @@ was used.
    set that password had not proved the address. Whoever used an account before
    its mailbox proved it may be someone else, so nothing of theirs stays: its
    sessions end before the mail goes, and a reset that is the first proof
-   removes the passkeys and provider accounts added until then. An account that
+   removes the passkeys, provider accounts, second factor, unused sign-in tickets
+   and delegations added until then. An account that
    signs in with either is not offered the mail. Otherwise the person signs in to
    the account first and adds the provider account from the account screen. A
    suspended account is refused before anything is linked to it.

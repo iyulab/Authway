@@ -321,12 +321,14 @@ describe('passkeys', () => {
     expect(made.status, await made.clone().text()).toBe(201)
     const { id } = ((await made.json()) as { user: { id: string } }).user
     try {
-      const issued = await provider.admin(`/api/v1/users/${id}/sign-in-tickets`, { method: 'POST', body: JSON.stringify({ client_id: account.clientId }) })
+      const issued = await provider.admin(`/api/v1/users/${id}/sign-in-tickets`, { method: 'POST', body: JSON.stringify({ client_id: app.clientId }) })
       expect(issued.status, await issued.clone().text()).toBe(201)
       const { ticket } = (await issued.json()) as { ticket: string }
-      const before = await provider.continueWithTicket(await provider.startLogin(account), ticket)
+      const before = await provider.continueWithTicket(await provider.startLogin(app), ticket)
       if (before.kind !== 'code') throw new Error(`The ticket did not sign in: ${JSON.stringify(before)}`)
-      await register(new PasskeyDevice(origin), before.tokens.access_token)
+      // The account screen, opened in the same browser, reuses that sign-in.
+      const accountScreen = (await provider.reauthorize(before.browser, account)).access_token
+      await register(new PasskeyDevice(origin), accountScreen)
 
       const post = (path: string, body: unknown) =>
         fetch(`${config.api}/api/v1/email${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -336,7 +338,7 @@ describe('passkeys', () => {
       expect((await post('/reset-password', { token: link.searchParams.get('token'), new_password: password })).status).toBe(200)
 
       // The token from before is dead, and the passkey with it.
-      expect((await fetch(`${config.api}/api/v1/users/passkeys`, { headers: { Authorization: `Bearer ${before.tokens.access_token}` } })).status).toBe(401)
+      expect((await fetch(`${config.api}/api/v1/users/passkeys`, { headers: { Authorization: `Bearer ${accountScreen}` } })).status).toBe(401)
       const after = await provider.login(account, { email, password })
       if (after.kind !== 'code') throw new Error(`The new password did not sign in: ${JSON.stringify(after)}`)
       expect(after.sub).toBe(id)
