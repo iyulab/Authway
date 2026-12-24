@@ -170,6 +170,7 @@ export const AVAILABLE_SCOPES = [
   { value: 'profile' },
   { value: 'email' },
   { value: 'offline_access' },
+  { value: 'groups' },
 ]
 
 /** Whether a client sends its secret — and so may move between these two. */

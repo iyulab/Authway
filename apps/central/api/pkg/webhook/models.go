@@ -32,6 +32,11 @@ const (
 	EventClientCreated       EventType = "client.created"
 	EventClientUpdated       EventType = "client.updated"
 	EventClientDeleted       EventType = "client.deleted"
+	EventGroupCreated        EventType = "group.created"
+	EventGroupUpdated        EventType = "group.updated"
+	EventGroupDeleted        EventType = "group.deleted"
+	EventGroupMemberAdded    EventType = "group.member_added"
+	EventGroupMemberRemoved  EventType = "group.member_removed"
 	EventTypeTest            EventType = "test"
 
 	// EventAll subscribes a webhook to every event.
@@ -57,6 +62,11 @@ var Events = []struct {
 	{EventClientCreated, "An OAuth client was registered"},
 	{EventClientUpdated, "An OAuth client was changed"},
 	{EventClientDeleted, "An OAuth client was deleted"},
+	{EventGroupCreated, "A group of the tenant's people was created"},
+	{EventGroupUpdated, "A group was renamed or described"},
+	{EventGroupDeleted, "A group was deleted, and with it who was in it"},
+	{EventGroupMemberAdded, "A user was added to a group"},
+	{EventGroupMemberRemoved, "A user was removed from a group"},
 	{EventTypeTest, "Sent by the test endpoint"},
 	{EventAll, "Every event"},
 }

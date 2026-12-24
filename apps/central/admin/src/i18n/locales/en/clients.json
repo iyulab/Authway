@@ -118,7 +118,8 @@
       "openid": "OpenID Connect",
       "profile": "Profile",
       "email": "Email",
-      "offline_access": "Offline Access"
+      "offline_access": "Offline Access",
+      "groups": "Groups"
     },
     "tokenStrategies": {
       "default": "Default (inherit server setting)",

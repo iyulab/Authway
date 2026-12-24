@@ -18,6 +18,7 @@ import (
 	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/email"
+	"authway/apps/central/api/pkg/group"
 	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/m2m"
@@ -290,6 +291,7 @@ func mappedModels() []any {
 		&webhook.Webhook{}, &webhook.WebhookDelivery{},
 		&terms.Document{}, &terms.Acceptance{},
 		&m2m.Resource{}, &m2m.Policy{}, &m2m.Client{}, &clientdoc.StoredPolicy{},
+		&group.Record{}, &group.Membership{},
 		&delegation.Grant{}, &delegation.SigningKey{}, &delegation.Approval{},
 		&console.Membership{},
 		&console.SupportAccess{},

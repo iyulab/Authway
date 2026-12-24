@@ -40,6 +40,7 @@ covered in the CHANGELOG rather than a dedicated guide for now:
 - **[The User's Own Account](./api/account.md)** - Reading the profile and deleting the account with the user's access token; the recent sign-in requirement
 - **[What Authway keeps about a user](./data-facts.md)** - What is stored, for how long, what leaves Authway, and what deleting an account removes
 - **[Errors](./api/errors.md)** - Problem details (RFC 9457): `detail` to show, `code` to branch on
+- **[Groups](./api/groups.md)** - Groups of a tenant's people, told to its applications
 - **[Webhooks](./api/webhooks.md)** - Events, payloads, signatures, deliveries
 - **[Login, Consent and Logout Flows](./api/login-flows.md)** - The contract a login screen uses: flow ids, sign-in methods, magic links, capabilities
 

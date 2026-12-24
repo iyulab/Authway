@@ -2180,7 +2180,10 @@ paths:
         `admin.m2m-clients:write` (issue, list and revoke machine-to-machine
         clients for the tenant's own APIs) and `admin.invitations:write`
         (invite people into the tenant, naming only its own applications, and
-        list, read, resend and revoke the invitations).
+        list, read, resend and revoke the invitations), `admin.groups:read`
+        (the tenant's groups and the ids of who is in them) and
+        `admin.groups:write` (create, rename and delete groups, add and remove
+        members).
         A call that names another tenant is answered as for one that does not
         exist (404 not_found). The secret is in this answer only.
       security: [{ adminKey: [] }]
@@ -2196,7 +2199,7 @@ paths:
                 scopes:
                   type: array
                   minItems: 1
-                  items: { type: string, enum: [admin.clients:write, admin.claims:write, admin.terms:write, admin.users:read, admin.users:write, admin.audit:read, admin.m2m-clients:write, admin.invitations:write] }
+                  items: { type: string, enum: [admin.clients:write, admin.claims:write, admin.terms:write, admin.users:read, admin.users:write, admin.audit:read, admin.m2m-clients:write, admin.invitations:write, admin.groups:read, admin.groups:write] }
       responses:
         '201':
           description: Issued
@@ -2260,6 +2263,226 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/groups:
+    get:
+      tags: [admin]
+      operationId: listGroups
+      summary: The tenant's groups
+      description: |
+        A group is a named set of the tenant's accounts, said once for all of
+        its applications; what a group may do in an application is the
+        application's to decide. By name.
+
+        Callable by the tenant's service credential (scope
+        `admin.groups:read`), which acts in its own tenant, or by an
+        administrator naming the tenant (`X-Tenant-ID`). Offered when
+        capabilities.groups is true.
+      security: [{ adminKey: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups, total, limit, offset]
+                properties:
+                  groups: { type: array, items: { $ref: '#/components/schemas/Group' } }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin]
+      operationId: createGroup
+      summary: Create a group
+      description: |
+        A name is unique in the tenant regardless of case (`409
+        group_name_taken`), and a tenant has at most 1,000 groups (`409
+        groups_full`). Callable as `listGroups` is, with the scope
+        `admin.groups:write`.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/groups/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getGroup
+      summary: One group of the tenant
+      description: A group of another tenant answers 404, as one that does not exist.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      operationId: updateGroup
+      summary: Rename or describe a group
+      description: |
+        What the body leaves out stays. The id does not change, so renaming
+        breaks nothing that refers to the group.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The group as it is now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: deleteGroup
+      summary: Delete a group
+      description: |
+        Its members are no longer in it, which `group.deleted` alone says: no
+        `group.member_removed` is sent for each. The id is never used again.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/groups/{id}/members:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listGroupMembers
+      summary: Who is in a group
+      description: |
+        In the order they were added. A service credential is answered ids
+        alone; it reads who they are with the scope `admin.users:read`.
+      security: [{ adminKey: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members, total, limit, offset]
+                properties:
+                  members: { type: array, items: { $ref: '#/components/schemas/GroupMember' } }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/groups/{id}/members/{user_id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: user_id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [admin]
+      operationId: addGroupMember
+      summary: Add an account to a group
+      description: |
+        An account that is in the group already answers 204 again and changes
+        nothing, so the call can be repeated. An account of another tenant
+        answers 404.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: The account is in the group }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: removeGroupMember
+      summary: Take an account out of a group
+      description: An account that is not in the group answers 204 and changes nothing.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: The account is not in the group }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/{id}/groups:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listUserGroups
+      summary: The groups an account is in
+      description: |
+        All of them, by name - also for an account whose tokens say
+        `groups_overage`. Callable as `listGroups` is.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups: { type: array, items: { $ref: '#/components/schemas/Group' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/m2m-clients:
     post:
@@ -5101,6 +5324,33 @@ components:
             body, or as HTTP Basic credentials (RFC 6749 §2.3.1). The other way
             is refused.
 
+    Group:
+      description: |
+        A named set of the tenant's accounts. An application whose client is
+        registered for the scope `groups` and asks for it gets the claim
+        `groups` in the ID token, the access token and userinfo: the ids of
+        the person's groups at the authorization, an empty list for a person
+        in none. A person in more than 50 gets `groups_overage: true` instead,
+        and the application's backend reads them (listUserGroups).
+      type: object
+      required: [id, name, description, member_count, created_at, updated_at]
+      properties:
+        id: { type: string, description: Never changes and is never used again. }
+        name: { type: string }
+        description: { type: string }
+        member_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    GroupMember:
+      type: object
+      required: [id, added_at]
+      properties:
+        id: { type: string, description: The account's id. }
+        email: { type: string, description: For an administrator only. }
+        name: { type: string, description: 'For an administrator only, when the account has one.' }
+        added_at: { type: string, format: date-time }
+
     M2MClient:
       type: object
       required: [id, client_id, name, audience, scopes, metadata, token_endpoint_auth_method, issued_by, expires_at, revoked_at, created_at]
@@ -5804,7 +6054,8 @@ components:
       type: string
       enum: [user.created, user.updated, user.deleted, user.login, user.logout, user.password_changed,
              user.mfa_enabled, user.mfa_disabled, user.suspended, user.reactivated,
-             client.created, client.updated, client.deleted, test, '*']
+             client.created, client.updated, client.deleted,
+             group.created, group.updated, group.deleted, group.member_added, group.member_removed, test, '*']
 
     WebhookEventPayload:
       description: |
@@ -5824,6 +6075,16 @@ components:
           properties:
             resource: { $ref: '#/components/schemas/WebhookEventRef' }
             actor: { $ref: '#/components/schemas/WebhookEventRef' }
+            group:
+              description: What the group is called, in group.created, group.updated and group.deleted.
+              type: object
+              required: [name, description]
+              properties:
+                name: { type: string }
+                description: { type: string }
+            member:
+              description: The account, in group.member_added and group.member_removed.
+              $ref: '#/components/schemas/WebhookEventRef'
 
     WebhookEventRef:
       description: |
@@ -5835,7 +6096,7 @@ components:
         type:
           type: string
           description: |
-            For a resource, user or client. For an actor, the audit log's
+            For a resource, user, client or group. For an actor, the audit log's
             actor_type: user, api_key, admin_session, service_client or system.
         id: { type: string }
 
@@ -6295,6 +6556,12 @@ components:
             An administrator registers webhooks that are told of the events of
             the tenant (`/api/v1/webhooks`, Standard Webhooks). Absent or false
             where they are not offered: the routes answer 404.
+          type: boolean
+        groups:
+          description: |
+            A tenant names groups of its people (/api/v1/groups), and a client
+            that asks for the scope `groups` gets a person's in the tokens.
+            Absent means false.
           type: boolean
         client_provider_apps:
           description: |

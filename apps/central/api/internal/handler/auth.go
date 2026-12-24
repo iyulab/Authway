@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"authway/apps/central/api/internal/hydra"
@@ -13,6 +14,7 @@ import (
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/group"
 	"authway/apps/central/api/pkg/mfa"
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passkey"
@@ -60,6 +62,15 @@ type AuthHandler struct {
 	// people keeps a tenant's last people manager from deleting their own
 	// account (KeepsAPeopleManager).
 	people *user.People
+	// groupClaims are what a token says of an account's groups (TellsGroups);
+	// nil says nothing.
+	groupClaims func(ctx context.Context, tenantID, userID uuid.UUID) (map[string]any, error)
+}
+
+// TellsGroups puts a person's groups in the tokens of a client granted the
+// scope for them.
+func (h *AuthHandler) TellsGroups(claimsOf func(ctx context.Context, tenantID, userID uuid.UUID) (map[string]any, error)) {
+	h.groupClaims = claimsOf
 }
 
 // KeepsAPeopleManager has DeleteMe refuse the only active people manager of a
@@ -512,6 +523,27 @@ func (h *AuthHandler) storedClaims(c *fiber.Ctx, u *user.User) claims.ClaimMap {
 	return stored
 }
 
+// consentSession is what the tokens of a consent say about u: the stored
+// claims, the issuer's on top, and u's groups when their scope is granted. When
+// the groups cannot be read the tokens do not mention them, which an
+// application can tell from a person who is in none.
+func (h *AuthHandler) consentSession(c *fiber.Ctx, consentReq *hydra.ConsentRequest, u *user.User, granted []string, handle string) *hydra.ConsentSession {
+	stored, issued := h.storedClaims(c, u), issuedFor(u)
+	access, id := issued.AccessToken(stored), issued.IDToken(stored)
+	if h.groupClaims != nil && slices.Contains(granted, group.Scope) {
+		groups, err := h.groupClaims(c.Context(), u.TenantID, u.ID)
+		if err != nil {
+			h.logger.Error("Failed to read a user's groups for consent", zap.String("user_id", u.ID.String()), zap.Error(err))
+		}
+		maps.Copy(access, groups)
+		maps.Copy(id, groups)
+	}
+	return &hydra.ConsentSession{
+		AccessToken: withSession(access, h.authentications, consentReq.LoginSessionID, consentReq.Subject),
+		IDToken:     idTokenWith(id, handle),
+	}
+}
+
 // GetConsentFlow tells the consent screen what to do with a consent flow:
 // {"next":"redirect","redirect_to":…} when no question needs asking (the
 // client skips consent, a silent or single-sign-on login),
@@ -623,8 +655,6 @@ func (h *AuthHandler) consentWithoutQuestion(c *fiber.Ctx, challenge string, con
 		zap.Bool("client_skips_consent", skipsQuestion),
 		zap.String("challenge", challenge[:min(50, len(challenge))]+"..."))
 
-	userClaims := h.storedClaims(c, user)
-	issued := issuedFor(user)
 	handle, granted, err := h.delegationFor(c, consentReq, user, consentReq.RequestedScope)
 	if err != nil {
 		return "", false, err
@@ -639,10 +669,7 @@ func (h *AuthHandler) consentWithoutQuestion(c *fiber.Ctx, challenge string, con
 		GrantAccessTokenAudience: grantedAudience(consentReq),
 		Remember:                 true,
 		RememberFor:              int(rememberFor.Seconds()),
-		Session: &hydra.ConsentSession{
-			AccessToken: withSession(issued.AccessToken(userClaims), h.authentications, consentReq.LoginSessionID, consentReq.Subject),
-			IDToken:     idTokenWith(issued.IDToken(userClaims), handle),
-		},
+		Session:                  h.consentSession(c, consentReq, user, granted, handle),
 	})
 	if err != nil {
 		return "", false, err
@@ -687,8 +714,6 @@ func (h *AuthHandler) AcceptConsent(c *fiber.Ctx) error {
 		return apierror.Refuse(c, 500, apierror.CodeForStatus(500), "Failed to get user information")
 	}
 
-	userClaims := h.storedClaims(c, user)
-	issued := issuedFor(user)
 	handle, granted, err := h.delegationFor(c, consentReq, user, grantedOf(req.GrantScope, consentReq.RequestedScope))
 	if err != nil {
 		h.logger.Error("Failed to grant a delegation", zap.Error(err))
@@ -702,10 +727,7 @@ func (h *AuthHandler) AcceptConsent(c *fiber.Ctx) error {
 		GrantAccessTokenAudience: audience,
 		Remember:                 req.Remember,
 		RememberFor:              0, // until revoked
-		Session: &hydra.ConsentSession{
-			AccessToken: withSession(issued.AccessToken(userClaims), h.authentications, consentReq.LoginSessionID, consentReq.Subject),
-			IDToken:     idTokenWith(issued.IDToken(userClaims), handle),
-		},
+		Session:                  h.consentSession(c, consentReq, user, granted, handle),
 	}
 
 	// Log detailed consent request data

@@ -44,6 +44,13 @@ var allowedScopes = map[string]bool{
 	// own users needs, without the administration key at runtime. An
 	// invitation may only name one of the tenant's own applications.
 	"admin.invitations:write": true,
+	// Read the tenant's groups and who is in them (GET /api/v1/groups/*,
+	// /api/v1/users/{id}/groups). Apart from admin.users:*: a credential that
+	// invites people cannot put them where an application gives them more.
+	"admin.groups:read": true,
+	// Create, rename and delete the tenant's groups, and add and remove their
+	// members.
+	"admin.groups:write": true,
 }
 
 // The grant_types a scoped-service-authenticated client-creation request may
@@ -56,7 +63,7 @@ var allowedScopes = map[string]bool{
 
 type CreateServiceClientRequest struct {
 	Name   string   `json:"name" validate:"required"`
-	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write admin.invitations:write"`
+	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write admin.invitations:write admin.groups:read admin.groups:write"`
 }
 
 type ClientCredentials struct {

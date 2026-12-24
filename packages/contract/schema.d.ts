@@ -1704,7 +1704,10 @@ export interface paths {
          *     `admin.m2m-clients:write` (issue, list and revoke machine-to-machine
          *     clients for the tenant's own APIs) and `admin.invitations:write`
          *     (invite people into the tenant, naming only its own applications, and
-         *     list, read, resend and revoke the invitations).
+         *     list, read, resend and revoke the invitations), `admin.groups:read`
+         *     (the tenant's groups and the ids of who is in them) and
+         *     `admin.groups:write` (create, rename and delete groups, add and remove
+         *     members).
          *     A call that names another tenant is answered as for one that does not
          *     exist (404 not_found). The secret is in this answer only.
          */
@@ -1733,6 +1736,147 @@ export interface paths {
          * @description Its tokens stop working at once. A credential of another tenant is 404.
          */
         delete: operations["revokeServiceClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's groups
+         * @description A group is a named set of the tenant's accounts, said once for all of
+         *     its applications; what a group may do in an application is the
+         *     application's to decide. By name.
+         *
+         *     Callable by the tenant's service credential (scope
+         *     `admin.groups:read`), which acts in its own tenant, or by an
+         *     administrator naming the tenant (`X-Tenant-ID`). Offered when
+         *     capabilities.groups is true.
+         */
+        get: operations["listGroups"];
+        put?: never;
+        /**
+         * Create a group
+         * @description A name is unique in the tenant regardless of case (`409
+         *     group_name_taken`), and a tenant has at most 1,000 groups (`409
+         *     groups_full`). Callable as `listGroups` is, with the scope
+         *     `admin.groups:write`.
+         */
+        post: operations["createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One group of the tenant
+         * @description A group of another tenant answers 404, as one that does not exist.
+         */
+        get: operations["getGroup"];
+        /**
+         * Rename or describe a group
+         * @description What the body leaves out stays. The id does not change, so renaming
+         *     breaks nothing that refers to the group.
+         */
+        put: operations["updateGroup"];
+        post?: never;
+        /**
+         * Delete a group
+         * @description Its members are no longer in it, which `group.deleted` alone says: no
+         *     `group.member_removed` is sent for each. The id is never used again.
+         */
+        delete: operations["deleteGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Who is in a group
+         * @description In the order they were added. A service credential is answered ids
+         *     alone; it reads who they are with the scope `admin.users:read`.
+         */
+        get: operations["listGroupMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add an account to a group
+         * @description An account that is in the group already answers 204 again and changes
+         *     nothing, so the call can be repeated. An account of another tenant
+         *     answers 404.
+         */
+        put: operations["addGroupMember"];
+        post?: never;
+        /**
+         * Take an account out of a group
+         * @description An account that is not in the group answers 204 and changes nothing.
+         */
+        delete: operations["removeGroupMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The groups an account is in
+         * @description All of them, by name - also for an account whose tokens say
+         *     `groups_overage`. Callable as `listGroups` is.
+         */
+        get: operations["listUserGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3098,6 +3242,35 @@ export interface components {
              */
             token_endpoint_auth_method: "client_secret_post" | "client_secret_basic";
         };
+        /**
+         * @description A named set of the tenant's accounts. An application whose client is
+         *     registered for the scope `groups` and asks for it gets the claim
+         *     `groups` in the ID token, the access token and userinfo: the ids of
+         *     the person's groups at the authorization, an empty list for a person
+         *     in none. A person in more than 50 gets `groups_overage: true` instead,
+         *     and the application's backend reads them (listUserGroups).
+         */
+        Group: {
+            /** @description Never changes and is never used again. */
+            id: string;
+            name: string;
+            description: string;
+            member_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        GroupMember: {
+            /** @description The account's id. */
+            id: string;
+            /** @description For an administrator only. */
+            email?: string;
+            /** @description For an administrator only, when the account has one. */
+            name?: string;
+            /** Format: date-time */
+            added_at: string;
+        };
         M2MClient: {
             id: string;
             /** @description What the client authenticates with; the `sub` and `client_id` of its tokens. */
@@ -3715,7 +3888,7 @@ export interface components {
          *     lists only the events it sends.
          * @enum {string}
          */
-        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "test" | "*";
+        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "group.created" | "group.updated" | "group.deleted" | "group.member_added" | "group.member_removed" | "test" | "*";
         /**
          * @description The JSON body of a delivery. `id` is unique per event and the same on
          *     every retry of it. `data` names what the event is about and who caused
@@ -3731,6 +3904,13 @@ export interface components {
             data: {
                 resource?: components["schemas"]["WebhookEventRef"];
                 actor?: components["schemas"]["WebhookEventRef"];
+                /** @description What the group is called, in group.created, group.updated and group.deleted. */
+                group?: {
+                    name: string;
+                    description: string;
+                };
+                /** @description The account, in group.member_added and group.member_removed. */
+                member?: components["schemas"]["WebhookEventRef"];
             };
         };
         /**
@@ -3739,7 +3919,7 @@ export interface components {
          */
         WebhookEventRef: {
             /**
-             * @description For a resource, user or client. For an actor, the audit log's
+             * @description For a resource, user, client or group. For an actor, the audit log's
              *     actor_type: user, api_key, admin_session, service_client or system.
              */
             type: string;
@@ -4169,6 +4349,12 @@ export interface components {
              *     where they are not offered: the routes answer 404.
              */
             webhooks?: boolean;
+            /**
+             * @description A tenant names groups of its people (/api/v1/groups), and a client
+             *     that asks for the scope `groups` gets a person's in the tokens.
+             *     Absent means false.
+             */
+            groups?: boolean;
             /**
              * @description An application carries the credentials of its own social-provider
              *     apps (`google_oauth_enabled`, `google_client_id`, … on the client),
@@ -6704,7 +6890,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write" | "admin.invitations:write")[];
+                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write" | "admin.invitations:write" | "admin.groups:read" | "admin.groups:write")[];
                 };
             };
         };
@@ -6744,6 +6930,266 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["Group"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The group as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listGroupMembers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        members: components["schemas"]["GroupMember"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is in the group */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removeGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is not in the group */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUserGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["Group"][];
+                    };
+                };
+            };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];

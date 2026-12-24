@@ -27,6 +27,8 @@ tenant.
 | `admin.audit:read` | Reading its tenant's audit log: `GET /api/v1/audit/logs` (and `/{id}`), `/audit/users/{userId}/activity`, `/audit/security`, `/audit/summary`, `/audit/actions`. Purging it stays with the admin API. |
 | `admin.m2m-clients:write` | Issuing, listing and revoking machine-to-machine clients for its tenant's own APIs — the credentials that call the tenant's own services, not Authway: `POST`, `GET` and `DELETE` on `/api/v1/m2m-clients`. Only within what an administrator registered for the tenant; see [m2m-clients.md](m2m-clients.md). |
 | `admin.invitations:write` | Inviting people into its tenant — what an application that admits its own users needs, without the administration key in its runtime: `POST /api/v1/invitations` (a `client_id` may name only one of the tenant's own applications, otherwise `400 unknown_client`), and `GET`, `DELETE` and `POST …/resend` on `/api/v1/invitations` and `/api/v1/invitations/{id}`. The invitation names no inviter; creating, resending and revoking are recorded in the audit log (`invitation.created`, `invitation.resent`, `invitation.revoked`) with the credential as actor. One credential may send or resend 100 invitations an hour (`AUTHWAY_LIMITS_INVITATIONS_PER_HOUR`), then `429`. |
+| `admin.groups:read` | Reading its tenant's groups, the ids of who is in them, and the groups an account is in — see [groups.md](groups.md). |
+| `admin.groups:write` | Creating, renaming and deleting its tenant's groups, and adding and removing their members. `admin.users:write` does not reach groups, nor the reverse. |
 
 The scopes that count are the ones granted when the service client was
 provisioned (section 1). A valid credential calling an endpoint whose scope

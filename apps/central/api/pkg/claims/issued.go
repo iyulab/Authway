@@ -24,6 +24,7 @@ var reserved = map[string]struct{}{
 	"ext": {},
 	// What Authway asserts about the user.
 	"tenant_id": {}, "email": {}, "email_verified": {}, "name": {}, "account_kind": {}, "people_manager": {},
+	"groups": {}, "groups_overage": {},
 	// The handle of a delegation the user granted the client (ID token).
 	"delegation_grant": {},
 }

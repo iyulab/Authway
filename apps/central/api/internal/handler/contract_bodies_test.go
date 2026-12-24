@@ -15,6 +15,7 @@ import (
 	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/email"
+	"authway/apps/central/api/pkg/group"
 	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/m2m"
@@ -74,6 +75,8 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"PUT /api/v1/tenants/{id}/client-metadata-policy", clientdoc.Policy{}},
 		{"POST /api/v1/tenants/{id}/login-domains", logindomain.AddRequest{}},
 		{"POST /api/v1/m2m-clients", m2m.IssueRequest{}},
+		{"POST /api/v1/groups", group.CreateRequest{}},
+		{"PUT /api/v1/groups/{id}", group.UpdateRequest{}},
 		{"POST /api/v1/clients", client.CreateClientRequest{}},
 		{"PUT /api/v1/clients/{id}", client.UpdateClientRequest{}},
 		{"POST /api/v1/webhooks", webhook.CreateWebhookRequest{}},

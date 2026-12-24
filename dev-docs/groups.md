@@ -2,7 +2,7 @@
 
 **Question:** how do the applications of one tenant share one answer to "who is
 in the development team", and learn when it changes?
-**Level:** L3 · **Status:** designed, not built · **Source:** this page
+**Level:** L3 · **Status:** the API, the scope and claim, and the events are built in the multi-tenant edition; the screens and the single-tenant edition are not · **Source:** this page
 
 A tenant with two applications keeps the same team twice. When a person moves or
 leaves, each application has to be told, and the one that was forgotten goes on
@@ -68,6 +68,8 @@ flowchart LR
 - `admin.users:write` does not reach groups, nor the reverse: a credential that
   invites people cannot put them where an application gives them more.
 - Every change is in the audit log with its actor.
+- A service credential is answered the members' ids. Who they are it reads with
+  `admin.users:read`.
 
 ## In a token
 
@@ -83,6 +85,8 @@ flowchart LR
 - The claim says what was so at the authorization. Tokens refreshed later keep
   it, like stored claims. An application that has to know sooner listens to the
   events.
+- When the groups cannot be read, the tokens carry neither claim: not told, which
+  is not the same as in no group.
 - `groups` and `groups_overage` become reserved: a stored claim of that name is
   no longer issued.
 

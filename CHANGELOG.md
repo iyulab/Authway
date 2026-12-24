@@ -47,6 +47,16 @@
   address may be in (`signup_domains` in the login form's answer, from the
   tenant's `allowed_domains`). A login screen of your own needs nothing: the
   field is an addition.
+- **Groups of a tenant's people** — two applications of one tenant each kept
+  the same team, and the one that was not told went on showing what it should
+  not. A tenant's backend (`admin.groups:read`, `admin.groups:write`) or an
+  administrator now keeps groups at `/api/v1/groups`; an application whose
+  client has the scope `groups` gets the ids of a person's in the tokens, at
+  most 50 (`groups_overage` past that); and `group.*` webhook events say when
+  one changes. See `docs/api/groups.md`. `groups` and `groups_overage` are
+  reserved claims now: a stored claim of either name is no longer issued. The
+  authorization server's settings change (`configs/hydra.shared.env`): publish
+  it too.
 - **The console at more than one address** — `AUTHWAY_APP_CONSOLE_URL` takes
   several addresses, separated by commas, and a sign-in returns to the one it
   began at. At a login domain the system tenant has proved, it opens on that

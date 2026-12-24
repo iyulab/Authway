@@ -75,5 +75,5 @@ silent renewal use `prompt=none`.
   access token.
 
 Authway's own claims (`tenant_id`, `email`, `name`, `email_verified`,
-`account_kind`, `people_manager`) are
+`account_kind`, `people_manager`, `groups`, `groups_overage`) are
 always Authway's: a stored claim never replaces them.

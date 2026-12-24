@@ -123,6 +123,8 @@ refused sign-in, for one) sends nothing.
 | `user.mfa_enabled`, `user.mfa_disabled` | A user turns a second factor on or off |
 | `user.suspended`, `user.reactivated` | An administrator suspends a user account, or lifts its suspension |
 | `client.created`, `client.updated`, `client.deleted` | An OAuth client is registered, changed or deleted |
+| `group.created`, `group.updated`, `group.deleted` | A [group](groups.md) is created, renamed or described, or deleted. `data.group` has its `name` and `description` |
+| `group.member_added`, `group.member_removed` | An account is added to a group or removed from it. `data.member` names the account |
 | `test` | `POST /api/v1/webhooks/{id}/test` |
 
 `data` names what the event is about and who caused it:

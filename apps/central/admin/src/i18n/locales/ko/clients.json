@@ -118,7 +118,8 @@
       "openid": "OpenID Connect",
       "profile": "프로필 (profile)",
       "email": "이메일 (email)",
-      "offline_access": "오프라인 접근 (offline_access)"
+      "offline_access": "오프라인 접근 (offline_access)",
+      "groups": "소속 그룹 (groups)"
     },
     "tokenStrategies": {
       "default": "기본값 (서버 설정을 따름)",

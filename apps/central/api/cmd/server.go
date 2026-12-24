@@ -26,6 +26,7 @@ import (
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/email"
 	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/group"
 	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/m2m"
@@ -432,6 +433,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
 	people := user.NewPeople(db)
 	authHandler.KeepsAPeopleManager(people)
+	groups := group.NewStore(db)
+	authHandler.TellsGroups(groups.Claims)
 	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService).NamesPeopleManagers(people)
 	peopleHandler := handler.NewPeopleHandler(people, userService, clientService, newFeatureServices.InvitationHandler, emailHandler, hydraClient, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	mfaHandler := handler.NewMFAHandler(mfaService, userService, zapLogger, newFeatureServices.AuditService, hydraClient)
@@ -709,6 +712,20 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Get("/users/:id", usersReadAuth, userHandler.Get)
 	v1.Put("/users/:id", usersWriteAuth, userHandler.Update)
 	v1.Delete("/users/:id", adminAuth, userHandler.Delete)
+
+	// Groups of a tenant's people, told to its applications (dev-docs/groups.md).
+	groupHandler := group.NewHandler(groups, tenantService, auditService, zapLogger)
+	groupsReadAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:read")
+	groupsWriteAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:write")
+	v1.Get("/groups", groupsReadAuth, groupHandler.List)
+	v1.Post("/groups", groupsWriteAuth, groupHandler.Create)
+	v1.Get("/groups/:id", groupsReadAuth, groupHandler.Get)
+	v1.Put("/groups/:id", groupsWriteAuth, groupHandler.Update)
+	v1.Delete("/groups/:id", groupsWriteAuth, groupHandler.Delete)
+	v1.Get("/groups/:id/members", groupsReadAuth, groupHandler.Members)
+	v1.Put("/groups/:id/members/:user", groupsWriteAuth, groupHandler.AddMember)
+	v1.Delete("/groups/:id/members/:user", groupsWriteAuth, groupHandler.RemoveMember)
+	v1.Get("/users/:id/groups", groupsReadAuth, groupHandler.OfUser)
 
 	// Tenant Management API routes (Admin only)
 	tenantHandler := tenant.NewHandler(tenantService, validate, newFeatureServices.AuditService)

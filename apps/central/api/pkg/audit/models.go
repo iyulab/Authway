@@ -9,6 +9,13 @@ import (
 // AuditAction represents the type of action being audited
 type AuditAction string
 
+// Details of the group actions; a webhook event about a group carries them.
+const (
+	DetailGroupName        = "name"
+	DetailGroupDescription = "description"
+	DetailUserID           = "user_id"
+)
+
 const (
 	ActionUserCreated              AuditAction = "user.created"
 	ActionUserUpdated              AuditAction = "user.updated"
@@ -54,6 +61,11 @@ const (
 	ActionTenantLoginDomainRemoved      AuditAction = "tenant.login_domain_removed"
 	ActionM2MClientIssued               AuditAction = "m2m_client.issued"
 	ActionM2MClientRevoked              AuditAction = "m2m_client.revoked"
+	ActionGroupCreated                  AuditAction = "group.created"
+	ActionGroupUpdated                  AuditAction = "group.updated"
+	ActionGroupDeleted                  AuditAction = "group.deleted"
+	ActionGroupMemberAdded              AuditAction = "group.member_added"
+	ActionGroupMemberRemoved            AuditAction = "group.member_removed"
 	ActionConsentGranted                AuditAction = "consent.granted"
 	ActionConsentRevoked                AuditAction = "consent.revoked"
 	ActionDelegationGranted             AuditAction = "delegation.granted"
@@ -139,6 +151,11 @@ var Actions = []struct {
 	{ActionTenantLoginDomainRemoved, "A login screen host was removed"},
 	{ActionM2MClientIssued, "A machine-to-machine client was issued"},
 	{ActionM2MClientRevoked, "A machine-to-machine client was revoked"},
+	{ActionGroupCreated, "Group created"},
+	{ActionGroupUpdated, "Group renamed or described"},
+	{ActionGroupDeleted, "Group deleted"},
+	{ActionGroupMemberAdded, "User added to a group"},
+	{ActionGroupMemberRemoved, "User removed from a group"},
 	{ActionConsentGranted, "Consent granted"},
 	{ActionConsentRevoked, "Consent revoked"},
 	{ActionDelegationGranted, "User let a client act for them while they are away"},

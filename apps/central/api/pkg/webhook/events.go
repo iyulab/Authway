@@ -1,6 +1,8 @@
 package webhook
 
 import (
+	"encoding/json"
+
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
@@ -14,10 +16,21 @@ import (
 type EventData struct {
 	Resource EventRef `json:"resource"`
 	Actor    EventRef `json:"actor"`
+	// Group is what a created, updated or deleted group is called: an
+	// application that shows groups needs nothing else of them.
+	Group *EventGroup `json:"group,omitempty"`
+	// Member is the account added to a group or removed from it.
+	Member *EventRef `json:"member,omitempty"`
 }
 
-// EventRef points at a resource or an actor. A resource's Type is "user" or
-// "client". An actor's Type is what the audit log records as actor_type —
+// EventGroup is a group's name and description.
+type EventGroup struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// EventRef points at a resource or an actor. A resource's Type is "user",
+// "client" or "group". An actor's Type is what the audit log records as actor_type —
 // "user", "api_key", "admin_session", "service_client" or "system" — and its
 // ID is empty when the actor has none (the system, or the deployment's key).
 type EventRef struct {
@@ -43,6 +56,11 @@ var auditEvents = map[audit.AuditAction]EventType{
 	audit.ActionClientCreated:         EventClientCreated,
 	audit.ActionClientUpdated:         EventClientUpdated,
 	audit.ActionClientDeleted:         EventClientDeleted,
+	audit.ActionGroupCreated:          EventGroupCreated,
+	audit.ActionGroupUpdated:          EventGroupUpdated,
+	audit.ActionGroupDeleted:          EventGroupDeleted,
+	audit.ActionGroupMemberAdded:      EventGroupMemberAdded,
+	audit.ActionGroupMemberRemoved:    EventGroupMemberRemoved,
 }
 
 // FromAudit returns a function that sends the webhook event, if any, for an
@@ -62,8 +80,27 @@ func FromAudit(webhooks Service, logger *zap.Logger) func(audit.AuditLog) {
 		if entry.ActorID != nil {
 			data.Actor.ID = entry.ActorID.String()
 		}
+		if entry.ResourceType == "group" {
+			aboutGroup(&data, event, entry.Details)
+		}
 		if err := webhooks.Trigger(entry.TenantID, event, data); err != nil {
 			logger.Error("Failed to send webhook event", zap.String("event", string(event)), zap.Error(err))
 		}
+	}
+}
+
+// aboutGroup adds what an event about a group says beyond its id, from what
+// the audit log recorded.
+func aboutGroup(data *EventData, event EventType, details string) {
+	var recorded map[string]any
+	if err := json.Unmarshal([]byte(details), &recorded); err != nil {
+		return
+	}
+	text := func(key string) string { s, _ := recorded[key].(string); return s }
+	switch event {
+	case EventGroupMemberAdded, EventGroupMemberRemoved:
+		data.Member = &EventRef{Type: "user", ID: text(audit.DetailUserID)}
+	default:
+		data.Group = &EventGroup{Name: text(audit.DetailGroupName), Description: text(audit.DetailGroupDescription)}
 	}
 }

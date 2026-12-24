@@ -28,6 +28,10 @@
       "name": "Offline Access",
       "description": "Access your information even when you are offline."
     },
+    "groups": {
+      "name": "Your groups",
+      "description": "See which of your organization's groups you are in."
+    },
     "delegation": {
       "name": "Act for you while you are away",
       "description": "{{clientName}} can act for you when you are not signed in, with the other permissions above, until you revoke it in your account."
