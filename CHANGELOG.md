@@ -49,6 +49,13 @@
 
 ### Fixed
 
+- **A session ends on the server too** — the authorization server leaves the
+  end of a session to the browser, which drops its cookie; a copy of the cookie
+  went on signing in after the tenant's `session_timeout`, for up to 30 days.
+  Authway now keeps the end of each session and asks for a sign-in after it.
+  Sessions opened before the upgrade end after 30 days at the latest. A session
+  Authway has no record of asks for a sign-in: a deployment that keeps sign-in
+  state in the process instead of Redis signs its users in again after a restart.
 - **A password reset that first proves an address hands the account over
   whole** — passkeys and provider accounts added before anyone had proved the
   address stayed after the reset, and with them whoever had added them. They

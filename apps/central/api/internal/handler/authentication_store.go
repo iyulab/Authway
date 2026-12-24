@@ -34,10 +34,28 @@ type Authentication struct {
 	// Slides is how long the session lasts from each use of it; zero for one
 	// that ends when the sign-in said.
 	Slides time.Duration
+	// Ends is when the session is over; zero for one recorded before this was
+	// kept.
+	Ends time.Time
 }
 
-// AuthenticationStore remembers the last authentication of a browser session,
-// keyed by the authorization server's session id.
+// over reports whether the session has ended. The authorization server leaves
+// that to the browser, which drops the session's cookie then: one copied from
+// it goes on being accepted. So a session nothing is known of (the zero
+// Authentication) is over: what is recorded of one is gone some time after
+// its end. One whose end was not kept ends when the longest would.
+func (a Authentication) over(now time.Time) bool {
+	ends := a.Ends
+	if ends.IsZero() {
+		ends = a.At.Add(keepSignedInFor)
+	}
+	return !now.Before(ends)
+}
+
+// AuthenticationStore remembers a user's last authentication in a browser
+// session, keyed by the authorization server's session id and the user: someone
+// else signing in on the same browser says nothing about this user, and must
+// not make their session last.
 //
 // A session is reused without signing in again (single sign-on), so the time
 // a token was issued says nothing about when, or how, its holder last
@@ -60,26 +78,40 @@ type storedAuthentication struct {
 	At      int64    `json:"at"`
 	Methods []string `json:"amr,omitempty"`
 	Slides  int64    `json:"slides,omitempty"` // seconds
+	Ends    int64    `json:"ends,omitempty"`
 }
 
-// Record notes that the session's user has just authenticated.
-func (s *AuthenticationStore) Record(sessionID string, a Authentication) {
+func (s *AuthenticationStore) key(sessionID, userID string) string {
+	return s.prefix + sessionID + ":" + userID
+}
+
+// Record notes how the user authenticated in the session.
+func (s *AuthenticationStore) Record(sessionID, userID string, a Authentication) {
 	if s == nil || s.store == nil || sessionID == "" {
 		return
 	}
-	raw, err := json.Marshal(storedAuthentication{At: a.At.Unix(), Methods: a.Methods, Slides: int64(a.Slides.Seconds())})
+	kept := storedAuthentication{At: a.At.Unix(), Methods: a.Methods, Slides: int64(a.Slides.Seconds())}
+	if !a.Ends.IsZero() {
+		kept.Ends = a.Ends.Unix()
+	}
+	raw, err := json.Marshal(kept)
 	if err != nil {
 		return
 	}
-	s.store.SetValue(context.Background(), s.prefix+sessionID, string(raw), recordedFor(a))
+	s.store.SetValue(context.Background(), s.key(sessionID, userID), string(raw), recordedFor(a))
 }
 
-// Lookup returns the session's last authentication, if known.
-func (s *AuthenticationStore) Lookup(sessionID string) (Authentication, bool) {
+// Lookup returns the user's last authentication in the session, if known.
+func (s *AuthenticationStore) Lookup(sessionID, userID string) (Authentication, bool) {
 	if s == nil || s.store == nil || sessionID == "" {
 		return Authentication{}, false
 	}
-	raw, ok, err := s.store.Value(context.Background(), s.prefix+sessionID)
+	raw, ok, err := s.store.Value(context.Background(), s.key(sessionID, userID))
+	if err == nil && !ok {
+		// Recorded before records were kept by user.
+		// TODO: remove once 0.21.0 is a month old — these last 30 days.
+		raw, ok, err = s.store.Value(context.Background(), s.prefix+sessionID)
+	}
 	if err != nil || !ok {
 		return Authentication{}, false
 	}
@@ -92,7 +124,11 @@ func (s *AuthenticationStore) Lookup(sessionID string) (Authentication, bool) {
 		}
 		return Authentication{At: time.Unix(unix, 0)}, true
 	}
-	return Authentication{At: time.Unix(stored.At, 0), Methods: stored.Methods, Slides: time.Duration(stored.Slides) * time.Second}, true
+	a := Authentication{At: time.Unix(stored.At, 0), Methods: stored.Methods, Slides: time.Duration(stored.Slides) * time.Second}
+	if stored.Ends != 0 {
+		a.Ends = time.Unix(stored.Ends, 0)
+	}
+	return a, true
 }
 
 // credentialsKey names what one user's sign-ins in a session rest on. By user
@@ -155,7 +191,12 @@ func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, chal
 	}
 	resp, err = hc.AcceptLoginRequest(challenge, body)
 	if err == nil {
-		store.Record(sessionID, Authentication{At: time.Now(), Methods: body.AMR, Slides: slides})
+		now := time.Now()
+		opened := Authentication{At: now, Methods: body.AMR, Slides: slides}
+		if body.RememberFor > 0 {
+			opened.Ends = now.Add(time.Duration(body.RememberFor) * time.Second)
+		}
+		store.Record(sessionID, u.ID.String(), opened)
 	}
 	return resp, clientID, err
 }
@@ -170,7 +211,7 @@ const sessionClaim = "sid"
 // session's authentication time is known. The map it is given is left
 // untouched: the same claims may also go into the ID token, whose sid and
 // auth_time the authorization server sets itself.
-func withSession(claims map[string]any, store *AuthenticationStore, sessionID string) map[string]any {
+func withSession(claims map[string]any, store *AuthenticationStore, sessionID, userID string) map[string]any {
 	out := make(map[string]any, len(claims)+2)
 	for k, v := range claims {
 		out[k] = v
@@ -178,7 +219,7 @@ func withSession(claims map[string]any, store *AuthenticationStore, sessionID st
 	if sessionID != "" {
 		out[sessionClaim] = sessionID
 	}
-	if a, ok := store.Lookup(sessionID); ok {
+	if a, ok := store.Lookup(sessionID, userID); ok {
 		out["auth_time"] = a.At.Unix()
 	}
 	return out

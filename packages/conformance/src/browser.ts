@@ -8,6 +8,9 @@
 export class Browser {
   private readonly jar = new Map<string, Map<string, { value: string; until: number }>>()
 
+  /** Whether a cookie past its end is still sent: true for whoever copied it, false for a browser. */
+  keepsCookies = false
+
   /** Every address this user agent has been redirected to, in order — followed or not. */
   readonly sentTo: URL[] = []
 
@@ -38,7 +41,7 @@ export class Browser {
     const cookies = this.jar.get(url.host)
     if (!cookies) return ''
     return [...cookies]
-      .filter(([, { until }]) => until > Date.now())
+      .filter(([, { until }]) => this.keepsCookies || until > Date.now())
       .map(([name, { value }]) => `${name}=${value}`)
       .join('; ')
   }

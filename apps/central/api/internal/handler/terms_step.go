@@ -78,6 +78,7 @@ func (s *TermsChallengeStore) Set(challenge string, p *pendingTerms) error {
 		"provider":        p.Provider,
 		"keep_signed_in":  flag(p.KeepSignedIn),
 		"reused":          flag(p.Reused),
+		"session_id":      p.SessionID,
 		"credentials":     p.Credentials,
 	}, termsChallengeTTL)
 }
@@ -103,6 +104,7 @@ func (s *TermsChallengeStore) Get(challenge, flow string) (*pendingTerms, bool) 
 		Provider:       vals["provider"],
 		KeepSignedIn:   vals["keep_signed_in"] == "1",
 		Reused:         vals["reused"] == "1",
+		SessionID:      vals["session_id"],
 		Credentials:    vals["credentials"],
 	}, true
 }
@@ -184,14 +186,19 @@ func (s *signIn) reuse(flow, sessionID string, sessionUser *user.User, amr []str
 			"tenant_id": sessionUser.TenantID.String(),
 		},
 	}
-	if opened, ok := s.authentications.Lookup(sessionID); ok {
-		if longer := s.sessions.extension(sessionUser.TenantID, opened, time.Now()); longer > 0 {
-			body.Remember, body.RememberFor, body.ExtendSession = true, int(longer.Seconds()), true
-		}
+	now := time.Now()
+	opened, _ := s.authentications.Lookup(sessionID, sessionUser.ID.String())
+	longer := s.sessions.extension(sessionUser.TenantID, opened, now)
+	if longer > 0 {
+		body.Remember, body.RememberFor, body.ExtendSession = true, int(longer.Seconds()), true
 	}
 	resp, err := s.hydra.AcceptLoginRequest(flow, body)
 	if err != nil {
 		return "", err
+	}
+	if longer > 0 {
+		opened.Ends = now.Add(longer)
+		s.authentications.Record(sessionID, sessionUser.ID.String(), opened)
 	}
 	return resp.RedirectTo, nil
 }
@@ -259,6 +266,11 @@ func (h *AuthHandler) AcceptTerms(c *fiber.Ctx) error {
 		return respondInvalidTermsChallenge(c)
 	}
 	if outdated(pending.Credentials, u) {
+		h.flows.owing.Delete(req.TermsChallenge)
+		return respondInvalidTermsChallenge(c)
+	}
+	// The session may have ended while the documents were on the screen.
+	if session, _ := h.authentications.Lookup(pending.SessionID, u.ID.String()); pending.Reused && session.over(time.Now()) {
 		h.flows.owing.Delete(req.TermsChallenge)
 		return respondInvalidTermsChallenge(c)
 	}

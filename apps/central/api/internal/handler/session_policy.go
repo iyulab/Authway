@@ -59,9 +59,9 @@ func (p SessionPolicy) sliding(tenantID uuid.UUID, keepSignedIn bool) time.Durat
 
 // extension is how long from now a session lasts that is used now, or zero
 // when using it changes nothing: it was not opened as a sliding one, the
-// tenant no longer has those, or its last day has come.
+// tenant no longer has those, it is over, or its last day has come.
 func (p SessionPolicy) extension(tenantID uuid.UUID, a Authentication, now time.Time) time.Duration {
-	if a.Slides <= 0 || p.Slides == nil || !p.Slides(tenantID) {
+	if a.Slides <= 0 || a.over(now) || p.Slides == nil || !p.Slides(tenantID) {
 		return 0
 	}
 	// Whole seconds are what the authorization server is told, and it takes

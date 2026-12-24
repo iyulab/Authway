@@ -366,11 +366,13 @@ then the length above counts again each time an application signs in on the
 session, a silent request (`prompt=none`) included, and the session ends when it
 has not been used for that long — or 180 days after the user signed in, used or
 not. The setting concerns sessions opened while it is on. A password change, a
-suspension or a logout ends a session as before.
+suspension or a logout ends a session as before. The end is kept on the server:
+a copy of the session's cookie is of no use after it. A session the server has no
+record of asks for a sign-in — after a restart, where sign-in state is kept in
+the process instead of Redis.
 
-An application
-that needs the user to have signed in recently says so with `max_age` on its
-authorization request.
+An application that needs the user to have signed in recently says so with
+`max_age` on its authorization request.
 
 ### Asking without a prompt
 

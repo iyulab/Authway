@@ -50,7 +50,7 @@ func TestSessionPolicy_Extension(t *testing.T) {
 	now := time.Now()
 	const week = 7 * 24 * time.Hour
 	signedIn := func(ago, slides time.Duration) Authentication {
-		return Authentication{At: now.Add(-ago), Slides: slides}
+		return Authentication{At: now.Add(-ago), Slides: slides, Ends: now.Add(time.Hour)}
 	}
 	for name, tc := range map[string]struct {
 		policy SessionPolicy
@@ -61,6 +61,7 @@ func TestSessionPolicy_Extension(t *testing.T) {
 		"near its last day: only until then": {on, signedIn(longestSlidingSession-week, 2*week), week},
 		"past its last day":                  {on, signedIn(longestSlidingSession+time.Hour, week), 0},
 		"less than a second before the end":  {on, signedIn(longestSlidingSession-time.Millisecond, week), 0},
+		"over, and its cookie copied":        {on, Authentication{At: now.Add(-week), Slides: week, Ends: now.Add(-time.Second)}, 0},
 		"opened before the setting was on":   {on, signedIn(week, 0), 0},
 		"the setting was turned off since":   {off, signedIn(week, week), 0},
 		"a deployment without the setting":   {SessionPolicy{}, signedIn(week, week), 0},
@@ -96,9 +97,37 @@ func TestSignIn_ASlidingSessionGoesOnWhenItIsReused(t *testing.T) {
 		if slides {
 			want = int((2 * time.Hour).Seconds())
 		}
+		a, ok := flows.authentications.Lookup("session-1", u.ID.String())
+		if left := time.Until(a.Ends); !ok || left < 2*time.Hour-time.Minute || left > 2*time.Hour {
+			t.Errorf("slides=%v: the session is kept as ending in %s, want two hours", slides, left)
+		}
 		if got.ExtendSession != slides || got.RememberFor != want {
 			t.Errorf("slides=%v: the reuse asked for extend=%v, %ds; want %v, %ds", slides, got.ExtendSession, got.RememberFor, slides, want)
 		}
+	}
+}
+
+// The end of a session is kept with it; one recorded before ends were kept
+// ends when the longest would, and one nothing is known of is over.
+func TestAuthentication_Over(t *testing.T) {
+	store := NewAuthenticationStore(newTestRedisClient(t))
+	now := time.Now()
+	for name, tc := range map[string]struct {
+		at, ends time.Time
+		want     bool
+	}{
+		"before its end":                      {now.Add(-time.Hour), now.Add(time.Minute), false},
+		"after its end":                       {now.Add(-time.Hour), now.Add(-time.Minute), true},
+		"no end kept":                         {now.Add(-time.Hour), time.Time{}, false},
+		"no end kept, older than any session": {now.Add(-keepSignedInFor), time.Time{}, true},
+	} {
+		store.Record("session-1", "user-1", Authentication{At: tc.at, Ends: tc.ends})
+		if a, ok := store.Lookup("session-1", "user-1"); !ok || a.over(now) != tc.want {
+			t.Errorf("%s: kept=%v, over=%v, want %v", name, ok, a.over(now), tc.want)
+		}
+	}
+	if a, _ := store.Lookup("unknown", "user-1"); !a.over(now) {
+		t.Error("a session nothing is known of is not over")
 	}
 }
 
@@ -228,6 +257,7 @@ func TestSignIn_KeepsTheChoiceAcrossTheSecondFactor(t *testing.T) {
 func newSessionFlowApp(t *testing.T, h *sessionHydra, u *user.User, clients ...*client.Client) *fiber.App {
 	t.Helper()
 	handler := NewAuthHandler(newFakeUserService(u), newFakeClientService(clients...), fakeClaimsService{}, &fakeMFAService{}, h.client(t), zap.NewNop(), nil, newTestRedisClient(t), allowedSignInMethods{}, SignInPolicy{})
+	signedInJustNow(handler, u)
 	app := fiber.New()
 	app.Get("/api/v1/login-flows/:flow", handler.GetLoginFlow)
 	app.Get("/consent-flows/:flow", handler.GetConsentFlow)
@@ -245,7 +275,7 @@ func TestGetLoginFlow_AnotherTenantsSession(t *testing.T) {
 	c := &client.Client{Active: true, ID: uuid.New(), TenantID: uuid.New(), ClientID: testClientID}
 	request := func(requestURL string) *sessionHydra {
 		return &sessionHydra{login: hydra.LoginRequest{
-			Challenge: "flow-1", Skip: true, Subject: u.ID.String(), RequestURL: requestURL,
+			Challenge: "flow-1", Skip: true, SessionID: testSessionID, Subject: u.ID.String(), RequestURL: requestURL,
 			Client: &hydra.OAuth2Client{ClientID: testClientID, ClientName: "Test App"},
 		}}
 	}
@@ -343,7 +373,7 @@ func TestGetLoginFlow_ReusedSessionKeepsItsLifetime(t *testing.T) {
 	u := &user.User{ID: uuid.New(), TenantID: tenantID, Email: "user@example.com", Active: true}
 	c := &client.Client{Active: true, ID: uuid.New(), TenantID: tenantID, ClientID: testClientID}
 	h := &sessionHydra{login: hydra.LoginRequest{
-		Challenge: "flow-1", Skip: true, Subject: u.ID.String(),
+		Challenge: "flow-1", Skip: true, SessionID: testSessionID, Subject: u.ID.String(),
 		Client: &hydra.OAuth2Client{ClientID: testClientID},
 	}}
 
@@ -435,14 +465,20 @@ func TestFlowSettler_SettlesWhatNeedsNoScreen(t *testing.T) {
 	foreign := &client.Client{Active: true, ID: uuid.New(), TenantID: uuid.New(), ClientID: testClientID}
 	session := func(requestURL string) hydra.LoginRequest {
 		return hydra.LoginRequest{
-			Challenge: "flow-1", Skip: true, Subject: u.ID.String(), RequestURL: requestURL,
+			Challenge: "flow-1", Skip: true, SessionID: testSessionID, Subject: u.ID.String(), RequestURL: requestURL,
 			Client: &hydra.OAuth2Client{ClientID: testClientID},
 		}
 	}
 	silent := "https://issuer.example/oauth2/auth?prompt=none"
+	unknown := func(requestURL string) hydra.LoginRequest {
+		request := session(requestURL)
+		request.SessionID = "a session nothing is known of"
+		return request
+	}
 
 	settle := func(h *sessionHydra, c *client.Client, method string) (string, bool) {
 		handler := NewAuthHandler(newFakeUserService(u), newFakeClientService(c), fakeClaimsService{}, &fakeMFAService{}, h.client(t), zap.NewNop(), nil, newTestRedisClient(t), allowedSignInMethods{}, SignInPolicy{})
+		signedInJustNow(handler, u)
 		entry := NewFlowEntryHandler(testFrontendURL, handler)
 		app := fiber.New()
 		app.Get("/login", entry.Login)
@@ -468,6 +504,8 @@ func TestFlowSettler_SettlesWhatNeedsNoScreen(t *testing.T) {
 		{"another tenant's session: the request starts again to ask for a sign-in", &sessionHydra{login: session("https://issuer.example/oauth2/auth?client_id=x")}, foreign, "/login?login_challenge=flow-1", true, "https://issuer.example/oauth2/auth?client_id=x&prompt=login"},
 		{"another tenant's session, no request to start again: the user signs in", &sessionHydra{login: session("")}, foreign, "/login?login_challenge=flow-1", false, testFrontendURL + "/login?flow=flow-1"},
 		{"another tenant's session, asked without a prompt", &sessionHydra{login: session(silent)}, foreign, "/login?login_challenge=flow-1", true, "https://app.example/callback?error=login_required"},
+		{"a session that is over: the request starts again to ask for a sign-in", &sessionHydra{login: unknown("https://issuer.example/oauth2/auth?client_id=x")}, own, "/login?login_challenge=flow-1", true, "https://issuer.example/oauth2/auth?client_id=x&prompt=login"},
+		{"a session that is over, asked without a prompt", &sessionHydra{login: unknown(silent)}, own, "/login?login_challenge=flow-1", true, "https://app.example/callback?error=login_required"},
 		{"a client registered to skip consent", &sessionHydra{consent: consentRequestFor(u, false, true, nil)}, own, "/consent?consent_challenge=cf-1", true, "https://issuer.example/after-consent"},
 		{"a remembered consent", &sessionHydra{consent: consentRequestFor(u, true, false, nil)}, own, "/consent?consent_challenge=cf-1", true, "https://issuer.example/after-consent"},
 		{"a consent to ask for", &sessionHydra{consent: consentRequestFor(u, false, false, nil)}, own, "/consent?consent_challenge=cf-1", false, testFrontendURL + "/consent?flow=cf-1"},

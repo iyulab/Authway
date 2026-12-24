@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -40,6 +41,7 @@ func (f *loginFlowHydra) client(t *testing.T) *hydra.Client {
 				Challenge:      f.gotChallenge,
 				Skip:           f.skip,
 				Subject:        f.subject,
+				SessionID:      testSessionID,
 				RequestedScope: []string{"openid"},
 				Client:         &hydra.OAuth2Client{ClientID: testClientID, ClientName: "Test App", LogoURI: "https://app.example/logo.png"},
 			})
@@ -54,9 +56,18 @@ func (f *loginFlowHydra) client(t *testing.T) *hydra.Client {
 	return hydra.NewClient(srv.URL)
 }
 
+const testSessionID = "session-1"
+
+// signedInJustNow has the session testSessionID be one u signed in to.
+func signedInJustNow(h *AuthHandler, u *user.User) {
+	now := time.Now()
+	h.authentications.Record(testSessionID, u.ID.String(), Authentication{At: now, Methods: []string{"pwd"}, Ends: now.Add(time.Hour)})
+}
+
 func newLoginFlowApp(t *testing.T, h *loginFlowHydra, u *user.User, c *client.Client) *fiber.App {
 	t.Helper()
 	handler := NewAuthHandler(newFakeUserService(u), newFakeClientService(c), fakeClaimsService{}, &fakeMFAService{}, h.client(t), zap.NewNop(), nil, newTestRedisClient(t), allowedSignInMethods{}, SignInPolicy{})
+	signedInJustNow(handler, u)
 	app := fiber.New()
 	app.Get("/api/v1/login-flows/:flow", handler.GetLoginFlow)
 	return app

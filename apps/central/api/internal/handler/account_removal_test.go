@@ -186,29 +186,41 @@ func TestAuthenticationStore_RemembersWhenAndHowASessionAuthenticated(t *testing
 	store, mr := newAuthenticationStore(t)
 	at := time.Now().Add(-3 * time.Minute).Truncate(time.Second)
 
-	if _, ok := store.Lookup("session-1"); ok {
+	if _, ok := store.Lookup("session-1", "user-1"); ok {
 		t.Fatal("an unknown session has an authentication")
 	}
-	store.Record("session-1", Authentication{At: at, Methods: []string{"pwd", "otp", "mfa"}})
-	got, ok := store.Lookup("session-1")
+	store.Record("session-1", "user-1", Authentication{At: at, Methods: []string{"pwd", "otp", "mfa"}})
+	got, ok := store.Lookup("session-1", "user-1")
 	if !ok || !got.At.Equal(at) || strings.Join(got.Methods, ",") != "pwd,otp,mfa" {
 		t.Fatalf("Lookup = %+v %v, want %v by pwd,otp,mfa", got, ok, at)
 	}
 
 	mr.FastForward(authenticationTTL + time.Minute)
-	if _, ok := store.Lookup("session-1"); ok {
+	if _, ok := store.Lookup("session-1", "user-1"); ok {
 		t.Error("the authentication outlived its limit")
 	}
 
 	// A store without Redis, and a request without a session id, record nothing.
 	var none *AuthenticationStore
-	none.Record("session-2", Authentication{At: at})
-	if _, ok := none.Lookup("session-2"); ok {
+	none.Record("session-2", "user-1", Authentication{At: at})
+	if _, ok := none.Lookup("session-2", "user-1"); ok {
 		t.Error("a nil store returned an authentication")
 	}
-	store.Record("", Authentication{At: at})
-	if _, ok := store.Lookup(""); ok {
+	store.Record("", "user-1", Authentication{At: at})
+	if _, ok := store.Lookup("", "user-1"); ok {
 		t.Error("an empty session id has an authentication")
+	}
+}
+
+// Another user signing in on the same browser neither lengthens nor renews
+// what is known of this one's session.
+func TestAuthenticationStore_KeepsUsersApart(t *testing.T) {
+	store, _ := newAuthenticationStore(t)
+	now := time.Now()
+	store.Record("session-1", "user-1", Authentication{At: now.Add(-2 * time.Hour), Ends: now.Add(-time.Hour)})
+	store.Record("session-1", "user-2", Authentication{At: now, Ends: now.Add(keepSignedInFor)})
+	if a, _ := store.Lookup("session-1", "user-1"); !a.over(now) {
+		t.Error("the other user's sign-in made this session last")
 	}
 }
 
@@ -221,7 +233,7 @@ func TestAuthenticationStore_ReadsARecordWrittenBeforeMethodsWereKept(t *testing
 		t.Fatal(err)
 	}
 
-	got, ok := store.Lookup("old-session")
+	got, ok := store.Lookup("old-session", "user-1")
 	if !ok || !got.At.Equal(at) || got.Methods != nil {
 		t.Fatalf("Lookup = %+v %v, want %v with no methods", got, ok, at)
 	}
@@ -233,17 +245,17 @@ func TestAuthenticationStore_ReadsARecordWrittenBeforeMethodsWereKept(t *testing
 func TestWithSession_AddsToACopy(t *testing.T) {
 	store, _ := newAuthenticationStore(t)
 	at := time.Now().Truncate(time.Second)
-	store.Record("session-1", Authentication{At: at})
+	store.Record("session-1", "user-1", Authentication{At: at})
 	shared := map[string]any{"tenant_id": "t"}
 
-	access := withSession(shared, store, "session-1")
+	access := withSession(shared, store, "session-1", "user-1")
 	if access["auth_time"] != at.Unix() || access["tenant_id"] != "t" || access["sid"] != "session-1" {
 		t.Errorf("access token claims = %v", access)
 	}
 	if len(shared) != 1 {
 		t.Errorf("the map shared with the ID token was written to: %v", shared)
 	}
-	if _, has := withSession(shared, store, "unknown-session")["auth_time"]; has {
+	if _, has := withSession(shared, store, "unknown-session", "user-1")["auth_time"]; has {
 		t.Error("a session without a known authentication time got auth_time")
 	}
 }
@@ -282,7 +294,7 @@ func TestAcceptAuthenticatedLogin_RecordsOnlyAnAcceptedLogin(t *testing.T) {
 		if (err == nil) != tc.wantRecorded {
 			t.Fatalf("%s: err = %v", name, err)
 		}
-		recorded, ok := store.Lookup("session-9")
+		recorded, ok := store.Lookup("session-9", uuid.Nil.String())
 		if ok != tc.wantRecorded {
 			t.Errorf("%s: recorded = %v, want %v", name, ok, tc.wantRecorded)
 		}

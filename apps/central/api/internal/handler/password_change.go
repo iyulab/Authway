@@ -73,7 +73,7 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 		ended = "all"
 	}
 	// The session kept goes on with the new password.
-	kept, _ := h.authentications.Lookup(keep)
+	kept, _ := h.authentications.Lookup(keep, userID.String())
 	if changed, err := h.userService.GetByID(userID); err != nil {
 		h.logger.Warn("Password changed, but the session may have to sign in again", zap.Error(err))
 	} else if err := h.authentications.RecordCredentials(keep, changed, kept); err != nil {

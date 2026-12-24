@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -260,8 +261,8 @@ func (h *AuthHandler) loginWithoutForm(ctx context.Context, flow string, loginRe
 
 // skipLoginForm handles a flow Hydra marks as skippable (the browser already
 // has a session for loginReq.Subject). It reports handled=false when the form
-// must be shown anyway — the session belongs to a different tenant than the
-// client, so single sign-on does not apply.
+// must be shown anyway — the session is over, or belongs to a different tenant
+// than the client, so single sign-on does not apply.
 func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *hydra.LoginRequest, clientTenantID uuid.UUID) (fiber.Map, bool, error) {
 	clearSession := func(reason string) (fiber.Map, bool, error) {
 		h.logger.Warn("Clearing a session that no longer maps to a user",
@@ -314,14 +315,16 @@ func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *
 		return nil, false, nil
 	}
 
-	h.logger.Info("SSO login", zap.String("user_id", sessionUser.ID.String()))
-
 	// A reused session was authenticated earlier: its tokens say how it was
 	// then, not that anything was proved now.
-	var amr []string
-	if earlier, ok := h.authentications.Lookup(loginReq.SessionID); ok {
-		amr = earlier.Methods
+	earlier, _ := h.authentications.Lookup(loginReq.SessionID, sessionUser.ID.String())
+	if earlier.over(time.Now()) {
+		h.logger.Info("Session is over — asking for a sign-in", zap.String("user_id", sessionUser.ID.String()))
+		return nil, false, nil
 	}
+	amr := earlier.Methods
+
+	h.logger.Info("SSO login", zap.String("user_id", sessionUser.ID.String()))
 
 	// The session answers who the user is, not that they have accepted what
 	// their tenant asks of them now: a document may have been revised since.

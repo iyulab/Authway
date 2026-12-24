@@ -15,7 +15,7 @@ describe.skipIf(!(await base.offers('multi_tenant')))('a session that is used', 
     for (const id of tenants) await base.admin(`/api/v1/tenants/${id}`, { method: 'DELETE' })
   })
 
-  const usedAfterItsLength = async (sliding_sessions: boolean) => {
+  const usedAfterItsLength = async (sliding_sessions: boolean, keepsCookies = false) => {
     const slug = `conformance-sliding-${randomToken(6).toLowerCase()}`
     const made = await base.admin('/api/v1/tenants', {
       method: 'POST',
@@ -30,6 +30,7 @@ describe.skipIf(!(await base.offers('multi_tenant')))('a session that is used', 
     const user = await provider.inviteAndAccept()
     const signedIn = await provider.login(app, user)
     if (signedIn.kind !== 'code') throw new Error(`Signing in failed: ${JSON.stringify(signedIn)}`)
+    signedIn.browser.keepsCookies = keepsCookies
     try {
       await wait(35)
       expect((await provider.silentAuthorize(signedIn.browser, app)).kind).toBe('code')
@@ -42,8 +43,14 @@ describe.skipIf(!(await base.offers('multi_tenant')))('a session that is used', 
   }
 
   it('goes on in a tenant with sliding sessions, and ends on time in another', { timeout: 150_000 }, async () => {
-    const [sliding, fixed] = await Promise.all([usedAfterItsLength(true), usedAfterItsLength(false)])
+    const [sliding, fixed, copied] = await Promise.all([
+      usedAfterItsLength(true),
+      usedAfterItsLength(false),
+      usedAfterItsLength(false, true),
+    ])
     expect(sliding.kind, JSON.stringify(sliding)).toBe('code')
     expect(fixed).toEqual({ kind: 'error', error: 'login_required' })
+    // Nor does it go on for whoever copied its cookie, which knows no end.
+    expect(copied).toEqual({ kind: 'error', error: 'login_required' })
   })
 })
