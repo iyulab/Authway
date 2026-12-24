@@ -53,4 +53,4 @@ type BodyPart<M extends Method, P extends PathsWith<M>> = [RequestBody<M, P>] ex
  * What a call to that path takes besides its address: the names its path has, its query parameters and its
  * body — each only when the contract has it, and required when the contract requires it.
  */
-export type CallOptions<M extends Method, P extends PathsWith<M> & string> = PathPart<P> & QueryPart<M, P> & BodyPart<M, P>
+export type CallOptions<M extends Method, P extends PathsWith<M> & string> = PathPart<P> & QueryPart<M, P> & BodyPart<M, P> & { tenant?: string }

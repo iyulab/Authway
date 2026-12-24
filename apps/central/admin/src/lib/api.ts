@@ -73,7 +73,8 @@ api.interceptors.response.use(
 /**
  * A call the contract has. Its address, query and body are checked against the contract
  * (packages/contract/openapi.yaml), and so is the body it answers with — a shape written out
- * a second time here would be left behind when the contract changes.
+ * a second time here would be left behind when the contract changes. `tenant` is for a call about
+ * another tenant than the one selected.
  */
 export function send<M extends Method, P extends PathsWith<M> & string>(
   method: M,
@@ -81,9 +82,15 @@ export function send<M extends Method, P extends PathsWith<M> & string>(
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- {} is "nothing required"
   ...[options]: {} extends CallOptions<M, P> ? [CallOptions<M, P>?] : [CallOptions<M, P>]
 ): Promise<AxiosResponse<Answer<M, P>>> {
-  const given = (options ?? {}) as { path?: Record<string, string>; query?: unknown; body?: unknown }
+  const given = (options ?? {}) as { path?: Record<string, string>; query?: unknown; body?: unknown; tenant?: string }
   const address = route as (method: Method, path: string, values?: Record<string, string>) => string
-  return api.request<Answer<M, P>>({ method, url: address(method, path, given.path), params: given.query, data: given.body })
+  return api.request<Answer<M, P>>({
+    method,
+    url: address(method, path, given.path),
+    params: given.query,
+    data: given.body,
+    headers: given.tenant ? { 'X-Tenant-ID': given.tenant } : undefined,
+  })
 }
 
 // The API's refusals, and their words in the console's language.
@@ -217,6 +224,23 @@ export const tenantsApi = {
     send('put', '/api/v1/tenants/{id}', { path: { id }, body }),
 
   delete: (id: string) => send('delete', '/api/v1/tenants/{id}', { path: { id } }),
+}
+
+/**
+ * What agents ask for, and the credentials given to them (dev-docs/agent-access.md).
+ * Offered when capabilities.agent_access is true.
+ */
+export const agentAccessApi = {
+  get: (id: string) => send('get', '/api/v1/agent-access-requests/{id}', { path: { id } }),
+  approve: (id: string, body: RequestBody<'post', '/api/v1/agent-access-requests/{id}/approve'>) =>
+    send('post', '/api/v1/agent-access-requests/{id}/approve', { path: { id }, body, tenant: body.tenant_id }),
+  refuse: (id: string) => send('post', '/api/v1/agent-access-requests/{id}/refuse', { path: { id } }),
+  credentials: (tenantId: string) =>
+    send('get', '/api/v1/tenants/{id}/service-clients', { path: { id: tenantId }, query: { limit: 100 } }),
+  revoke: (tenantId: string, id: string) =>
+    send('delete', '/api/v1/tenants/{id}/service-clients/{service_client_id}', {
+      path: { id: tenantId, service_client_id: id },
+    }),
 }
 
 /**

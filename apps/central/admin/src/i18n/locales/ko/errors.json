@@ -2,6 +2,7 @@
   "generic": "오류가 발생했습니다.",
   "refused": "서버가 요청을 받아들이지 않았습니다.",
   "api": {
+    "already_decided": "이미 결정된 요청입니다.",
     "invalid_request": "요청이 올바르지 않습니다.",
     "internal_error": "서버에서 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.",
     "internal_server_error": "서버에서 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.",

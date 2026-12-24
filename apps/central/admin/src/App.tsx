@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Routes, Route, Navigate } from 'react-router'
+import { Routes, Route, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
 import { Toaster } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore, selectIsAuthenticated } from '@/stores/auth'
@@ -19,12 +19,27 @@ import SettingsPage from '@/pages/SettingsPage'
 import WebhooksPage from '@/pages/WebhooksPage'
 import AuditLogsPage from '@/pages/AuditLogsPage'
 import InvitationsPage from '@/pages/InvitationsPage'
+import AgentAccessPage from '@/pages/AgentAccessPage'
+import { AGENT_ACCESS, keepRequest, takeRequest } from '@/lib/agentAccess'
 
 function App() {
   const { t } = useTranslation('common')
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const selectedTenant = useTenantStore((state) => state.selectedTenant)
   const signingOut = useAuthStore((state) => state.signingOut)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const agentRequest = useMatch(`${AGENT_ACCESS}:requestId`)?.params.requestId
+
+  // Whoever an agent sent here signs in first, and then sees its request.
+  useEffect(() => {
+    if (!isAuthenticated) {
+      keepRequest(pathname)
+      return
+    }
+    const kept = takeRequest()
+    if (kept && kept !== pathname) navigate(kept, { replace: true })
+  }, [isAuthenticated, pathname, navigate])
 
   // Coming back to this page from the browser's history (back from Authway's
   // sign-out) restores it as it was left, still signing out.
@@ -56,6 +71,17 @@ function App() {
           <Route path="/callback" element={<CallbackPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
+      </>
+    )
+  }
+
+  // An agent's request names no tenant: the person picks one there, whichever
+  // the console is at.
+  if (agentRequest) {
+    return (
+      <>
+        <Toaster position="top-right" />
+        <AgentAccessPage requestId={agentRequest} />
       </>
     )
   }

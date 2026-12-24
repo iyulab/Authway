@@ -1,0 +1,50 @@
+{
+  "title": "Give an agent access",
+  "gone": "This request does not exist, or has ended. Have the agent ask again.",
+  "asks": "“{{name}}” asks for access to build and test applications. The name is what the asker wrote.",
+  "compare": "Check that this code is the one the agent shows you. If it is not, or you did not ask for this, refuse.",
+  "tenant": "Tenant",
+  "pick": "Choose a tenant",
+  "tenantHelp": "The access reaches the tenant you choose, and no other.",
+  "may": "What the agent may do",
+  "permission": {
+    "agent_accounts": {
+      "name": "Automation accounts",
+      "says": "Create, delete and sign in as accounts a program operates, and give them any group or claim. Whatever your applications allow such a group or claim, the agent can do. Approving turns automation accounts on for this tenant."
+    },
+    "agent_clients": {
+      "name": "Register applications",
+      "says": "Register applications, and change or remove only those it registered."
+    },
+    "agent_clients_all": {
+      "name": "Change every application",
+      "says": "Change the name and scopes of any application of this tenant, and add addresses on localhost for development. Where people's sign-ins return to stays as it is."
+    }
+  },
+  "days": "For how many days",
+  "daysHelp": "At most {{count}}. You can end it sooner at any time, in the settings.",
+  "never": "An agent cannot sign in as a person, see or change a person’s account, get console rights, or reach another tenant. All it does is in the audit log.",
+  "approve": "Allow",
+  "refuse": "Refuse",
+  "failed": "That did not work. Try again shortly.",
+  "toConsole": "To the console",
+  "done": {
+    "approved": "Allowed. Close this window and go back to the agent.",
+    "collected": "Allowed, and the agent has collected its access.",
+    "refused": "Refused. The agent gets nothing."
+  },
+  "list": {
+    "title": "Agents",
+    "help": "The agents that have access to this tenant. An agent asks, and an owner allows it.",
+    "none": "No agent has access.",
+    "until": "Until {{date}} · allowed by {{by}}",
+    "ended": "Ended {{date}} · allowed by {{by}}",
+    "end": "End",
+    "endTitle": "End the agent’s access?",
+    "endMessage": "“{{name}}” loses access at once, and the accounts it signs in as get no more tokens. The accounts and applications it made stay."
+  },
+  "by": {
+    "admin_session": "the shared admin password",
+    "api_key": "the administration key"
+  }
+}
