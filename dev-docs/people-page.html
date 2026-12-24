@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People — mock-up</title>
+<style>
+:root{--ink:#111827;--dim:#6b7280;--line:#e5e7eb;--bg:#f9fafb;--card:#fff;--act:#4f46e5;--act2:#4338ca;--ok:#047857;--okb:#ecfdf5;--wait:#92400e;--waitb:#fffbeb;--off:#b91c1c;--offb:#fef2f2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+.mock{background:#111827;color:#d1d5db;font-size:13px;padding:8px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}.mock select{background:#1f2937;border:1px solid #374151;border-radius:6px;padding:4px 8px;color:#fff}
+main{max-width:860px;margin:0 auto;padding:28px 16px 80px}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}h1{font-size:24px;margin:0}.org{color:var(--dim)}
+a{color:var(--act)}.invite{display:flex;gap:8px;margin:22px 0 6px}.invite input{flex:1;min-width:0}
+input,select.f{border:1px solid #d1d5db;border-radius:8px;padding:10px 12px;background:#fff}
+.b{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:10px 16px;font-weight:500}.b.p{background:var(--act);border-color:var(--act);color:#fff}.b.p:hover{background:var(--act2)}.b.d{background:var(--off);border-color:var(--off);color:#fff}.b:disabled{opacity:.5;cursor:not-allowed}
+.hint{color:var(--dim);font-size:13px;margin:0 0 18px}.err{color:var(--off)}
+.bar{display:flex;gap:8px;align-items:center;margin:18px 0 10px;flex-wrap:wrap}.bar input{flex:1;min-width:180px}
+.tabs{display:flex;gap:4px}.tabs button{border:0;background:none;border-radius:999px;padding:6px 12px;color:var(--dim)}.tabs button[aria-pressed=true]{background:#e0e7ff;color:#3730a3;font-weight:600}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+li{display:grid;grid-template-columns:1fr 130px 150px 40px;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);position:relative}li:first-child{border-top:0}
+.n{font-weight:600}.e{color:var(--dim);font-size:13px;overflow-wrap:anywhere}.w{color:var(--dim);font-size:13px}
+.s{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px}.active{background:var(--okb);color:var(--ok)}.invited{background:var(--waitb);color:var(--wait)}.suspended{background:var(--offb);color:var(--off)}
+.m{font-size:12px;background:#e0e7ff;color:#3730a3;border-radius:6px;padding:1px 7px;margin-left:6px;font-weight:600}
+.dots{border:0;background:none;border-radius:8px;width:40px;height:40px;font-size:20px}.dots:hover{background:#f3f4f6}
+.menu{position:absolute;right:12px;top:50px;z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0002;min-width:230px;padding:6px}.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:6px}.menu button:hover:not(:disabled){background:#f3f4f6}.menu button:disabled{color:#9ca3af;cursor:not-allowed}.menu .r{color:var(--off)}.menu small{display:block;color:var(--dim)}
+.empty{padding:44px 20px;text-align:center;color:var(--dim)}.sk{height:14px;background:#eef0f3;border-radius:6px}
+.note{border-radius:10px;padding:14px 16px;margin:16px 0;background:#eef2ff}.note.bad{background:var(--offb);color:#7f1d1d}.link{display:flex;gap:8px;margin-top:8px}.link input{flex:1;min-width:0;font-size:13px}
+dialog{border:0;border-radius:14px;padding:24px;max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:#0006}dialog h2{margin:0 0 8px;font-size:18px}.row{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;border-radius:10px;padding:12px 18px;max-width:calc(100% - 32px)}
+.more{display:block;margin:14px auto}
+@media(max-width:620px){li{grid-template-columns:1fr 40px;gap:4px 8px}li>.st{grid-column:1}li>.w{grid-column:1}li>.dots{grid-column:2;grid-row:1}.invite{flex-direction:column}.menu{left:12px}}
+</style>
+</head>
+<body>
+<div class="mock"><b>Mock-up — made-up data</b>
+<label>State <select id="state"><option value="normal">A few people</option><option value="empty">Nobody else yet</option><option value="many">340 people</option><option value="loading">Loading</option><option value="error">Could not load</option><option value="denied">Not a manager</option></select></label>
+<label>Mail <select id="mail"><option value="on">Sends mail</option><option value="off">No mail (installed)</option></select></label>
+<label>Applications <select id="apps"><option value="1">One</option><option value="2">Two</option></select></label>
+<label>Language <select id="lang"><option value="ko">한국어</option><option value="en">English</option></select></label></div>
+<main id="main"></main><dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script>
+const T={ko:{title:'사람',back:'앱으로 돌아가기',ph:'초대할 이메일',send:'초대 보내기',make:'초대 링크 만들기',hint:'받은 사람이 메일의 링크를 열면 계정이 만들어집니다.',hintOff:'링크를 만들어 직접 전해 주세요. 링크를 연 사람이 계정을 갖게 됩니다.',find:'이름이나 이메일로 찾기',all:'전체',active:'사용 중',invited:'초대함',suspended:'정지',mgr:'담당자',you:'나',never:'로그인한 적 없음',last:'마지막 로그인 ',until:'까지 유효',resend:'초대 다시 보내기',newlink:'새 링크 만들기',cancel:'초대 취소',suspend:'정지',suspendS:'로그인을 막고 지금 세션을 끝냅니다',restore:'정지 해제',reset:'비밀번호 재설정 메일 보내기',setM:'담당자로 지정',unM:'담당자 해제',del:'삭제',lastM:'마지막 담당자라 바꿀 수 없습니다',empty:'아직 다른 사람이 없습니다. 위에서 첫 사람을 초대하세요.',none:'찾는 사람이 없습니다.',err:'목록을 불러오지 못했습니다.',retry:'다시 시도',denied:'이 페이지는 회사의 담당자만 쓸 수 있습니다. 필요하면 담당자에게 요청하세요.',delT:'{0} 계정을 삭제할까요?',delB:'되돌릴 수 없습니다. 잠시 막으려면 정지를 쓰세요.',susT:'{0} 님을 정지할까요?',susB:'바로 로그아웃되고 다시 로그인할 수 없습니다. 언제든 해제할 수 있습니다.',mT:'{0} 님을 담당자로 지정할까요?',mB:'이 페이지에서 사람을 초대 · 정지 · 삭제하고 담당자를 정할 수 있게 됩니다.',uT:'{0} 님을 담당자에서 해제할까요?',uB:'계정은 그대로 쓰고 이 페이지만 쓸 수 없게 됩니다.',no:'취소',done:'처리했습니다.',sent:'{0} 주소로 초대를 보냈습니다.',exists:'이미 있는 사람입니다.',bad:'이메일 주소를 확인하세요.',copy:'복사',copied:'복사했습니다.',linkT:'{0} 님에게 이 링크를 전하세요. 이 화면을 떠나면 다시 볼 수 없습니다.',more:'더 보기',count:'{0}명'},
+en:{title:'People',back:'Back to the app',ph:'Email address to invite',send:'Send invitation',make:'Create invitation link',hint:'Opening the link in the email creates their account.',hintOff:'Create a link and hand it over yourself. Whoever opens it gets the account.',find:'Find by name or email',all:'All',active:'Active',invited:'Invited',suspended:'Suspended',mgr:'Manager',you:'You',never:'Never signed in',last:'Last sign-in ',until:' until',resend:'Send the invitation again',newlink:'Create a new link',cancel:'Cancel the invitation',suspend:'Suspend',suspendS:'Blocks signing in and ends current sessions',restore:'Lift the suspension',reset:'Send a password reset email',setM:'Make a manager',unM:'Remove as manager',del:'Delete',lastM:'The last manager cannot be changed',empty:'Nobody else is here yet. Invite the first person above.',none:'Nobody matches.',err:'The list could not be loaded.',retry:'Try again',denied:'Only your company’s managers can use this page. Ask one of them if you need to.',delT:'Delete the account of {0}?',delB:'This cannot be undone. To block someone for a while, suspend them.',susT:'Suspend {0}?',susB:'They are signed out at once and cannot sign in again. You can lift it at any time.',mT:'Make {0} a manager?',mB:'They will be able to invite, suspend and delete people here, and choose managers.',uT:'Remove {0} as manager?',uB:'They keep their account and lose only this page.',no:'Cancel',done:'Done.',sent:'Invitation sent to {0}.',exists:'This person is already here.',bad:'Check the email address.',copy:'Copy',copied:'Copied.',linkT:'Hand this link to {0}. It cannot be shown again once you leave this page.',more:'Show more',count:'{0} people'}};
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let q='',tab='all',open=null,shown=50,link=null,people;
+const seed=()=>[{n:'한지우',e:'jiwoo.han@company.example',s:'active',m:1,me:1,l:'2026-12-24 09:12'},{n:'박서연',e:'seoyeon.park@company.example',s:'active',l:'2026-12-23 17:40'},{n:'Daniel Kim',e:'daniel.kim@company.example',s:'active',l:null},{n:'',e:'newcomer@company.example',s:'invited',l:'2026-12-31'},{n:'이도현',e:'dohyun.lee@company.example',s:'suspended',l:'2026-11-02 08:05'}];
+const load=()=>{const s=$('state').value;people=seed();if(s==='empty')people=people.slice(0,1);if(s==='many')for(let i=1;i<=335;i++)people.push({n:'직원 '+String(i).padStart(3,'0'),e:`staff${i}@company.example`,s:i%29?'active':'suspended',l:i%7?'2026-12-'+String(1+i%23).padStart(2,'0')+' 08:30':null});shown=50;open=null;link=null;draw()};
+const t=(k,a)=>T[$('lang').value][k].replace('{0}',a??''),toast=x=>{$('toast').innerHTML=`<div class="toast">${esc(x)}</div>`;setTimeout(()=>$('toast').innerHTML='',2600)};
+const managers=()=>people.filter(p=>p.m&&p.s==='active').length;
+function menu(p,i){const b=(a,k,o={})=>`<button data-a="${a}" data-i="${i}" ${o.off?'disabled':''} class="${o.r?'r':''}">${t(k)}${o.s?`<small>${t(o.s)}</small>`:''}</button>`;
+ if(p.s==='invited')return b('resend',$('mail').value==='on'?'resend':'newlink')+b('cancel','cancel',{r:1});
+ const last=p.m&&p.s==='active'&&managers()===1,o={off:last,s:last?'lastM':null};
+ return ($('mail').value==='on'&&p.s==='active'?b('reset','reset'):'')+(p.s==='active'?b(p.m?'unM':'setM',p.m?'unM':'setM',p.m?o:{}):'')+(p.s==='active'?b('suspend','suspend',{off:last,s:last?'lastM':'suspendS'}):b('restore','restore'))+b('del','del',{r:1,...o})}
+function draw(){document.documentElement.lang=$('lang').value;const s=$('state').value,M=$('main'),head=`<div class="top"><div><div class="org">Hangang Construction</div><h1>${t('title')}</h1></div><a href="#">${t('back')}</a></div>`;
+ if(s==='denied'){M.innerHTML=head+`<div class="note">${t('denied')}</div>`;return}
+ if(s==='error'){M.innerHTML=head+`<div class="note bad" role="alert">${t('err')} <button class="b" onclick="document.getElementById('state').value='normal';load()">${t('retry')}</button></div>`;return}
+ const off=$('mail').value==='off';let h=head+`<form class="invite" id="inv"><input id="em" type="email" aria-label="${t('ph')}" placeholder="${t('ph')}" autocomplete="off">${$('apps').value==='2'?'<select class="f" aria-label="Application"><option>Site Manager</option><option>Expense</option></select>':''}<button class="b p">${t(off?'make':'send')}</button></form><p class="hint" id="hint">${t(off?'hintOff':'hint')}</p>`;
+ if(link)h+=`<div class="note">${esc(t('linkT',link))}<div class="link"><input readonly value="https://login.example/invitation/accept?token=…" aria-label="link"><button class="b" id="copy">${t('copy')}</button></div></div>`;
+ if(s==='loading'){M.innerHTML=h+'<ul aria-busy="true">'+'<li><div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk"></div><span></span></li>'.repeat(5)+'</ul>';return}
+ const hit=people.map((p,i)=>[p,i]).filter(([p])=>(tab==='all'||p.s===tab)&&(p.n+p.e).toLowerCase().includes(q.toLowerCase()));
+ h+=`<div class="bar"><input id="q" type="search" aria-label="${t('find')}" placeholder="${t('find')}" value="${esc(q)}"><div class="tabs">${['all','active','invited','suspended'].map(k=>`<button data-t="${k}" aria-pressed="${tab===k}">${t(k)}</button>`).join('')}</div><span class="w">${t('count',hit.length)}</span></div><ul>`;
+ h+=hit.slice(0,shown).map(([p,i])=>`<li><div><div class="n">${esc(p.n||p.e)}${p.m?`<span class="m">${t('mgr')}</span>`:''}${p.me?`<span class="m">${t('you')}</span>`:''}</div>${p.n?`<div class="e">${esc(p.e)}</div>`:''}</div><div class="st"><span class="s ${p.s}">${t(p.s)}</span></div><div class="w">${p.s==='invited'?($('lang').value==='ko'?p.l+t('until'):'Valid'+t('until')+' '+p.l):p.l?t('last')+'<br>'+p.l:t('never')}</div><button class="dots" data-m="${i}" aria-haspopup="true" aria-expanded="${open===i}" aria-label="${esc(p.n||p.e)}">⋯</button>${open===i?`<div class="menu">${menu(p,i)}</div>`:''}</li>`).join('');
+ if(!hit.length)h+=`<li style="display:block" class="empty">${t('none')}</li>`;else if(s==='empty'&&people.length===1&&tab==='all'&&!q)h+=`<li style="display:block" class="empty">${t('empty')}</li>`;
+ M.innerHTML=h+'</ul>'+(hit.length>shown?`<button class="b more" id="more">${t('more')}</button>`:'')}
+function ask(k,p,fn,red){const d=$('dlg');d.innerHTML=`<h2>${esc(t(k+'T',p.n||p.e))}</h2><p>${t(k+'B')}</p><div class="row"><button class="b" id="n">${t('no')}</button><button class="b ${red?'d':'p'}" id="y">${t({del:'del',sus:'suspend',m:'setM',u:'unM'}[k])}</button></div>`;d.showModal();$('n').onclick=()=>d.close();$('y').onclick=()=>{d.close();fn();draw();toast(t('done'))}}
+document.addEventListener('submit',e=>{e.preventDefault();const v=$('em').value.trim(),H=$('hint');const bad=k=>{H.className='hint err';H.textContent=t(k)};if(!/^\S+@\S+\.\S+$/.test(v))return bad('bad');if(people.some(p=>p.e===v))return bad('exists');people.splice(1,0,{n:'',e:v,s:'invited',l:'2026-12-31'});link=$('mail').value==='off'?v:null;draw();if(!link)toast(t('sent',v))});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const c=e.target.selectionStart;draw();$('q').focus();$('q').setSelectionRange(c,c)}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){if(open!==null){open=null;draw()}return}const d=b.dataset;if(d.m!==undefined){open=open===+d.m?null:+d.m;draw();return}if(d.t){tab=d.t;draw();return}if(b.id==='more'){shown+=50;draw();return}if(b.id==='copy'){toast(t('copied'));return}if(!d.a)return;const p=people[d.i];open=null;draw();({resend(){if($('mail').value==='off'){link=p.e;draw()}else toast(t('sent',p.e))},cancel(){people.splice(d.i,1);draw();toast(t('done'))},reset(){toast(t('done'))},restore(){p.s='active';draw();toast(t('done'))},suspend(){ask('sus',p,()=>p.s='suspended')},setM(){ask('m',p,()=>p.m=1)},unM(){ask('u',p,()=>p.m=0)},del(){ask('del',p,()=>people.splice(d.i,1),1)}})[d.a]()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open!==null){open=null;draw()}});
+['state'].forEach(i=>$(i).onchange=load);['mail','apps','lang'].forEach(i=>$(i).onchange=()=>{link=null;draw()});load();
+</script>
+</body>
+</html>
