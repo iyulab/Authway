@@ -409,6 +409,16 @@ and compares the rest locally, so neither the password nor its full hash leaves 
 answer in two seconds the password is accepted and a warning is logged, so an outage elsewhere never blocks
 sign-up. `capabilities.breached_password_check` tells a client whether the check is on.
 
+#### Test accounts, on an installation that is not production
+
+```bash
+AUTHWAY_TEST_ACCOUNTS_ENABLED=true   # default: off
+```
+
+Lets anyone who reaches the login screen sign in as an account an administrator made for trying applications
+([test accounts](api/test-accounts.md)). The server does not start with it unless `AUTHWAY_APP_ENVIRONMENT` is
+`development` or `staging`. Keep no real person's data where it is on.
+
 #### Serving the tenants' login domains
 
 ```bash

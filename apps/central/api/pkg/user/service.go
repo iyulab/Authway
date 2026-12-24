@@ -144,6 +144,11 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateUserRequest) (*User, err
 			return nil, fmt.Errorf("an automation account signs in by ticket only")
 		}
 		user.Kind = KindAutomation
+	case KindTest:
+		if req.Password != "" {
+			return nil, fmt.Errorf("a test account has no password")
+		}
+		user.Kind = KindTest
 	default:
 		return nil, fmt.Errorf("unknown account kind %q", req.Kind)
 	}

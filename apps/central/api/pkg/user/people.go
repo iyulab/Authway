@@ -206,7 +206,7 @@ func (p *People) Name(u *User, manager bool) error {
 		if err := p.db.Table("tenants").Where("id = ? AND is_system", u.TenantID).Count(&console).Error; err != nil {
 			return fmt.Errorf("failed to read the tenant: %w", err)
 		}
-		if u.IsAutomation() || console > 0 {
+		if !u.IsPerson() || console > 0 {
 			return ErrCannotManagePeople
 		}
 	}

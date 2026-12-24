@@ -57,9 +57,9 @@ func (s *SocialHandler) askForAddressProof(c *fiber.Ctx, provider, flow string, 
 	if flow == "" || account == uuid.Nil || s.stateStore == nil || s.userService == nil {
 		return "", false
 	}
-	// A program's account signs in by ticket only: proving its address would
+	// Only a person's account signs in through a provider: for another, proving its address would
 	// open no way in through the provider.
-	if u, err := s.userService.GetByID(account); err != nil || u.IsAutomation() {
+	if u, err := s.userService.GetByID(account); err != nil || !u.IsPerson() {
 		return "", false
 	}
 	if err := (addressProofs{s.stateStore.store}).await(c.Context(), flow, account); err != nil {

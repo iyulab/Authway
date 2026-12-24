@@ -352,6 +352,42 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
 
+  /api/v1/login-flows/{flow}/test-account:
+    parameters: [{ $ref: '#/components/parameters/Flow' }]
+    post:
+      operationId: chooseTestAccount
+      description: |
+        Signs the flow in as a test account of the client's tenant
+        (/api/v1/test-accounts). Nothing is proved: it is offered only by an
+        installation that is not production and has test accounts on
+        (capabilities.test_accounts); any other answers 404. Whoever posts it,
+        the session is the browser's that follows `redirect_to`. The tokens
+        are those a person would have, with `amr` `["test"]`. Refused at the
+        account screen and the console (403 test_account_not_allowed).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: { type: string, description: The test account's key, as the login form lists it. }
+      responses:
+        '200':
+          description: Signed in, or the tenant's terms are owed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Redirect'
+                  - $ref: '#/components/schemas/TermsRequired'
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/v1/login-flows/{flow}/passkey/begin:
     parameters: [{ $ref: '#/components/parameters/Flow' }]
     post:
@@ -884,6 +920,7 @@ paths:
                   sessions_ended: { type: string, enum: [others, all, none] }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
@@ -970,6 +1007,7 @@ paths:
                 properties:
                   url: { type: string, description: A path on this API, to be navigated to. }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/connections/link/{ticket}:
@@ -1055,6 +1093,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Message' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
@@ -1569,6 +1608,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SecondFactorSetup' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/mfa/verify:
@@ -1591,6 +1631,7 @@ paths:
               schema: { $ref: '#/components/schemas/SecondFactorTurnedOn' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/mfa/status:
@@ -2050,6 +2091,7 @@ paths:
                     properties:
                       code: { type: string, description: 'unauthorized or insufficient_user_authentication.' }
                       max_age: { type: integer, description: Seconds; present for insufficient_user_authentication. }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409':
           description: The account is the tenant's only active people manager (code last_people_manager)
@@ -2518,6 +2560,92 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/test-accounts:
+    get:
+      tags: [admin]
+      operationId: listTestAccounts
+      summary: The tenant's test accounts
+      description: |
+        Accounts for trying the tenant's applications as people with different
+        permissions, signed in to by being chosen on the login screen
+        (POST /api/v1/login-flows/{flow}/test-account). By key. Offered only
+        by an installation that is not production and has them on
+        (capabilities.test_accounts); any other answers 404.
+      security: [{ adminKey: [] }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
+      responses:
+        '200':
+          description: The test accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [test_accounts]
+                properties:
+                  test_accounts: { type: array, items: { $ref: '#/components/schemas/TestAccount' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/test-accounts/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$' } }
+    put:
+      tags: [admin]
+      operationId: putTestAccount
+      summary: Create a test account, or make it what the body says
+      description: |
+        The body is the whole description: what it leaves out goes back to its
+        default, so a script that prepares an installation can run any number
+        of times. Groups are named; one the tenant does not have is made. An
+        address another account has is refused (409 user_exists), and so is a
+        claim the issuer sets (400 reserved_claim). A tenant has at most 50
+        (409 test_accounts_full). The console's tenant has none (403
+        not_allowed). Offered when capabilities.test_accounts is true.
+      security: [{ adminKey: [] }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                email: { type: string, description: 'An address in a name that never resolves, made from the key, when left out; otherwise one under .test or .invalid, or one the tenant may invite. No mail is sent to it.' }
+                email_verified: { type: boolean, description: 'When left out, true for an address under .test or .invalid and false for one somebody may have.' }
+                note: { type: string, maxLength: 200, description: Shown with the account on the login screen. }
+                groups: { type: array, items: { type: string }, description: The names of the groups it is in. }
+                claims: { type: object, additionalProperties: true, description: 'The claims stored for it (/api/v1/users/{id}/claims).' }
+      responses:
+        '200':
+          description: The test account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestAccount' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: deleteTestAccount
+      summary: Delete a test account
+      description: Its sessions and tokens end with it, as for any account.
+      security: [{ adminKey: [] }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
 
   /api/v1/m2m-clients:
     post:
@@ -5591,6 +5719,19 @@ components:
             address. Left out where no application was named.
           $ref: '#/components/schemas/SignupMode'
 
+    TestAccount:
+      type: object
+      required: [key, user_id, name, email, email_verified, groups, claims]
+      properties:
+        key: { type: string }
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        email_verified: { type: boolean }
+        note: { type: string }
+        groups: { type: array, items: { type: string }, description: 'Names, in order.' }
+        claims: { type: object, additionalProperties: true }
+
     LoginForm:
       type: object
       required: [next, flow, client_name, requested_scope, client, signup_mode]
@@ -5619,6 +5760,21 @@ components:
             say who may sign up. Left out otherwise.
           type: array
           items: { type: string }
+        test_accounts:
+          description: |
+            The test accounts that may be chosen instead of signing in
+            (POST /api/v1/login-flows/{flow}/test-account). Only from an
+            installation that has them on (capabilities.test_accounts), and
+            left out where there are none.
+          type: array
+          items:
+            type: object
+            required: [key, name, email]
+            properties:
+              key: { type: string }
+              name: { type: string }
+              email: { type: string }
+              note: { type: string }
         signup_link:
           description: |
             `true` where a person signs up by asking for a link
@@ -5864,7 +6020,8 @@ components:
             `otp` for a one-time code from an authenticator, `mfa` when more
             than one factor was used — the values of RFC 8176 — and, where it
             registers none, `email` for an emailed link and `fed` for another
-            identity provider, `ticket` for a sign-in ticket. Like auth_time
+            identity provider, `ticket` for a sign-in ticket, `test` for a
+            test account that was chosen. Like auth_time
             it describes the sign-in, not the token: a reused session keeps
             it. Absent when the provider does not know how the session was
             authenticated. The provider issues no `acr`.
@@ -6351,9 +6508,13 @@ components:
         email_verified: { type: boolean }
         active: { type: boolean, description: false while an administrator has suspended the account. }
         account_kind:
-          description: Who operates the account — a person, or a program (automation) that signs in by ticket only. Set when the account is created.
+          description: |
+            Who operates the account — a person, a program (automation) that
+            signs in by ticket only, or whoever chooses it on the login screen
+            of a development installation (test; /api/v1/test-accounts). Set
+            when the account is created.
           type: string
-          enum: [person, automation]
+          enum: [person, automation, test]
         people_manager: { type: boolean, description: Whether the person manages the tenant's people on the people page. }
         connections:
           description: The sign-in providers the account is linked to (google, github, microsoft, apple) — empty for one that signs in only by password or emailed link.
@@ -6551,6 +6712,13 @@ components:
             Where a person may sign up by themselves, they can do it with a
             password, by a link they ask for
             (POST /api/v1/login-flows/{flow}/sign-up). Absent means false.
+          type: boolean
+        test_accounts:
+          description: |
+            Anyone at the login screen may sign in as an account an
+            administrator made for trying applications
+            (/api/v1/test-accounts). True only on an installation that is not
+            production and has the option on. Absent means false.
           type: boolean
         login_domains:
           description: |

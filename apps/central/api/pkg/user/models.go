@@ -23,9 +23,10 @@ type User struct {
 	// Active is false while an administrator has suspended the account: it
 	// cannot sign in (see the sign-in steps) and its sessions were ended.
 	Active bool `json:"active"`
-	// Kind says who operates the account: a person (KindPerson), or a program
-	// (KindAutomation) that signs in by ticket only. It is set when the
-	// account is created and never changes.
+	// Kind says who operates the account: a person (KindPerson), a program
+	// (KindAutomation) that signs in by ticket only, or whoever chooses it on
+	// the login screen of a development installation (KindTest). It is set when
+	// the account is created and never changes.
 	Kind string `json:"account_kind" gorm:"column:account_kind;not null;default:person"`
 	// PeopleManager lets the person invite, suspend and remove the tenant's
 	// other people (see People, the only writer: a save of the whole account
@@ -53,14 +54,23 @@ type User struct {
 }
 
 // The kinds of account. Every account an invitation or a sign-in creates is a
-// person's; an administrator may create either.
+// person's; an administrator may create any.
 const (
 	KindPerson     = "person"
 	KindAutomation = "automation"
+	KindTest       = "test"
 )
 
 // IsAutomation reports whether a program operates the account.
 func (u *User) IsAutomation() bool { return u.Kind == KindAutomation }
+
+// IsTest reports whether the account is a test account.
+func (u *User) IsTest() bool { return u.Kind == KindTest }
+
+// IsPerson reports whether the account is a person's: one with a mailbox, that
+// signs in by what the person set up. The other kinds have one way in, which
+// is not theirs to add to, and an address that is an administrator's word.
+func (u *User) IsPerson() bool { return u.kindOrPerson() == KindPerson }
 
 // HasAWayIn reports whether a person's account has a way in of its own: a
 // password, a passkey, a provider account, or a proved address (an emailed

@@ -635,6 +635,17 @@ type TokenHook struct {
 	// outdated by then (RefusesOutdatedSignIns); nil refuses none.
 	users           user.Service
 	authentications *AuthenticationStore
+	// isTestAccount refuses test accounts' tokens (RefusesTestAccounts); nil
+	// refuses none.
+	isTestAccount func(ctx context.Context, id uuid.UUID) (bool, error)
+}
+
+// RefusesTestAccounts has the hook issue nothing for a test account, a
+// refreshed token included: for an installation that has them off and may have
+// some from when they were on.
+func (h *TokenHook) RefusesTestAccounts(is func(ctx context.Context, id uuid.UUID) (bool, error)) *TokenHook {
+	h.isTestAccount = is
+	return h
 }
 
 // RefusesOutdatedSignIns has the hook refuse to exchange a code whose user was
@@ -696,6 +707,19 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 	if documents, ok := h.clients.(documentClients); ok && clientdoc.IsClientIDURL(call.Request.ClientID) && !documents.InForce(call.Request.ClientID) {
 		h.logger.Warn("Token hook refused a token: the client's metadata document no longer vouches for it", zap.String("client_id", call.Request.ClientID))
 		return c.SendStatus(fiber.StatusForbidden)
+	}
+	if id, err := uuid.Parse(call.Session.IDToken.Subject); err == nil && h.isTestAccount != nil {
+		is, err := h.isTestAccount(c.UserContext(), id)
+		if err != nil {
+			// Not a refusal: an application would take that for the end of
+			// the session.
+			h.logger.Error("Token hook could not tell whether the account is a test account", zap.Error(err))
+			return c.SendStatus(fiber.StatusInternalServerError)
+		}
+		if is {
+			h.logger.Warn("Token hook refused a token: test accounts are off", zap.String("user_id", id.String()))
+			return c.SendStatus(fiber.StatusForbidden)
+		}
 	}
 	if h.outdatedSignIn(call) {
 		return c.SendStatus(fiber.StatusForbidden)

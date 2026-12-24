@@ -748,6 +748,17 @@ export class Provider {
     return this.afterFirstFactor(attempt, res.status, await res.text())
   }
 
+  /** Chooses a test account at an open login screen, as a program may from outside the browser. */
+  async continueWithTestAccount(attempt: LoginAttempt, key: string): Promise<LoginOutcome> {
+    const res = await fetch(this.loginFlowUrl(attempt.flow, '/test-account'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+    })
+    await conform('POST', '/api/v1/login-flows/{flow}/test-account', res.clone())
+    return this.afterFirstFactor(attempt, res.status, await res.text())
+  }
+
   async continueWithMagicLinkCode(attempt: LoginAttempt, code: string): Promise<LoginOutcome> {
     const res = await attempt.browser.fetch(this.loginFlowUrl(attempt.flow, '/magic-link/code'), {
       method: 'POST',

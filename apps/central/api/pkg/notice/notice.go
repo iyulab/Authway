@@ -58,7 +58,7 @@ var changes = map[audit.AuditAction]email.SignInChange{
 // FromAudit returns a function that sends the notice, if any, for an audit
 // entry that has been recorded. Subscribe it to the audit service. It sends
 // only for a change that succeeded, to an account that exists in the tenant of
-// the entry, is not suspended and has an address it has verified — an address
+// the entry, is a person's, is not suspended and has an address it has verified — an address
 // nobody has proved is theirs is not written to on an account's say-so.
 // organization names a tenant for the message; the notice is sent in the
 // language of the request that made the change.
@@ -82,7 +82,7 @@ func FromAudit(mailer Mailer, accounts Accounts, organization func(uuid.UUID) st
 		provider, _ := details["provider"].(string)
 
 		account, err := accounts.GetByID(id)
-		if err != nil || account == nil || account.TenantID != entry.TenantID || !account.Active || !account.EmailVerified || account.Email == "" {
+		if err != nil || account == nil || account.TenantID != entry.TenantID || !account.Active || !account.IsPerson() || !account.EmailVerified || account.Email == "" {
 			return
 		}
 		if limit != nil {

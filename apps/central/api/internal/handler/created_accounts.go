@@ -174,6 +174,9 @@ func (h *CreatedAccounts) ticketRefusal(u *user.User) string {
 		}
 		return ""
 	}
+	if u.IsTest() {
+		return "A test account is chosen on the login screen"
+	}
 	if hasWayIn(u, h.passkeys) {
 		return "The account already has a way to sign in"
 	}

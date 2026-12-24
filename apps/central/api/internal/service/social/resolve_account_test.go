@@ -57,7 +57,15 @@ func TestGoogleSignIn_AnAccountWhoseAddressIsNotVerifiedIsNotLinked(t *testing.T
 		t.Errorf("the unverified account was linked (%q, %d links)", pending.SubjectAt("google"), accounts.linked)
 	}
 
+	// An account that is no person's has the address its administrator gave
+	// it, which whoever has the mailbox did not agree to.
 	pending.EmailVerified = true
+	pending.Kind = user.KindTest
+	if got, err := svc.HandleCallbackForClient(context.Background(), "code", "state", "authway_client"); !errors.Is(err, ErrAccountNotVerified) || accounts.linked != 0 {
+		t.Fatalf("a test account: %v, %v, %d links; want ErrAccountNotVerified", got, err, accounts.linked)
+	}
+
+	pending.Kind = user.KindPerson
 	if got, err := svc.HandleCallbackForClient(context.Background(), "code", "state", "authway_client"); err != nil || got.ID != pending.ID {
 		t.Fatalf("after verifying: %v, %v; want the account", got, err)
 	}

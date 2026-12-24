@@ -30,6 +30,9 @@ type signIn struct {
 	owing           *TermsChallengeStore
 	sessions        SessionPolicy
 	terms           TermsLedger
+	// testAccounts is whether the installation has test accounts on; where it
+	// has not, one that is there from before is let in to nothing.
+	testAccounts bool
 }
 
 // SignInPolicy is what a deployment decides about the sign-ins it completes:
@@ -79,13 +82,13 @@ type signInStep struct {
 var errAccountSuspended = errors.New("the account is suspended")
 
 // errNotThisWay refuses a sign-in to an account a program operates by any
-// means but a ticket. The account's address is its administrator's assertion,
+// means but a ticket, and to a test account by any but choosing it. The account's address is its administrator's assertion,
 // so whoever reads that mailbox — or holds a provider account with the same
 // address — must not get in. It is answered as a wrong credential is.
-var errNotThisWay = errors.New("the account signs in by ticket only")
+var errNotThisWay = errors.New("the account does not sign in this way")
 
 // admits refuses u at a step of a sign-in by method: a suspended account, and
-// an account a program operates signing in by anything but a ticket.
+// an account that is not a person's signing in by anything but its one way.
 func admits(u *user.User, method signInMethod) error {
 	if !u.Active {
 		return errAccountSuspended
@@ -93,7 +96,19 @@ func admits(u *user.User, method signInMethod) error {
 	if u.IsAutomation() && !method.isTicket() {
 		return errNotThisWay
 	}
+	if u.IsTest() != (method.audit == byChoice.audit) {
+		return errNotThisWay
+	}
 	return nil
+}
+
+// admits is the same, and refuses a test account where they are off: also one
+// that chose while they were on and still owes a step.
+func (s *signIn) admits(u *user.User, method signInMethod) error {
+	if u.IsTest() && !s.testAccounts {
+		return errNotThisWay
+	}
+	return admits(u, method)
 }
 
 // errSecondFactorNotStarted is a failure to park a sign-in for its second
@@ -105,7 +120,7 @@ var errSecondFactorNotStarted = errors.New("could not start the second factor st
 // else is signed in. keepSignedIn is the user's choice to stay signed in on
 // this browser (see SessionPolicy).
 func (s *signIn) afterFirstFactor(flow string, u *user.User, first signInMethod, keepSignedIn bool) (signInStep, error) {
-	if err := admits(u, first); err != nil {
+	if err := s.admits(u, first); err != nil {
 		return signInStep{}, err
 	}
 	if !u.TOTPEnabled {
@@ -160,7 +175,7 @@ func replay(owner uuid.UUID, to string, u *user.User) (string, bool, error) {
 // request, from any client, asks for a sign-in again, so a ticket opens one
 // client once and never single sign-on to the tenant's others.
 func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSignedIn bool) (redirectTo string, replayed bool, err error) {
-	if err := admits(u, method); err != nil {
+	if err := s.admits(u, method); err != nil {
 		return "", false, err
 	}
 	if owner, to, ok := s.accepted.Recall(flow); ok {
@@ -181,7 +196,7 @@ func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSign
 	if err != nil {
 		return "", false, err
 	}
-	if err := admits(now, method); err != nil {
+	if err := s.admits(now, method); err != nil {
 		return "", false, err
 	}
 	if outdated(u.CredentialState(), now) {

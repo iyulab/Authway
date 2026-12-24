@@ -95,11 +95,15 @@ type Service interface {
 type service struct {
 	db  *gorm.DB
 	now func() time.Time
+	// testAccounts is whether a test account's delegations can be used.
+	testAccounts bool
 }
 
-// NewService returns a Service over db.
-func NewService(db *gorm.DB) Service {
-	return &service{db: db, now: time.Now}
+// NewService returns a Service over db. testAccounts is whether the
+// installation has test accounts on; where it has not, the delegations of one
+// that is there from before are not in force.
+func NewService(db *gorm.DB, testAccounts bool) Service {
+	return &service{db: db, now: time.Now, testAccounts: testAccounts}
 }
 
 func (s *service) Grant(ctx context.Context, tenantID, userID, clientID uuid.UUID, scopes []string) (string, *Grant, error) {

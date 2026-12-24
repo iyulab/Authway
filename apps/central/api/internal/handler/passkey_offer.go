@@ -102,14 +102,14 @@ func (h *AuthHandler) OffersHostPasskeys(offers *PasskeyOfferStore, list func(uu
 // offer. "" when it may not: passkeys are not set up, the flow's client does
 // not offer them or its screen is not at a proved login domain, the request
 // did not come from the host's own page (no ceremony for the host can run
-// anywhere else), the person came in by
+// anywhere else), the account is not a person's, the person came in by
 // a ticket or has no way in of their own, or already has a passkey for the
 // host.
 func (h *AuthHandler) hostPasskeyOffer(c *fiber.Ctx, flow string, u *user.User, method signInMethod, redirectTo string) string {
 	if h.offers == nil || h.passkeyList == nil || h.passkeys == nil || h.screenHosts == nil {
 		return ""
 	}
-	if method.isTicket() || (h.passkeyCount != nil && !hasWayIn(u, h.passkeyCount)) {
+	if !u.IsPerson() || method.isTicket() || (h.passkeyCount != nil && !hasWayIn(u, h.passkeyCount)) {
 		return ""
 	}
 	clientID := h.flows.accepted.ClientOf(flow)
@@ -170,7 +170,7 @@ func (h *AuthHandler) takeUpOffer(c *fiber.Ctx, offerValue string, take bool) (*
 		return nil, nil, nil
 	}
 	u, err := h.userService.GetByID(offer.UserID)
-	if err != nil || u.TenantID != offer.TenantID || !u.Active || outdated(offer.Credentials, u) {
+	if err != nil || u.TenantID != offer.TenantID || !u.IsPerson() || !u.Active || outdated(offer.Credentials, u) {
 		refuse()
 		return nil, nil, nil
 	}

@@ -21,6 +21,14 @@ type CapabilitiesHandler struct {
 	// breachedPasswords is whether a password that is set is checked against
 	// known data breaches.
 	breachedPasswords bool
+	// testAccounts is whether test accounts can be chosen at sign-in.
+	testAccounts bool
+}
+
+// OffersTestAccounts reports test_accounts as offered.
+func (h *CapabilitiesHandler) OffersTestAccounts() *CapabilitiesHandler {
+	h.testAccounts = true
+	return h
 }
 
 // ChecksBreachedPasswords reports breached_password_check as offered.
@@ -83,6 +91,9 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //     without mail, of a person or a program, and asks for single-use
 //     sign-in tickets it signs in with (POST /api/v1/users,
 //     /api/v1/users/{id}/sign-in-tickets, /api/v1/login-flows/{flow}/ticket)
+//   - test_accounts: an installation that is not production lets anyone at its
+//     login screen sign in as an account made for trying applications
+//     (/api/v1/test-accounts, /api/v1/login-flows/{flow}/test-account)
 //   - login_domains: a tenant registers and proves hosts for its login
 //     screen; a client that names one has its sign-in and consent screens
 //     open there (/api/v1/tenants/{id}/login-domains)
@@ -127,6 +138,7 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"client_metadata_documents":      true,
 		"administrator_created_accounts": true,
 		"login_domains":                  true,
+		"test_accounts":                  h.testAccounts,
 		"token_exchange":                 h.exchanges,
 		"approval_requests":              h.approvals,
 		"passkeys":                       h.passkeys,

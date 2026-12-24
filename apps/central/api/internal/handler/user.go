@@ -305,7 +305,17 @@ func (h *UserHandler) Delete(c *fiber.Ctx) error {
 	if err := h.admit(c, id); err != nil {
 		return err
 	}
+	if err := h.Remove(c, id); err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{
+		"message": "User deleted successfully",
+	})
+}
 
+// Remove deletes the account id for the caller of c, its sessions and tokens
+// with it, and records that. The caller was let act on the account's tenant.
+func (h *UserHandler) Remove(c *fiber.Ctx, id uuid.UUID) error {
 	// Snapshot before deletion — the row disappears, so without this the audit
 	// entry cannot answer "which tenant did the deleted user belong to?"
 	beforeUser, err := h.services.UserService.GetByID(id)
@@ -315,21 +325,18 @@ func (h *UserHandler) Delete(c *fiber.Ctx) error {
 
 	// The user's sessions and tokens end with the account.
 	if err := removeAccount(h.hydraClient, id, h.services.UserService.Delete); err != nil {
-		h.logger.Error("Failed to delete user", zap.Error(err), zap.String("id", idStr))
-		return apierror.Refuse(c, fiber.StatusBadGateway, "authorization_server_unavailable", "The user could not be deleted. Try again shortly.")
+		h.logger.Error("Failed to delete user", zap.Error(err), zap.String("id", id.String()))
+		return apierror.Reject(fiber.StatusBadGateway, "authorization_server_unavailable", "The user could not be deleted. Try again shortly.")
 	}
 
-	h.logger.Info("User deleted successfully", zap.String("id", idStr))
+	h.logger.Info("User deleted successfully", zap.String("id", id.String()))
 
 	if beforeUser != nil {
 		h.logAudit(c, beforeUser.TenantID, audit.ActionUserDeleted, beforeUser.ID.String(), map[string]any{
 			"email": beforeUser.Email,
 		})
 	}
-
-	return c.JSON(fiber.Map{
-		"message": "User deleted successfully",
-	})
+	return nil
 }
 
 func stringPtrEqual(a, b *string) bool {

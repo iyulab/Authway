@@ -247,6 +247,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/login-flows/{flow}/test-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Signs the flow in as a test account of the client's tenant
+         *     (/api/v1/test-accounts). Nothing is proved: it is offered only by an
+         *     installation that is not production and has test accounts on
+         *     (capabilities.test_accounts); any other answers 404. Whoever posts it,
+         *     the session is the browser's that follows `redirect_to`. The tokens
+         *     are those a person would have, with `amr` `["test"]`. Refused at the
+         *     account screen and the console (403 test_account_not_allowed).
+         */
+        post: operations["chooseTestAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/login-flows/{flow}/passkey/begin": {
         parameters: {
             query?: never;
@@ -1913,6 +1941,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/test-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's test accounts
+         * @description Accounts for trying the tenant's applications as people with different
+         *     permissions, signed in to by being chosen on the login screen
+         *     (POST /api/v1/login-flows/{flow}/test-account). By key. Offered only
+         *     by an installation that is not production and has them on
+         *     (capabilities.test_accounts); any other answers 404.
+         */
+        get: operations["listTestAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/test-accounts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create a test account, or make it what the body says
+         * @description The body is the whole description: what it leaves out goes back to its
+         *     default, so a script that prepares an installation can run any number
+         *     of times. Groups are named; one the tenant does not have is made. An
+         *     address another account has is refused (409 user_exists), and so is a
+         *     claim the issuer sets (400 reserved_claim). A tenant has at most 50
+         *     (409 test_accounts_full). The console's tenant has none (403
+         *     not_allowed). Offered when capabilities.test_accounts is true.
+         */
+        put: operations["putTestAccount"];
+        post?: never;
+        /**
+         * Delete a test account
+         * @description Its sessions and tokens end with it, as for any account.
+         */
+        delete: operations["deleteTestAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/m2m-clients": {
         parameters: {
             query?: never;
@@ -3470,6 +3554,20 @@ export interface components {
              */
             signup_mode?: components["schemas"]["SignupMode"];
         };
+        TestAccount: {
+            key: string;
+            /** Format: uuid */
+            user_id: string;
+            name: string;
+            email: string;
+            email_verified: boolean;
+            note?: string;
+            /** @description Names, in order. */
+            groups: string[];
+            claims: {
+                [key: string]: unknown;
+            };
+        };
         LoginForm: {
             /** @constant */
             next: "form";
@@ -3489,6 +3587,18 @@ export interface components {
              *     say who may sign up. Left out otherwise.
              */
             signup_domains?: string[];
+            /**
+             * @description The test accounts that may be chosen instead of signing in
+             *     (POST /api/v1/login-flows/{flow}/test-account). Only from an
+             *     installation that has them on (capabilities.test_accounts), and
+             *     left out where there are none.
+             */
+            test_accounts?: {
+                key: string;
+                name: string;
+                email: string;
+                note?: string;
+            }[];
             /**
              * @description `true` where a person signs up by asking for a link
              *     (POST /api/v1/login-flows/{flow}/sign-up) and choosing a password.
@@ -3705,7 +3815,8 @@ export interface components {
              *     `otp` for a one-time code from an authenticator, `mfa` when more
              *     than one factor was used — the values of RFC 8176 — and, where it
              *     registers none, `email` for an emailed link and `fed` for another
-             *     identity provider, `ticket` for a sign-in ticket. Like auth_time
+             *     identity provider, `ticket` for a sign-in ticket, `test` for a
+             *     test account that was chosen. Like auth_time
              *     it describes the sign-in, not the token: a reused session keeps
              *     it. Absent when the provider does not know how the session was
              *     authenticated. The provider issues no `acr`.
@@ -4160,10 +4271,13 @@ export interface components {
             /** @description false while an administrator has suspended the account. */
             active: boolean;
             /**
-             * @description Who operates the account — a person, or a program (automation) that signs in by ticket only. Set when the account is created.
+             * @description Who operates the account — a person, a program (automation) that
+             *     signs in by ticket only, or whoever chooses it on the login screen
+             *     of a development installation (test; /api/v1/test-accounts). Set
+             *     when the account is created.
              * @enum {string}
              */
-            account_kind?: "person" | "automation";
+            account_kind?: "person" | "automation" | "test";
             /** @description Whether the person manages the tenant's people on the people page. */
             people_manager?: boolean;
             /** @description The sign-in providers the account is linked to (google, github, microsoft, apple) — empty for one that signs in only by password or emailed link. */
@@ -4341,6 +4455,13 @@ export interface components {
              *     (POST /api/v1/login-flows/{flow}/sign-up). Absent means false.
              */
             signup_link?: boolean;
+            /**
+             * @description Anyone at the login screen may sign in as an account an
+             *     administrator made for trying applications
+             *     (/api/v1/test-accounts). True only on an installation that is not
+             *     production and has the option on. Absent means false.
+             */
+            test_accounts?: boolean;
             /**
              * @description A tenant registers hosts for its login screen and proves it
              *     controls them with a DNS record (/api/v1/tenants/{id}/login-domains);
@@ -4997,6 +5118,41 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    chooseTestAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The test account's key */
+                    key: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in, or the tenant's terms are owed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["TermsRequired"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     beginPasskeySignIn: {
         parameters: {
             query?: never;
@@ -5519,6 +5675,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -5605,6 +5762,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };
@@ -5680,6 +5838,7 @@ export interface operations {
         responses: {
             200: components["responses"]["Message"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
@@ -6187,6 +6346,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
@@ -6210,6 +6370,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
@@ -6716,6 +6877,7 @@ export interface operations {
                     };
                 };
             };
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             /** @description The account is the tenant's only active people manager (code last_people_manager) */
             409: {
@@ -7284,6 +7446,121 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listTestAccounts: {
+        parameters: {
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The test accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        test_accounts: components["schemas"]["TestAccount"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putTestAccount: {
+        parameters: {
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @description An address in a name that never resolves, made from the key, when left out; otherwise one under .test or .invalid, or one the tenant may invite. No mail is sent to it. */
+                    email?: string;
+                    /** @description When left out, true for an address under .test or .invalid and false for one somebody may have. */
+                    email_verified?: boolean;
+                    /** @description Shown with the account on the login screen. */
+                    note?: string;
+                    /** @description The names of the groups it is in. */
+                    groups?: string[];
+                    /** @description The claims stored for it (/api/v1/users/{id}/claims). */
+                    claims?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The test account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestAccount"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+        };
+    };
+    deleteTestAccount: {
+        parameters: {
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     listM2MClients: {

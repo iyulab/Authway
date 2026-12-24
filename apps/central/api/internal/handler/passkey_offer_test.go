@@ -14,6 +14,7 @@ import (
 
 	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/passkey/passkeytest"
+	"authway/apps/central/api/pkg/user"
 )
 
 const passwordBody = `{"email":"user@example.com","password":"correct-horse"}`
@@ -227,5 +228,22 @@ func TestPasskeyOffer_ARefusedFinishUsesTheOfferUp(t *testing.T) {
 	status, body = doJSON(t, p.app, "/login-flows/flow-1/passkey-offer/begin", offerBody(map[string]any{"passkey_offer": offer}))
 	if status != 400 || body["code"] != "offer_expired" {
 		t.Fatalf("the offer after a refused finish: %d %v, want offer_expired", status, body)
+	}
+}
+
+// Whoever chooses a test account shares it: none of them makes a passkey for it.
+func TestPasskeyOffer_NotForATestAccount(t *testing.T) {
+	p := newOfferApp(t, true)
+	p.handler.flows.accepted.Remember("flow-1", p.user.ID, "https://example.com/callback", testClientID)
+	offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback")
+	if offer == "" {
+		t.Fatal("a person got no offer")
+	}
+	p.user.Kind = user.KindTest
+	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byChoice, "https://example.com/callback"); offer != "" {
+		t.Error("a test account was offered a passkey")
+	}
+	if status, _ := doJSON(t, p.app, "/login-flows/flow-1/passkey-offer/begin", offerBody(map[string]any{"passkey_offer": offer})); status != 400 {
+		t.Errorf("taking up an offer as a test account answered %d, want 400", status)
 	}
 }

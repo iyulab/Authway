@@ -22,6 +22,7 @@ import (
 	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/terms"
+	"authway/apps/central/api/pkg/testaccount"
 	"authway/apps/central/api/pkg/user"
 	"authway/apps/central/api/pkg/webhook"
 )
@@ -38,6 +39,8 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 	}{
 		{"POST /api/v1/login-flows/{flow}/password", PasswordLoginRequest{}},
 		{"POST /api/v1/login-flows/{flow}/ticket", TicketLoginRequest{}},
+		{"POST /api/v1/login-flows/{flow}/test-account", ChooseTestAccountRequest{}},
+		{"PUT /api/v1/test-accounts/{key}", testaccount.Description{}},
 		{"POST /api/v1/users", CreateAccountRequest{}},
 		{"POST /api/v1/users/{id}/sign-in-tickets", IssueTicketRequest{}},
 		{"POST /api/v1/login-flows/{flow}/mfa", VerifyMFALoginRequest{}},

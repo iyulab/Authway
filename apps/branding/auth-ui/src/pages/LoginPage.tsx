@@ -7,7 +7,8 @@ import { z } from 'zod'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation, Trans } from 'react-i18next'
 import { SocialLoginButton, SOCIAL_PROVIDERS } from '../components/SocialLoginButtons'
-import { followRedirect, getLoginFlow, nextScreen, startSocialSignIn, submitPassword, submitSignInTicket, type FlowStep, type SocialProvider } from '../utils/loginFlow'
+import { TestAccounts, type TestAccountChoice } from '../components/TestAccounts'
+import { chooseTestAccount, followRedirect, getLoginFlow, nextScreen, startSocialSignIn, submitPassword, submitSignInTicket, type FlowStep, type SocialProvider } from '../utils/loginFlow'
 import i18n from '../i18n'
 import ClientLogo from '../components/ClientLogo'
 import { passkeysSupported } from '../utils/passkey'
@@ -66,6 +67,8 @@ interface LoginPageInfo {
   signup_mode?: 'closed' | 'domains' | 'open'
   /** Someone without an account signs up by a link they ask for, and a password. */
   signup_link?: boolean
+  /** Accounts to choose instead of signing in; only a development installation has any. */
+  test_accounts?: TestAccountChoice[]
   hints?: RequestHints
 }
 
@@ -245,6 +248,12 @@ const LoginPage: React.FC = () => {
     setError(null)
     ticketMutation.mutate(ticket.trim())
   }
+
+  const testAccountMutation = useMutation({
+    mutationFn: (key: string): Promise<FlowStep> => chooseTestAccount(flow ?? '', key),
+    onSuccess: continueWith,
+    onError: () => setError(t('auth:errors.loginFailed')),
+  })
 
   const onSubmit = (data: LoginFormData) => {
     if (leaving) return
@@ -494,6 +503,17 @@ const LoginPage: React.FC = () => {
             </p>
           )}
         </form>
+
+        {!!loginInfo?.test_accounts?.length && (
+          <TestAccounts
+            accounts={loginInfo.test_accounts}
+            disabled={busy || testAccountMutation.isPending}
+            onChoose={(key) => {
+              setError(null)
+              testAccountMutation.mutate(key)
+            }}
+          />
+        )}
 
         <details className="text-sm text-gray-600" data-testid="ticket-sign-in">
           <summary className="cursor-pointer text-center">{t('auth:login.ticket.toggle')}</summary>

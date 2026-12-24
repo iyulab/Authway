@@ -29,6 +29,7 @@ const (
 	ActionUserConnectionRemoved    AuditAction = "user.connection_removed"
 	ActionUserPasskeyAdded         AuditAction = "user.passkey_added"
 	ActionUserSignInTicketIssued   AuditAction = "user.sign_in_ticket_issued"
+	ActionUserTestAccountDescribed AuditAction = "user.test_account_described"
 	ActionUserPasskeyRemoved       AuditAction = "user.passkey_removed"
 	ActionUserPeopleManagerNamed   AuditAction = "user.people_manager_named"
 	ActionUserPeopleManagerRemoved AuditAction = "user.people_manager_removed"
@@ -121,6 +122,7 @@ var Actions = []struct {
 	{ActionUserConnectionRemoved, "Sign-in provider unlinked by its owner"},
 	{ActionUserPasskeyAdded, "Passkey registered by its owner"},
 	{ActionUserSignInTicketIssued, "Sign-in ticket issued by an administrator"},
+	{ActionUserTestAccountDescribed, "Test account created or described by an administrator"},
 	{ActionUserPasskeyRemoved, "Passkey removed by its owner"},
 	{ActionUserPasskeyRevoked, "Passkey removed by an administrator"},
 	{ActionUserPeopleManagerNamed, "User named a people manager of the tenant"},

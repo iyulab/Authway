@@ -26,6 +26,7 @@ import (
 	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/terms"
+	"authway/apps/central/api/pkg/testaccount"
 	"authway/apps/central/api/pkg/tokenhash"
 	"authway/apps/central/api/pkg/user"
 	"authway/apps/central/api/pkg/webhook"
@@ -292,6 +293,7 @@ func mappedModels() []any {
 		&terms.Document{}, &terms.Acceptance{},
 		&m2m.Resource{}, &m2m.Policy{}, &m2m.Client{}, &clientdoc.StoredPolicy{},
 		&group.Record{}, &group.Membership{},
+		&testaccount.Record{},
 		&delegation.Grant{}, &delegation.SigningKey{}, &delegation.Approval{},
 		&console.Membership{},
 		&console.SupportAccess{},

@@ -167,3 +167,26 @@ func TestSecondFactor_ATicketSignInKeepsItsMethodPastTheSecondStep(t *testing.T)
 		t.Errorf("a password and a second factor: %v, want errNotThisWay", err)
 	}
 }
+
+// Choosing proves nothing: it lets in test accounts alone, and they are let in
+// by nothing else.
+func TestAdmits_ChoosingIsForTestAccountsOnly(t *testing.T) {
+	for _, tc := range []struct {
+		kind   string
+		method signInMethod
+		in     bool
+	}{
+		{user.KindTest, byChoice, true},
+		{user.KindTest, byPassword, false},
+		{user.KindTest, byTicket, false},
+		{user.KindTest, byProvider("google"), false},
+		{user.KindPerson, byChoice, false},
+		{user.KindAutomation, byChoice, false},
+		{user.KindPerson, byPassword, true},
+	} {
+		err := admits(&user.User{Active: true, Kind: tc.kind}, tc.method)
+		if (err == nil) != tc.in {
+			t.Errorf("%s by %s: %v, want admitted=%v", tc.kind, tc.method.audit, err, tc.in)
+		}
+	}
+}

@@ -59,6 +59,7 @@ type Config struct {
 	WebAuthn            WebAuthnConfig            `mapstructure:"webauthn"`
 	BreachedPassword    BreachedPasswordConfig    `mapstructure:"breached_password"`
 	LoginHosting        LoginHostingConfig        `mapstructure:"login_hosting"`
+	TestAccounts        TestAccountsConfig        `mapstructure:"test_accounts"`
 }
 
 // LoginHostingConfig is the Cloudflare Pages project that serves the login
@@ -77,6 +78,17 @@ type LoginHostingConfig struct {
 	MaxHosts          int `mapstructure:"max_hosts"`
 	MaxHostsPerTenant int `mapstructure:"max_hosts_per_tenant"`
 }
+
+// TestAccountsConfig lets anyone who reaches the login screen sign in as an
+// account made for trying applications (test-accounts in dev-docs).
+type TestAccountsConfig struct {
+	Enabled bool `mapstructure:"enabled"`
+}
+
+// testAccountEnvironments are the environments test accounts may be on in. They
+// are named, so that a new or misspelled name is refused, and so is an
+// installation that does not say which it is (Load).
+var testAccountEnvironments = []string{"development", "staging"}
 
 // Enabled reports whether the API manages the login screen's hosting.
 func (c LoginHostingConfig) Enabled() bool { return c.APIToken != "" }
@@ -564,6 +576,11 @@ func Load() (*Config, error) {
 	}
 
 	// Validate configuration
+	if config.TestAccounts.Enabled && os.Getenv("AUTHWAY_APP_ENVIRONMENT") == "" && !viper.InConfig("app.environment") {
+		// The default is development, which an installation of any kind that
+		// left its name out would be taken for.
+		config.App.Environment = ""
+	}
 	if err := config.Validate(); err != nil {
 		return nil, fmt.Errorf("configuration validation failed: %w", err)
 	}
@@ -647,6 +664,10 @@ func (c *Config) Validate() error {
 
 	if h := c.LoginHosting; (h.APIToken != "" || h.AccountID != "" || h.Project != "") && (h.APIToken == "" || h.AccountID == "" || h.Project == "") {
 		errors = append(errors, "login_hosting needs all of account_id, project and api_token (AUTHWAY_LOGIN_HOSTING_…), or none of them")
+	}
+
+	if c.TestAccounts.Enabled && !slices.Contains(testAccountEnvironments, c.App.Environment) {
+		errors = append(errors, fmt.Sprintf("CRITICAL: test_accounts.enabled (AUTHWAY_TEST_ACCOUNTS_ENABLED) lets anyone sign in without proving anything and is accepted only where app.environment is development or staging, got %q", c.App.Environment))
 	}
 
 	for _, consoleURL := range c.App.ConsoleURLs() {
@@ -748,6 +769,7 @@ func setDefaults() {
 
 	// The login screen's hosting (off without a token). A Pages project may
 	// have 100 custom domains; a few are left to the operator.
+	viper.SetDefault("test_accounts.enabled", false)
 	viper.SetDefault("login_hosting.account_id", "")
 	viper.SetDefault("login_hosting.project", "")
 	viper.SetDefault("login_hosting.api_token", "")

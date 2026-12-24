@@ -125,6 +125,18 @@ func get(db *gorm.DB, tenantID, id uuid.UUID) (*Group, error) {
 	return &found[0], nil
 }
 
+// Named returns the tenant's group with this name, whatever its case.
+func (s *Store) Named(ctx context.Context, tenantID uuid.UUID, name string) (*Group, error) {
+	var found []Group
+	if err := s.db.WithContext(ctx).Raw(selectGroup+"WHERE g.tenant_id = ? AND lower(g.name) = lower(?)", tenantID, strings.TrimSpace(name)).Scan(&found).Error; err != nil {
+		return nil, fmt.Errorf("failed to find a group: %w", err)
+	}
+	if len(found) == 0 {
+		return nil, ErrNotFound
+	}
+	return &found[0], nil
+}
+
 // Create adds a group to the tenant.
 func (s *Store) Create(ctx context.Context, tenantID uuid.UUID, name, description string) (*Group, error) {
 	name, description, err := clean(name, description)

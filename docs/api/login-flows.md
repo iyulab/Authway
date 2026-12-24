@@ -251,6 +251,12 @@ An install with no mail relay makes its first account this way: the installer
 holds the administration key, creates a `person` account, asks for a ticket and
 shows it on its own console.
 
+### `POST /api/v1/login-flows/{flow}/test-account`
+
+Body `{ "key": "…" }`. Signs in as one of the `test_accounts` the login form lists.
+Only a development installation that has them on offers it; see
+[Test accounts](test-accounts.md).
+
 ### Terms
 
 A tenant can name documents its users accept at sign-in — terms of service, a

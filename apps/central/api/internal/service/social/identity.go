@@ -104,7 +104,9 @@ func resolveAccount(users accounts, gate InvitationGate, logger *zap.Logger, ten
 				zap.String("provider", id.Provider), zap.String("user_id", account.ID.String()))
 			return nil, user.RefusedAt(account.ID, ErrAccountSuspended)
 		}
-		if !account.EmailVerified {
+		// The address of an account that is no person's is its administrator's
+		// word: whoever has the mailbox is not who the account is for.
+		if !account.EmailVerified || !account.IsPerson() {
 			logger.Warn("Social sign-in denied: the account with this address has not verified it",
 				zap.String("provider", id.Provider), zap.String("user_id", account.ID.String()))
 			return nil, user.RefusedAt(account.ID, ErrAccountNotVerified)

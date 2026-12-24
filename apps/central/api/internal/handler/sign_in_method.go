@@ -29,6 +29,9 @@ var (
 	// byTicket: a single-use ticket an administrator or the tenant's service
 	// credential asked for (see accounts-without-mail in dev-docs).
 	byTicket = signInMethod{audit: "ticket", amr: []string{"ticket"}}
+	// byChoice: a test account chosen on the login screen of a development
+	// installation (see test-accounts in dev-docs). Nothing was proved.
+	byChoice = signInMethod{audit: "test", amr: []string{"test"}}
 )
 
 // isTicket reports whether m began with a sign-in ticket, a second factor
@@ -93,6 +96,8 @@ func firstFactor(audit, provider string) signInMethod {
 		return byPasskey
 	case byTicket.audit:
 		return byTicket
+	case byChoice.audit:
+		return byChoice
 	case "social":
 		return byProvider(provider)
 	default:

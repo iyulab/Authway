@@ -62,6 +62,10 @@ curl -X POST http://localhost:8080/api/v1/invitations/accept   -H "Content-Type:
 Once that user exists, they can invite others normally and those invitations are
 attributed to them instead of to the system.
 
+> Trying an application as people with different permissions? On a development
+> installation, [test accounts](api/test-accounts.md) need no invitation, mailbox
+> or password.
+
 > Magic links and social login do **not** provide a way around this. A magic
 > link is only issued for an address that already has a pending invitation (or
 > an existing account), and a first-time Google/GitHub/Microsoft/Apple sign-in

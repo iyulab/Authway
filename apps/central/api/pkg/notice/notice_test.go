@@ -130,12 +130,13 @@ func TestNothingIsToldForWhatIsNotAChangeOrDidNotHappen(t *testing.T) {
 }
 
 func TestNoNoticeGoesToAnAddressNobodyHasProved(t *testing.T) {
-	suspended, unverified, otherTenant := account(), account(), account()
+	suspended, unverified, otherTenant, test := account(), account(), account(), account()
+	test.Kind = user.KindTest
 	suspended.Active = false
 	unverified.EmailVerified = false
 	otherTenant.TenantID = uuid.New()
 
-	for name, u := range map[string]*user.User{"suspended": suspended, "unverified address": unverified, "another tenant": otherTenant} {
+	for name, u := range map[string]*user.User{"suspended": suspended, "unverified address": unverified, "another tenant": otherTenant, "a test account": test} {
 		if r := run(t, u, entryFor(u, audit.ActionUserPasskeyAdded, `{}`), nil); len(r.sent) != 0 {
 			t.Errorf("%s: sent %d notices, want none", name, len(r.sent))
 		}

@@ -137,6 +137,41 @@ describe('LoginPage', () => {
       expect(path).toBe('/api/v1/login-flows/test-challenge/ticket')
     })
 
+    it('offers the test accounts the server lists, and signs in as the one chosen', async () => {
+      let sent: unknown
+      server.use(
+        http.get('http://localhost:8080/api/v1/login-flows/:flow', () =>
+          HttpResponse.json({
+            next: 'form', flow: 'test-challenge', client_name: 'Test App', requested_scope: ['openid'], signup_mode: 'closed',
+            client: { client_id: 'test-client-id', sign_in_methods: ['email'] },
+            test_accounts: [
+              { key: 'viewer', name: 'Vera Viewer', email: 'viewer@test-accounts.invalid', note: 'Reads only' },
+              { key: 'admin', name: 'Ada Admin', email: 'admin@test-accounts.invalid' },
+            ],
+          })
+        ),
+        http.post('http://localhost:8080/api/v1/login-flows/:flow/test-account', async ({ request }) => {
+          sent = await request.json()
+          return HttpResponse.json({ code: 'not_found', detail: 'Test account not found' }, { status: 404 })
+        })
+      )
+      render(<LoginPage />)
+      const list = await screen.findByTestId('test-accounts')
+      expect(within(list).getAllByRole('button')).toHaveLength(2)
+      expect(within(list).getByText('Reads only')).toBeInTheDocument()
+
+      await user.click(within(list).getByRole('button', { name: i18n.t('auth:login.testAccounts.signInAs', { name: 'Ada Admin', key: 'admin' }) }))
+      await waitFor(() => expect(sent).toEqual({ key: 'admin' }))
+      // Refused — deleted since the page opened — it says so and stays.
+      expect(await screen.findByText(i18n.t('errors:api.not_found'))).toBeInTheDocument()
+    })
+
+    it('shows no test accounts where the server lists none', async () => {
+      render(<LoginPage />)
+      await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull())
+      expect(screen.queryByTestId('test-accounts')).toBeNull()
+    })
+
     it("marks the address as the account's username and the password as the current one, so a browser can save and fill them", async () => {
       render(<LoginPage />)
 

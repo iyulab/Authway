@@ -57,7 +57,7 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{"next": nextRedirect, "redirect_to": resp.RedirectTo})
 	}
 
-	if step, settled, err := h.loginWithoutForm(c.Context(), flow, loginReq, requestedClient.TenantID); err != nil {
+	if step, settled, err := h.loginWithoutForm(c.Context(), flow, loginReq, requestedClient); err != nil {
 		return respondFlowLookupError(c, err)
 	} else if settled {
 		return c.JSON(step)
@@ -89,6 +89,14 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 	if h.signupDomains != nil && signupMode == tenant.SignupModeDomains {
 		if domains := h.signupDomains(requestedClient.TenantID); len(domains) > 0 {
 			form["signup_domains"] = domains
+		}
+	}
+	if h.testAccounts != nil && !requestedClient.System {
+		choices, err := h.testAccounts.Choices(c.Context(), requestedClient.TenantID)
+		if err != nil {
+			h.logger.Error("Failed to list the test accounts of a login flow", zap.Error(err))
+		} else if len(choices) > 0 {
+			form["test_accounts"] = choices
 		}
 	}
 	return c.JSON(form)
@@ -235,7 +243,7 @@ func (h *AuthHandler) LoginWithoutScreen(c *fiber.Ctx, flow string) (string, boo
 		}
 		return resp.RedirectTo, true
 	}
-	step, settled, err := h.loginWithoutForm(c.Context(), flow, loginReq, requestedClient.TenantID)
+	step, settled, err := h.loginWithoutForm(c.Context(), flow, loginReq, requestedClient)
 	if err != nil || !settled {
 		return "", false
 	}
@@ -249,11 +257,11 @@ func (h *AuthHandler) LoginWithoutScreen(c *fiber.Ctx, flow string) (string, boo
 // to this client is sent back to the authorization server with the request
 // asking for a sign-in (see askingForSignIn): the form is shown on that one.
 // It reports settled=false when the user has to sign in on this flow.
-func (h *AuthHandler) loginWithoutForm(ctx context.Context, flow string, loginReq *hydra.LoginRequest, clientTenantID uuid.UUID) (fiber.Map, bool, error) {
+func (h *AuthHandler) loginWithoutForm(ctx context.Context, flow string, loginReq *hydra.LoginRequest, requestedClient *client.Client) (fiber.Map, bool, error) {
 	if !loginReq.Skip || loginReq.Subject == "" {
 		return nil, false, nil
 	}
-	if step, settled, err := h.skipLoginForm(ctx, flow, loginReq, clientTenantID); err != nil || settled {
+	if step, settled, err := h.skipLoginForm(ctx, flow, loginReq, requestedClient); err != nil || settled {
 		return step, settled, err
 	}
 	if !asksForNoPrompt(loginReq.RequestURL) {
@@ -277,7 +285,7 @@ func (h *AuthHandler) loginWithoutForm(ctx context.Context, flow string, loginRe
 // has a session for loginReq.Subject). It reports handled=false when the form
 // must be shown anyway — the session is over, or belongs to a different tenant
 // than the client, so single sign-on does not apply.
-func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *hydra.LoginRequest, clientTenantID uuid.UUID) (fiber.Map, bool, error) {
+func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *hydra.LoginRequest, requestedClient *client.Client) (fiber.Map, bool, error) {
 	clearSession := func(reason string) (fiber.Map, bool, error) {
 		h.logger.Warn("Clearing a session that no longer maps to a user",
 			zap.String("subject", loginReq.Subject), zap.String("reason", reason))
@@ -311,6 +319,14 @@ func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *
 	if sessionUser.IsAutomation() {
 		return clearSession("an automation account has no session")
 	}
+	if sessionUser.IsTest() {
+		if h.testAccounts == nil {
+			return clearSession("test accounts are off")
+		}
+		if requestedClient.System {
+			return nil, false, nil
+		}
+	}
 	if stale, err := h.authentications.Outdated(loginReq.SessionID, sessionUser); err != nil {
 		return nil, false, err
 	} else if stale {
@@ -322,10 +338,10 @@ func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *
 		}
 		return fiber.Map{"next": nextRedirect, "redirect_to": redirectTo, "session_cleared": true}, true, nil
 	}
-	if sessionUser.TenantID != clientTenantID {
+	if sessionUser.TenantID != requestedClient.TenantID {
 		h.logger.Info("Session belongs to another tenant — showing the sign-in form",
 			zap.String("user_tenant_id", sessionUser.TenantID.String()),
-			zap.String("client_tenant_id", clientTenantID.String()))
+			zap.String("client_tenant_id", requestedClient.TenantID.String()))
 		return nil, false, nil
 	}
 

@@ -345,7 +345,7 @@ const UsersPage: React.FC = () => {
                         >
                           <PencilIcon className="h-5 w-5" />
                         </button>
-                        {user.account_kind !== 'automation' && (
+                        {(user.account_kind ?? 'person') === 'person' && (
                           <button
                             onClick={() => {
                               setSelectedUser(user)

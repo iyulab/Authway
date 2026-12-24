@@ -107,6 +107,11 @@ export function submitSignInTicket(flow: string, ticket: string): Promise<FlowAn
   return answer(contract().POST('/api/v1/login-flows/{flow}/ticket', { ...flowParams(flow), body: { ticket } }))
 }
 
+/** Signs in as a test account, where the installation offers them: nothing is proved. */
+export function chooseTestAccount(flow: string, key: string): Promise<FlowAnswer> {
+  return answer(contract().POST('/api/v1/login-flows/{flow}/test-account', { ...flowParams(flow), body: { key } }))
+}
+
 /** The second factor: a code from the authenticator, or a recovery code. */
 export function submitSecondFactor(flow: string, mfaChallenge: string, code: string, recovery: boolean): Promise<FlowAnswer> {
   const body = { mfa_challenge: mfaChallenge, code }

@@ -77,23 +77,33 @@ func (h *Handler) Patch(c *fiber.Ctx) error {
 	}
 
 	stored, err := h.service.Patch(c.Context(), u.ID, u.TenantID, req.Claims)
-	var reservedErr *ReservedClaimError
-	var invalidErr *InvalidClaimError
-	var tooLargeErr *ClaimsTooLargeError
-	switch {
-	case errors.As(err, &reservedErr):
-		return apierror.RefuseWith(c, fiber.StatusBadRequest, "reserved_claim", reservedErr.Error(), fiber.Map{"keys": reservedErr.Keys})
-	case errors.As(err, &invalidErr):
-		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", invalidErr.Error())
-	case errors.As(err, &tooLargeErr):
-		return apierror.Refuse(c, fiber.StatusRequestEntityTooLarge, "claims_too_large", tooLargeErr.Error())
-	case err != nil:
+	if answered, refusal := Refuse(c, err); answered {
+		return refusal
+	}
+	if err != nil {
 		h.logger.Error("Failed to patch claims", zap.Error(err), zap.String("user_id", u.ID.String()))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to update claims")
 	}
 
 	h.logPatch(c, u, req.Claims)
 	return c.JSON(ClaimsResponse{Claims: stored})
+}
+
+// Refuse answers a request whose claims cannot be stored. It reports false,
+// and answers nothing, when err is not about the claims.
+func Refuse(c *fiber.Ctx, err error) (answered bool, refusal error) {
+	var reservedErr *ReservedClaimError
+	var invalidErr *InvalidClaimError
+	var tooLargeErr *ClaimsTooLargeError
+	switch {
+	case errors.As(err, &reservedErr):
+		return true, apierror.RefuseWith(c, fiber.StatusBadRequest, "reserved_claim", reservedErr.Error(), fiber.Map{"keys": reservedErr.Keys})
+	case errors.As(err, &invalidErr):
+		return true, apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", invalidErr.Error())
+	case errors.As(err, &tooLargeErr):
+		return true, apierror.Refuse(c, fiber.StatusRequestEntityTooLarge, "claims_too_large", tooLargeErr.Error())
+	}
+	return false, nil
 }
 
 // logPatch records which claims were set and removed — the names, not the

@@ -191,8 +191,8 @@ func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress,
 	}
 	expiresAt := time.Now().Add(s.tokenExpiry)
 	tokenType := TokenTypeLogin
-	if existing, err := s.userService.GetByEmailAndTenant(tenantID, email); err == nil && (!existing.Active || existing.IsAutomation()) {
-		// A suspended account, or one a program operates, could not sign in with the link; it is sent
+	if existing, err := s.userService.GetByEmailAndTenant(tenantID, email); err == nil && (!existing.Active || !existing.IsPerson()) {
+		// A suspended account, or one that is not a person's, could not sign in with the link; it is sent
 		// nothing, and the answer is the one every address gets.
 		s.logger.Warn("Magic link suppressed for an account it could not sign in to",
 			zap.String("user_id", existing.ID.String()), zap.String("tenant_id", tenantID.String()))
@@ -376,7 +376,7 @@ func (s *service) signIn(magicLink *MagicLink) (*MagicLink, *user.User, error) {
 	} else {
 		// An account the link cannot sign in to (the sign-in step refuses it)
 		// is left as it is.
-		if !u.EmailVerified && u.Active && !u.IsAutomation() {
+		if !u.EmailVerified && u.Active && u.IsPerson() {
 			// Whoever used the account until now may be someone else than the
 			// owner of the mailbox.
 			if u, magicLink.RemovedEarlierWays, err = s.firstProof(u); err != nil {

@@ -19,6 +19,7 @@ import (
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passkey"
 	"authway/apps/central/api/pkg/tenant"
+	"authway/apps/central/api/pkg/testaccount"
 	"authway/apps/central/api/pkg/user"
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -32,6 +33,9 @@ type AuthHandler struct {
 	tickets            *user.Tickets
 	automationAccounts func(uuid.UUID) bool
 	passkeyCount       func(uuid.UUID) (int, error)
+	// testAccounts lets test accounts be chosen (OffersTestAccounts); nil
+	// where the installation does not have them on.
+	testAccounts *testaccount.Store
 	// screenHosts says where a client's screens open (OpensScreensAt).
 	screenHosts ScreenHosts
 
@@ -266,7 +270,7 @@ func (h *AuthHandler) SubmitPassword(c *fiber.Ctx) error {
 func (h *AuthHandler) firstFactorPassed(c *fiber.Ctx, flow string, u *user.User, first signInMethod, keepSignedIn bool) error {
 	step, err := h.flows.afterFirstFactor(flow, u, first, keepSignedIn)
 	if errors.Is(err, errNotThisWay) {
-		h.logRefusedSignIn(c, u.TenantID, u.ID, u.Email, "ticket_only", map[string]any{"method": first.audit})
+		h.logRefusedSignIn(c, u.TenantID, u.ID, u.Email, "not_this_way", map[string]any{"method": first.audit})
 		middleware.IncrementRateLimitOnFailure(c)
 		return respondInvalidCredentials(c)
 	}

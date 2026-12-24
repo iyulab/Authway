@@ -39,6 +39,7 @@ import (
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/terms"
+	"authway/apps/central/api/pkg/testaccount"
 	"authway/apps/central/api/pkg/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
@@ -381,7 +382,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	}
 	socialHandler := handler.NewSocialHandlerWithAllProviders(googleService, githubService, microsoftService, appleService, userService, clientService, hydraClient, zapLogger, newFeatureServices.AuditService, handler.NewOAuthStateStore(signInState), cfg.App.FrontendURL, signInPolicy)
 	// A consent to a client's delegation scope grants a delegation.
-	delegationService := delegation.NewService(db)
+	delegationService := delegation.NewService(db, cfg.TestAccounts.Enabled)
 	approvals := delegation.NewApprovals(db)
 	delegationHandler := delegation.NewHandler(delegationService, hydraClient, newFeatureServices.AuditService, zapLogger)
 	authHandler := handler.NewAuthHandler(userService, clientService, claimsService, mfaService, hydraClient, zapLogger, newFeatureServices.AuditService, signInState, socialHandler, signInPolicy)
@@ -416,6 +417,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		return n, err
 	}
 	authHandler.AcceptsTickets(signInTickets, tenantService.AutomationAccounts, passkeyCount)
+	testAccounts := testaccount.NewStore(db)
+	if cfg.TestAccounts.Enabled {
+		authHandler.OffersTestAccounts(testAccounts)
+		zapLogger.Warn("Test accounts are on: anyone who reaches the login screen can sign in as one (AUTHWAY_TEST_ACCOUNTS_ENABLED)", zap.String("environment", cfg.App.Environment))
+	}
 	authHandler.OpensScreensAt(loginDomains)
 	// A mail link of an invitation, a sign-in or a reset asked from an application with
 	// a proved login domain opens at that host. Its token is redeemed only
@@ -521,7 +527,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// The authorization server calls this before it issues a token. Served
 	// only when the deployment set the key the authorization server presents.
 	if len(cfg.Hydra.TokenHookKeys) > 0 {
-		app.Post("/internal/token-hook", handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).Hook)
+		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState)
+		if !cfg.TestAccounts.Enabled {
+			hook.RefusesTestAccounts(testAccounts.Has)
+		}
+		app.Post("/internal/token-hook", hook.Hook)
 	}
 
 	// API routes
@@ -545,6 +555,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	if exchanger.OffersApprovals() {
 		capabilities.TakesApprovalRequests()
 	}
+	if cfg.TestAccounts.Enabled {
+		capabilities.OffersTestAccounts()
+	}
 	v1.Get("/capabilities", capabilities.Get)
 	v1.Get("/account-entry", handler.NewAccountEntryHandler(clientService, cfg.App.FrontendURL, zapLogger).Get)
 
@@ -559,6 +572,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Get("/login-flows/:flow", authHandler.GetLoginFlow)
 	v1.Post("/login-flows/:flow/password", loginRateLimit, authHandler.SubmitPassword)
 	v1.Post("/login-flows/:flow/ticket", loginRateLimit, authHandler.SubmitTicket)
+	v1.Post("/login-flows/:flow/test-account", loginRateLimit, authHandler.ChooseTestAccount)
 	v1.Post("/login-flows/:flow/passkey/begin", flowStartLimit, authHandler.BeginPasskeyLogin)
 	v1.Post("/login-flows/:flow/passkey/finish", loginRateLimit, authHandler.FinishPasskeyLogin)
 	// A sign-in accepted at a login domain may make a passkey for the host.
@@ -603,25 +617,28 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// JWT middleware for authenticated routes (supports both JWT and opaque tokens)
 	jwtAuth := middleware.JWTAuth(zapLogger, hydraClient, db)
+	// What changes the account itself: a test account is its description's,
+	// shared by whoever chooses it, and nobody's to change from inside.
+	ownAccount := middleware.RefuseTestAccounts(testAccounts.Has, zapLogger)
 
 	// The signed-in user's own profile. There is no lookup by id: any signed-in
 	// user could read another's email and name with it, whatever their tenant.
 	v1.Get("/profile/me", jwtAuth, authHandler.ProfileMe)
-	v1.Delete("/profile/me", jwtAuth, authHandler.DeleteMe)
-	v1.Post("/users/password", jwtAuth, loginRateLimit, authHandler.ChangePassword)
+	v1.Delete("/profile/me", jwtAuth, ownAccount, authHandler.DeleteMe)
+	v1.Post("/users/password", jwtAuth, ownAccount, loginRateLimit, authHandler.ChangePassword)
 	v1.Get("/users/connections", jwtAuth, authHandler.ListConnections)
-	v1.Delete("/users/connections/:connection", jwtAuth, authHandler.RemoveConnection)
+	v1.Delete("/users/connections/:connection", jwtAuth, ownAccount, authHandler.RemoveConnection)
 	// Adding another provider account: the token's user starts it, the browser
 	// goes to the provider and back, and the token completes it.
 	v1.Get("/users/connections/available", jwtAuth, socialHandler.ListLinkableProviders)
-	v1.Post("/users/connections/:provider/link", jwtAuth, loginRateLimit, socialHandler.StartConnectionLink)
+	v1.Post("/users/connections/:provider/link", jwtAuth, ownAccount, loginRateLimit, socialHandler.StartConnectionLink)
 	v1.Get("/users/connections/link/:ticket", socialHandler.RunConnectionLink)
-	v1.Post("/users/connections/link/complete", jwtAuth, loginRateLimit, socialHandler.CompleteConnectionLink)
+	v1.Post("/users/connections/link/complete", jwtAuth, ownAccount, loginRateLimit, socialHandler.CompleteConnectionLink)
 	// The user's passkeys: the account application's token only.
 	v1.Get("/users/passkeys", jwtAuth, passkeyHandler.List)
-	v1.Post("/users/passkeys/register/begin", jwtAuth, passkeyHandler.BeginRegistration)
-	v1.Post("/users/passkeys/register/finish", jwtAuth, loginRateLimit, passkeyHandler.FinishRegistration)
-	v1.Delete("/users/passkeys/:id", jwtAuth, passkeyHandler.Remove)
+	v1.Post("/users/passkeys/register/begin", jwtAuth, ownAccount, passkeyHandler.BeginRegistration)
+	v1.Post("/users/passkeys/register/finish", jwtAuth, ownAccount, loginRateLimit, passkeyHandler.FinishRegistration)
+	v1.Delete("/users/passkeys/:id", jwtAuth, ownAccount, passkeyHandler.Remove)
 	// What the user let clients do for them while they are away, and taking
 	// it back.
 	v1.Get("/users/delegations", jwtAuth, delegationHandler.ListMine)
@@ -686,11 +703,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// registered, and "mfa" would otherwise be taken for a user id — which
 	// is how turning the second factor off was answered by the admin route
 	// (401) instead of ever reaching its handler.
-	v1.Post("/users/mfa/setup", jwtAuth, mfaHandler.SetupMFA)
-	v1.Post("/users/mfa/verify", jwtAuth, mfaHandler.VerifyMFA)
-	v1.Delete("/users/mfa", jwtAuth, loginRateLimit, mfaHandler.DisableMFA)
+	v1.Post("/users/mfa/setup", jwtAuth, ownAccount, mfaHandler.SetupMFA)
+	v1.Post("/users/mfa/verify", jwtAuth, ownAccount, mfaHandler.VerifyMFA)
+	v1.Delete("/users/mfa", jwtAuth, ownAccount, loginRateLimit, mfaHandler.DisableMFA)
 	v1.Get("/users/mfa/status", jwtAuth, mfaHandler.GetMFAStatus)
-	v1.Post("/users/mfa/recovery/regenerate", jwtAuth, loginRateLimit, mfaHandler.RegenerateRecoveryCodes)
+	v1.Post("/users/mfa/recovery/regenerate", jwtAuth, ownAccount, loginRateLimit, mfaHandler.RegenerateRecoveryCodes)
 
 	// User management routes. A tenant's service credential may read its
 	// users (admin.users:read) and change them (admin.users:write) — what a
@@ -726,6 +743,14 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Put("/groups/:id/members/:user", groupsWriteAuth, groupHandler.AddMember)
 	v1.Delete("/groups/:id/members/:user", groupsWriteAuth, groupHandler.RemoveMember)
 	v1.Get("/users/:id/groups", groupsReadAuth, groupHandler.OfUser)
+
+	// Accounts for trying applications; nothing is there where they are off.
+	if cfg.TestAccounts.Enabled {
+		testAccountHandler := testaccount.NewHandler(testAccounts, tenantService, userHandler.Remove, auditService, zapLogger)
+		v1.Get("/test-accounts", adminAuth, testAccountHandler.List)
+		v1.Put("/test-accounts/:key", adminAuth, testAccountHandler.Put)
+		v1.Delete("/test-accounts/:key", adminAuth, testAccountHandler.Delete)
+	}
 
 	// Tenant Management API routes (Admin only)
 	tenantHandler := tenant.NewHandler(tenantService, validate, newFeatureServices.AuditService)

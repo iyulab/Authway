@@ -77,6 +77,7 @@ func (s *service) standing(ctx context.Context, where string, arg any) (*Standin
 		Joins("JOIN users u ON u.id = d.user_id").
 		Joins("JOIN tenants t ON t.id = d.tenant_id AND t.deleted_at IS NULL").
 		Where("d.revoked_at IS NULL AND (d.expires_at IS NULL OR d.expires_at > ?)", s.now().UTC()).
+		Where("u.account_kind <> 'test' OR ?", s.testAccounts).
 		Where(where, arg).
 		Limit(1).Scan(&rows).Error
 	if err != nil {

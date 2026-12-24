@@ -2,6 +2,17 @@
 
 ### Added
 
+- **Test accounts** — trying an application as people with different
+  permissions took a mailbox and a password for each. A development installation
+  can now turn on accounts that are signed in to by being chosen on the login
+  screen: an administrator describes each with one call (`PUT
+  /api/v1/test-accounts/{key}`: name, groups, claims), and a person presses its
+  button or a program posts its key to the login flow. The application gets the
+  tokens a person would have, with `amr` `["test"]`. Off by default, and the
+  server does not start with `AUTHWAY_TEST_ACCOUNTS_ENABLED=true` unless its
+  environment is `development` or `staging`. An account's `account_kind` may now
+  be `test`. See `docs/api/test-accounts.md`.
+
 - **A provider sign-in can prove the account's address on the way** — an
   account whose address nobody had proved is not linked to a provider account
   (0.20.0), and the sign-in ended at the application with `access_denied` and
