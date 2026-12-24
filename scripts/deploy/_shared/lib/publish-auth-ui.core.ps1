@@ -107,7 +107,7 @@ VITE_API_URL=$($envVars['API_URL'])
         # 코드페이지(CP949) 통과 시 UTF-8 검증 실패하는 사례가 있어 명시 주입.
         $shortHash = (git rev-parse --short HEAD).Trim()
         $deployStamp = Get-Date -Format "yyyyMMdd-HHmmss"
-        $commitMessage = "staging deploy $deployStamp ($shortHash)"
+        $commitMessage = "$Target deploy $deployStamp ($shortHash)"
 
         npx --yes wrangler@latest pages deploy ./dist `
             --project-name=$projectName `

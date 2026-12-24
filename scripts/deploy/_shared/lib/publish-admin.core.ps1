@@ -118,7 +118,7 @@ try {
 
         $shortHash = (git rev-parse --short HEAD).Trim()
         $deployStamp = Get-Date -Format "yyyyMMdd-HHmmss"
-        $commitMessage = "staging deploy $deployStamp ($shortHash)"
+        $commitMessage = "$Target deploy $deployStamp ($shortHash)"
 
         npx --yes wrangler@latest pages deploy ./dist `
             --project-name=$projectName `

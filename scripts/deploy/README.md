@@ -39,6 +39,7 @@ scripts/deploy/
 │   └── deploy-all.ps1
 └── verify/                     # 배포 후 검증 (POST-DEPLOY-VERIFY.md)
     ├── verify-hydra-env.ps1
+    ├── compare-static-hosts.mjs # 화면을 다른 호스트로 옮기기 전 두 호스트의 경로·헤더·빌드 비교 (읽기만)
     └── verify-oauth-smoke.ps1   # 로그인 → consent → 토큰 교환 전 구간
 ```
 
