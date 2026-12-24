@@ -24,6 +24,11 @@ const (
 	// remembered consent, whatever the client's registration says. It is
 	// bounded so that turning skip_consent off takes effect.
 	autoConsentRememberedFor = keepSignedInFor
+
+	// longestSlidingSession is how long after the sign-in a session that goes
+	// on while it is used ends all the same: a stolen one does not live for
+	// as long as its thief uses it.
+	longestSlidingSession = 180 * 24 * time.Hour
 )
 
 // SessionPolicy says how long the session a sign-in opens lasts.
@@ -37,6 +42,31 @@ type SessionPolicy struct {
 	// Timeout returns a tenant's session_timeout; zero or less means it has
 	// none. A nil Timeout gives every tenant the default.
 	Timeout func(tenantID uuid.UUID) time.Duration
+	// Slides reports whether a tenant's sessions go on while they are used
+	// (its sliding_sessions). A nil Slides leaves every session to end when
+	// its sign-in said.
+	Slides func(tenantID uuid.UUID) bool
+}
+
+// sliding is what a session opened now lasts from each use of it, or zero
+// when it ends lifetime after the sign-in whether it is used or not.
+func (p SessionPolicy) sliding(tenantID uuid.UUID, keepSignedIn bool) time.Duration {
+	if p.Slides == nil || !p.Slides(tenantID) {
+		return 0
+	}
+	return p.lifetime(tenantID, keepSignedIn)
+}
+
+// extension is how long from now a session lasts that is used now, or zero
+// when using it changes nothing: it was not opened as a sliding one, the
+// tenant no longer has those, or its last day has come.
+func (p SessionPolicy) extension(tenantID uuid.UUID, a Authentication, now time.Time) time.Duration {
+	if a.Slides <= 0 || p.Slides == nil || !p.Slides(tenantID) {
+		return 0
+	}
+	// Whole seconds are what the authorization server is told, and it takes
+	// zero of them for a session without an end.
+	return max(0, min(a.Slides, a.At.Add(longestSlidingSession).Sub(now)).Truncate(time.Second))
 }
 
 func (p SessionPolicy) lifetime(tenantID uuid.UUID, keepSignedIn bool) time.Duration {

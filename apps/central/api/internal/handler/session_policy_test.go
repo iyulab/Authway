@@ -42,6 +42,66 @@ func TestSessionPolicy_Lifetime(t *testing.T) {
 	}
 }
 
+// Using a sliding session makes it last its length again, never past its last
+// day; any other session ends when its sign-in said.
+func TestSessionPolicy_Extension(t *testing.T) {
+	on := SessionPolicy{Slides: func(uuid.UUID) bool { return true }}
+	off := SessionPolicy{Slides: func(uuid.UUID) bool { return false }}
+	now := time.Now()
+	const week = 7 * 24 * time.Hour
+	signedIn := func(ago, slides time.Duration) Authentication {
+		return Authentication{At: now.Add(-ago), Slides: slides}
+	}
+	for name, tc := range map[string]struct {
+		policy SessionPolicy
+		opened Authentication
+		want   time.Duration
+	}{
+		"used within its length":             {on, signedIn(week, 2*week), 2 * week},
+		"near its last day: only until then": {on, signedIn(longestSlidingSession-week, 2*week), week},
+		"past its last day":                  {on, signedIn(longestSlidingSession+time.Hour, week), 0},
+		"less than a second before the end":  {on, signedIn(longestSlidingSession-time.Millisecond, week), 0},
+		"opened before the setting was on":   {on, signedIn(week, 0), 0},
+		"the setting was turned off since":   {off, signedIn(week, week), 0},
+		"a deployment without the setting":   {SessionPolicy{}, signedIn(week, week), 0},
+	} {
+		if got := tc.policy.extension(uuid.New(), tc.opened, now); got != tc.want {
+			t.Errorf("%s: extension = %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
+// From the sign-in to the reuse: a sliding session is opened as one, and
+// reusing it asks the authorization server to count again; without the
+// setting a reuse asks for nothing.
+func TestSignIn_ASlidingSessionGoesOnWhenItIsReused(t *testing.T) {
+	for _, slides := range []bool{true, false} {
+		u := buildTestUser(t, "unused", false)
+		h := &sessionHydra{login: hydra.LoginRequest{Challenge: "flow-1", SessionID: "session-1", Client: &hydra.OAuth2Client{ClientID: testClientID}}}
+		flows := newSignIn(h.client(t), newFakeUserService(u), zap.NewNop(), newTestRedisClient(t), SignInPolicy{Sessions: SessionPolicy{
+			Timeout: func(uuid.UUID) time.Duration { return 2 * time.Hour },
+			Slides:  func(uuid.UUID) bool { return slides },
+		}})
+		if _, err := flows.afterFirstFactor("flow-1", u, byPassword, false); err != nil {
+			t.Fatal(err)
+		}
+		if h.acceptedLogin.ExtendSession {
+			t.Errorf("slides=%v: the sign-in itself asked to extend a session", slides)
+		}
+
+		if _, err := flows.reuse("flow-2", "session-1", u, nil); err != nil {
+			t.Fatal(err)
+		}
+		got, want := h.acceptedLogin, 0
+		if slides {
+			want = int((2 * time.Hour).Seconds())
+		}
+		if got.ExtendSession != slides || got.RememberFor != want {
+			t.Errorf("slides=%v: the reuse asked for extend=%v, %ds; want %v, %ds", slides, got.ExtendSession, got.RememberFor, slides, want)
+		}
+	}
+}
+
 func TestAsksForNoPrompt(t *testing.T) {
 	cases := map[string]bool{
 		"https://issuer.example/oauth2/auth?client_id=a&prompt=none":       true,

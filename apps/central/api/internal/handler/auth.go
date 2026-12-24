@@ -620,11 +620,16 @@ func (h *AuthHandler) consentWithoutQuestion(c *fiber.Ctx, challenge string, con
 	if err != nil {
 		return "", false, err
 	}
+	// It has to outlast the session, also one that goes on while it is used.
+	rememberFor := autoConsentRememberedFor
+	if session, ok := h.authentications.Lookup(consentReq.LoginSessionID); ok && session.Slides > 0 {
+		rememberFor = longestSlidingSession
+	}
 	resp, err := h.hydraClient.AcceptConsentRequest(challenge, &hydra.AcceptConsentRequest{
 		GrantScope:               granted,
 		GrantAccessTokenAudience: grantedAudience(consentReq),
 		Remember:                 true,
-		RememberFor:              int(autoConsentRememberedFor.Seconds()),
+		RememberFor:              int(rememberFor.Seconds()),
 		Session: &hydra.ConsentSession{
 			AccessToken: withSession(issued.AccessToken(userClaims), h.authentications, consentReq.LoginSessionID),
 			IDToken:     idTokenWith(issued.IDToken(userClaims), handle),

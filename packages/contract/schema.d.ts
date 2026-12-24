@@ -3833,6 +3833,14 @@ export interface components {
              */
             session_timeout?: number;
             /**
+             * @description A session opened while this is on goes on while it is used: its
+             *     length counts again from each sign-in to an application that
+             *     reuses it, silent ones (`prompt=none`) included, until 180 days
+             *     after the user signed in. Off or absent, a session ends when its
+             *     sign-in said. An installation without session settings ignores it.
+             */
+            sliding_sessions?: boolean;
+            /**
              * @description The email domains an account of the tenant can be created for.
              *     Empty or absent allows any. When it names domains, an invitation
              *     to an address outside them is refused (email_domain_not_allowed)

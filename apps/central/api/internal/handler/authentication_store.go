@@ -12,10 +12,18 @@ import (
 	"authway/apps/central/api/pkg/user"
 )
 
-// authenticationTTL bounds how long a recorded authentication is kept. A
-// browser session that outlives it simply has no known authentication, and
-// anything that needs a recent one asks the user to sign in again.
-const authenticationTTL = 30 * 24 * time.Hour
+// authenticationTTL bounds how long what is recorded of a session is kept: as
+// long as the session can last, since one nothing is recorded of cannot be
+// told to be outdated (see Outdated).
+const authenticationTTL = keepSignedInFor
+
+// recordedFor is how long what is recorded of a session is kept.
+func recordedFor(a Authentication) time.Duration {
+	if a.Slides > 0 {
+		return longestSlidingSession
+	}
+	return authenticationTTL
+}
 
 // Authentication is when and how the user of a browser session last proved
 // who they are.
@@ -23,6 +31,9 @@ type Authentication struct {
 	At time.Time
 	// Methods are Authentication Method Reference values (the amr claim).
 	Methods []string
+	// Slides is how long the session lasts from each use of it; zero for one
+	// that ends when the sign-in said.
+	Slides time.Duration
 }
 
 // AuthenticationStore remembers the last authentication of a browser session,
@@ -48,6 +59,7 @@ func NewAuthenticationStore(store ephemeral.Store) *AuthenticationStore {
 type storedAuthentication struct {
 	At      int64    `json:"at"`
 	Methods []string `json:"amr,omitempty"`
+	Slides  int64    `json:"slides,omitempty"` // seconds
 }
 
 // Record notes that the session's user has just authenticated.
@@ -55,11 +67,11 @@ func (s *AuthenticationStore) Record(sessionID string, a Authentication) {
 	if s == nil || s.store == nil || sessionID == "" {
 		return
 	}
-	raw, err := json.Marshal(storedAuthentication{At: a.At.Unix(), Methods: a.Methods})
+	raw, err := json.Marshal(storedAuthentication{At: a.At.Unix(), Methods: a.Methods, Slides: int64(a.Slides.Seconds())})
 	if err != nil {
 		return
 	}
-	s.store.SetValue(context.Background(), s.prefix+sessionID, string(raw), authenticationTTL)
+	s.store.SetValue(context.Background(), s.prefix+sessionID, string(raw), recordedFor(a))
 }
 
 // Lookup returns the session's last authentication, if known.
@@ -80,7 +92,7 @@ func (s *AuthenticationStore) Lookup(sessionID string) (Authentication, bool) {
 		}
 		return Authentication{At: time.Unix(unix, 0)}, true
 	}
-	return Authentication{At: time.Unix(stored.At, 0), Methods: stored.Methods}, true
+	return Authentication{At: time.Unix(stored.At, 0), Methods: stored.Methods, Slides: time.Duration(stored.Slides) * time.Second}, true
 }
 
 // credentialsKey names what one user's sign-ins in a session rest on. By user
@@ -90,12 +102,13 @@ func (s *AuthenticationStore) credentialsKey(sessionID, userID string) string {
 }
 
 // RecordCredentials notes the credentials u signed in to the session with (or
-// keeps it with, having just replaced them), for Outdated.
-func (s *AuthenticationStore) RecordCredentials(sessionID string, u *user.User) error {
+// keeps it with, having just replaced them), for Outdated. a is the session's
+// authentication, which says how long the session can last.
+func (s *AuthenticationStore) RecordCredentials(sessionID string, u *user.User, a Authentication) error {
 	if s == nil || s.store == nil || sessionID == "" {
 		return nil
 	}
-	return s.store.SetValue(context.Background(), s.credentialsKey(sessionID, u.ID.String()), u.CredentialState(), authenticationTTL)
+	return s.store.SetValue(context.Background(), s.credentialsKey(sessionID, u.ID.String()), u.CredentialState(), recordedFor(a))
 }
 
 // Outdated reports whether u's password was replaced, or their address first
@@ -123,9 +136,12 @@ func (s *AuthenticationStore) Outdated(sessionID string, u *user.User) (bool, er
 // Accepting a request because the session is being reused must not come
 // through here.
 //
+// slides is how long the session lasts from each use of it, zero for one that
+// ends when body says.
+//
 // clientID is the client the flow was for, "" when the request could not be
 // read first.
-func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, u *user.User, body *hydra.AcceptLoginRequest) (resp *hydra.LoginResponse, clientID string, err error) {
+func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, u *user.User, slides time.Duration, body *hydra.AcceptLoginRequest) (resp *hydra.LoginResponse, clientID string, err error) {
 	// The request can no longer be read once it has been accepted.
 	sessionID := ""
 	if req, err := hc.GetLoginRequest(challenge); err == nil {
@@ -134,12 +150,12 @@ func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, chal
 			clientID = req.Client.ClientID
 		}
 	}
-	if err := store.RecordCredentials(sessionID, u); err != nil {
+	if err := store.RecordCredentials(sessionID, u, Authentication{Slides: slides}); err != nil {
 		return nil, clientID, fmt.Errorf("failed to record what a session rests on: %w", err)
 	}
 	resp, err = hc.AcceptLoginRequest(challenge, body)
 	if err == nil {
-		store.Record(sessionID, Authentication{At: time.Now(), Methods: body.AMR})
+		store.Record(sessionID, Authentication{At: time.Now(), Methods: body.AMR, Slides: slides})
 	}
 	return resp, clientID, err
 }

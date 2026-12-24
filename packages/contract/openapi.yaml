@@ -5923,6 +5923,14 @@ components:
           type: integer
           minimum: 0
           maximum: 43200
+        sliding_sessions:
+          description: |
+            A session opened while this is on goes on while it is used: its
+            length counts again from each sign-in to an application that
+            reuses it, silent ones (`prompt=none`) included, until 180 days
+            after the user signed in. Off or absent, a session ends when its
+            sign-in said. An installation without session settings ignores it.
+          type: boolean
         allowed_domains:
           description: |
             The email domains an account of the tenant can be created for.

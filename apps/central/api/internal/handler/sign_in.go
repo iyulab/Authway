@@ -187,7 +187,7 @@ func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSign
 	if outdated(u.CredentialState(), now) {
 		return "", false, fmt.Errorf("%w: the account's credentials changed during the sign-in", hydra.ErrFlowExpired)
 	}
-	resp, clientID, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, now, &hydra.AcceptLoginRequest{
+	resp, clientID, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, now, s.sessions.sliding(u.TenantID, keepSignedIn), &hydra.AcceptLoginRequest{
 		Subject:     u.ID.String(),
 		Remember:    !u.IsAutomation(),
 		RememberFor: int(s.sessions.lifetime(u.TenantID, keepSignedIn).Seconds()),

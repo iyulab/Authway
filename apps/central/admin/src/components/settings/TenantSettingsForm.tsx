@@ -21,6 +21,7 @@ interface Draft {
   description: string
   passwordMinLength: string
   sessionTimeout: string
+  sessionCounts: string
   auditRetentionDays: string
   allowedDomains: string
   signupMode: string
@@ -33,6 +34,7 @@ const memberOf: Record<keyof Draft, string> = {
   description: 'description',
   passwordMinLength: 'settings.password_min_length',
   sessionTimeout: 'settings.session_timeout',
+  sessionCounts: 'settings.sliding_sessions',
   auditRetentionDays: 'settings.audit_retention_days',
   allowedDomains: 'settings.allowed_domains',
   signupMode: 'settings.signup_mode',
@@ -43,6 +45,7 @@ const draftOf = (t: Tenant): Draft => ({
   description: t.description ?? '',
   passwordMinLength: t.settings?.password_min_length ? String(t.settings.password_min_length) : '',
   sessionTimeout: t.settings?.session_timeout ? String(t.settings.session_timeout) : '',
+  sessionCounts: t.settings?.sliding_sessions ? 'use' : 'signin',
   auditRetentionDays: t.settings?.audit_retention_days ? String(t.settings.audit_retention_days) : '',
   allowedDomains: (t.settings?.allowed_domains ?? []).join('\n'),
   signupMode: t.settings?.signup_mode === 'open' ? 'open' : 'invite_only',
@@ -73,6 +76,7 @@ export function settingsOf(d: Draft, current?: TenantSettings): TenantSettings {
     ...current,
     password_min_length: d.passwordMinLength.trim() === '' ? 0 : Number(d.passwordMinLength),
     session_timeout: d.sessionTimeout.trim() === '' ? 0 : Number(d.sessionTimeout),
+    sliding_sessions: d.sessionCounts === 'use',
     audit_retention_days: d.auditRetentionDays.trim() === '' ? 0 : Number(d.auditRetentionDays),
     allowed_domains: d.allowedDomains
       .split(/[\s,]+/)
@@ -168,6 +172,16 @@ const TenantSettingsForm: React.FC = () => {
           onChange={set('sessionTimeout')}
           error={errorAt('sessionTimeout')}
           helperText={t('form.sessionHelp')}
+        />
+        <Select
+          label={t('form.sessionCounts')}
+          value={draft.sessionCounts}
+          onChange={set('sessionCounts')}
+          error={errorAt('sessionCounts')}
+          options={[
+            { value: 'signin', label: t('form.sessionFromSignIn') },
+            { value: 'use', label: t('form.sessionFromUse') },
+          ]}
         />
         <Input
           label={t('form.audit')}

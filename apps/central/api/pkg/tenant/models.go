@@ -41,6 +41,10 @@ type TenantSettings struct {
 	// users lasts. Zero means the default; the most a session can last is 30
 	// days (43200 minutes).
 	SessionTimeout int `json:"session_timeout" validate:"min=0,max=43200"`
+	// SlidingSessions counts a session's length from its last use instead of
+	// from the sign-in, up to a limit counted from the sign-in. It concerns
+	// the sessions opened while it is on.
+	SlidingSessions bool `json:"sliding_sessions"`
 	// AllowedDomains, when it names any, are the only email domains an
 	// account of the tenant can be created for — by invitation or by a first
 	// sign-in. Accounts that already exist are not affected. See AllowsAddress.

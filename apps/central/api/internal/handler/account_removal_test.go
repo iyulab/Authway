@@ -277,7 +277,7 @@ func TestAcceptAuthenticatedLogin_RecordsOnlyAnAcceptedLogin(t *testing.T) {
 				t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 			}
 		}))
-		_, _, err := acceptAuthenticatedLogin(hydra.NewClient(srv.URL), store, "c", &user.User{}, &hydra.AcceptLoginRequest{Subject: "u", AMR: byPassword.amr})
+		_, _, err := acceptAuthenticatedLogin(hydra.NewClient(srv.URL), store, "c", &user.User{}, 0, &hydra.AcceptLoginRequest{Subject: "u", AMR: byPassword.amr})
 		srv.Close()
 		if (err == nil) != tc.wantRecorded {
 			t.Fatalf("%s: err = %v", name, err)

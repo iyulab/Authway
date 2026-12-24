@@ -403,7 +403,11 @@ type AcceptLoginRequest struct {
 	Subject     string `json:"subject"`
 	Remember    bool   `json:"remember"`
 	RememberFor int    `json:"remember_for"`
-	ACR         string `json:"acr,omitempty"`
+	// ExtendSession makes RememberFor count again from now for a session that
+	// is reused; without it the authorization server leaves the session's end
+	// where it was. Never send it without a RememberFor.
+	ExtendSession bool   `json:"extend_session_lifespan,omitempty"`
+	ACR           string `json:"acr,omitempty"`
 	// AMR is how the user authenticated; the authorization server puts it in
 	// the ID token as the amr claim.
 	AMR     []string       `json:"amr,omitempty"`

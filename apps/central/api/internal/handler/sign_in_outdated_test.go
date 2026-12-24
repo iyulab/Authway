@@ -126,7 +126,7 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 			}
 			// Someone else signing in on the same browser does not clear it.
 			other := &user.User{ID: uuid.New(), PasswordHash: "theirs"}
-			if err := h.authentications.RecordCredentials("session-1", other); err != nil {
+			if err := h.authentications.RecordCredentials("session-1", other, Authentication{}); err != nil {
 				t.Fatal(err)
 			}
 			change(u)

@@ -353,15 +353,22 @@ is known there. The session is what makes the rest work:
 - an application can ask whether the user is still signed in without showing
   them anything.
 
-How long it lasts is decided when the user signs in, and reusing it does not
-make it longer:
+How long it lasts is decided when the user signs in:
 
 | | Session lasts |
 |---|---|
 | A sign-in | the tenant's `session_timeout` — 60 minutes unless the tenant sets another |
 | A sign-in with "keep me signed in" (`remember: true`) | 30 days |
 
-A `session_timeout` longer than 30 days is treated as 30 days. An application
+A `session_timeout` longer than 30 days is treated as 30 days. Reusing a
+session does not make it longer, unless the tenant sets `sliding_sessions`:
+then the length above counts again each time an application signs in on the
+session, a silent request (`prompt=none`) included, and the session ends when it
+has not been used for that long — or 180 days after the user signed in, used or
+not. The setting concerns sessions opened while it is on. A password change, a
+suspension or a logout ends a session as before.
+
+An application
 that needs the user to have signed in recently says so with `max_age` on its
 authorization request.
 

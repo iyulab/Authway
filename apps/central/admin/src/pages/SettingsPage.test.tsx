@@ -103,6 +103,7 @@ describe('settings', () => {
     await user.type(length, '12')
     await user.type(screen.getByLabelText('허용 이메일 도메인'), '{Enter}B.example')
     await user.selectOptions(screen.getByLabelText('가입 방식'), 'open')
+    await user.selectOptions(screen.getByLabelText('세션 기간을 세는 때'), 'use')
     await user.clear(screen.getByLabelText('설명'))
     await user.click(screen.getByRole('button', { name: '저장' }))
 
@@ -112,7 +113,7 @@ describe('settings', () => {
       {
         name: 'Tenant',
         description: '',
-        settings: { password_min_length: 12, session_timeout: 60, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'open' },
+        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'open' },
       },
     ])
   })

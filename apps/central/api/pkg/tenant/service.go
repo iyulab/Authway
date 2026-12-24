@@ -132,6 +132,13 @@ func (s *Service) SessionTimeout(id uuid.UUID) time.Duration {
 	return time.Duration(tenant.Settings.SessionTimeout) * time.Minute
 }
 
+// SlidingSessions reports whether the tenant's sessions go on while they are
+// used (its sliding_sessions setting); false when it cannot be read.
+func (s *Service) SlidingSessions(id uuid.UUID) bool {
+	t, err := s.GetTenantByID(id)
+	return err == nil && t.Settings.SlidingSessions
+}
+
 // PasswordMinLength is the least password length the tenant asks of its
 // users (its password_min_length setting), or zero when it asks for none or
 // cannot be read — the rule every tenant gets then stands alone.

@@ -367,7 +367,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// Every sign-in opens a session as long as its tenant says, and owes the
 	// documents its tenant asks its users to accept.
 	signInPolicy := handler.SignInPolicy{
-		Sessions: handler.SessionPolicy{Timeout: tenantService.SessionTimeout},
+		Sessions: handler.SessionPolicy{Timeout: tenantService.SessionTimeout, Slides: tenantService.SlidingSessions},
 		Terms:    termsService,
 	}
 	socialHandler := handler.NewSocialHandlerWithAllProviders(googleService, githubService, microsoftService, appleService, userService, clientService, hydraClient, zapLogger, newFeatureServices.AuditService, handler.NewOAuthStateStore(signInState), cfg.App.FrontendURL, signInPolicy)

@@ -333,7 +333,7 @@ func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *
 		return h.sessionOwesTerms(flow, loginReq, sessionUser, amr, due)
 	}
 
-	redirectTo, err := h.flows.reuse(flow, sessionUser, amr)
+	redirectTo, err := h.flows.reuse(flow, loginReq.SessionID, sessionUser, amr)
 	if err != nil {
 		return nil, false, err
 	}

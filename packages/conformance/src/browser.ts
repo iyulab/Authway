@@ -6,7 +6,7 @@
  * redirect back to it, so every request in one login must share a jar.
  */
 export class Browser {
-  private readonly jar = new Map<string, Map<string, string>>()
+  private readonly jar = new Map<string, Map<string, { value: string; until: number }>>()
 
   /** Every address this user agent has been redirected to, in order — followed or not. */
   readonly sentTo: URL[] = []
@@ -36,8 +36,11 @@ export class Browser {
 
   private cookieHeader(url: URL): string {
     const cookies = this.jar.get(url.host)
-    if (!cookies || cookies.size === 0) return ''
-    return [...cookies].map(([k, v]) => `${k}=${v}`).join('; ')
+    if (!cookies) return ''
+    return [...cookies]
+      .filter(([, { until }]) => until > Date.now())
+      .map(([name, { value }]) => `${name}=${value}`)
+      .join('; ')
   }
 
   private store(url: URL, res: Response): void {
@@ -52,7 +55,22 @@ export class Browser {
       const [pair] = line.split(';')
       const eq = pair.indexOf('=')
       if (eq <= 0) continue
-      cookies.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim())
+      cookies.set(pair.slice(0, eq).trim(), { value: pair.slice(eq + 1).trim(), until: keptUntil(line) })
     }
   }
+}
+
+/** When a cookie ends: by its Max-Age, else its Expires, else with the browser. */
+function keptUntil(setCookie: string): number {
+  const attribute = (name: string) =>
+    setCookie
+      .split(';')
+      .slice(1)
+      .map((part) => part.trim())
+      .find((part) => part.toLowerCase().startsWith(`${name}=`))
+      ?.slice(name.length + 1)
+  const maxAge = attribute('max-age')
+  if (maxAge !== undefined && /^-?\d+$/.test(maxAge)) return Date.now() + Number(maxAge) * 1000
+  const expires = Date.parse(attribute('expires') ?? '')
+  return Number.isNaN(expires) ? Infinity : expires
 }

@@ -28,6 +28,13 @@
 - **Authway.NET** answers `last_login_at` for an account (it was always `null`)
   and records invitations in the audit log.
 
+- **Sessions that go on while they are used** — a browser application that
+  signs in silently sent its user to the sign-in screen 30 days after they
+  signed in, however often they used it. A tenant that sets `sliding_sessions`
+  (console: Settings) has a session's length counted from its last use, up to
+  180 days after the sign-in. Off by default; sessions opened before it is
+  turned on are unaffected.
+
 ### Changed
 
 - **An invitation link handed over does not prove the address.** An Authway.NET

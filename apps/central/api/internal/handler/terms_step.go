@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -40,8 +41,10 @@ type pendingTerms struct {
 	Provider       string
 	KeepSignedIn   bool
 	// Reused marks a sign-in that reuses the browser's session: accepting it
-	// neither opens nor lengthens a session.
+	// opens no session.
 	Reused bool
+	// SessionID is the session a Reused sign-in reuses.
+	SessionID string
 	// Credentials is the account's CredentialState when the sign-in was parked.
 	Credentials string
 }
@@ -161,18 +164,18 @@ func (s *signIn) park(p *pendingTerms, due []terms.Document) (signInStep, error)
 	return signInStep{TermsChallenge: challenge, Terms: due}, nil
 }
 
-// reuse signs sessionUser in to flow on the browser's session. A reused
-// session was authenticated earlier: its tokens say how it was then, not that
-// anything was proved now, and reusing it does not lengthen it — how long it
-// lasts was decided when the user signed in (the authorization server ignores
-// a lifetime given here).
-func (s *signIn) reuse(flow string, sessionUser *user.User, amr []string) (string, error) {
+// reuse signs sessionUser in to flow on the browser's session, sessionID. A
+// reused session was authenticated earlier: its tokens say how it was then,
+// not that anything was proved now. How long it lasts was decided when the
+// user signed in, and reusing it lengthens only one opened as a sliding
+// session (see SessionPolicy.extension).
+func (s *signIn) reuse(flow, sessionID string, sessionUser *user.User, amr []string) (string, error) {
 	// Suspending an account ends its sessions; one that outlived that (the
 	// authorization server was unreachable) still does not sign in.
 	if !sessionUser.Active {
 		return "", errAccountSuspended
 	}
-	resp, err := s.hydra.AcceptLoginRequest(flow, &hydra.AcceptLoginRequest{
+	body := &hydra.AcceptLoginRequest{
 		Subject: sessionUser.ID.String(),
 		AMR:     amr,
 		Context: map[string]any{
@@ -180,7 +183,13 @@ func (s *signIn) reuse(flow string, sessionUser *user.User, amr []string) (strin
 			"name":      sessionUser.Name,
 			"tenant_id": sessionUser.TenantID.String(),
 		},
-	})
+	}
+	if opened, ok := s.authentications.Lookup(sessionID); ok {
+		if longer := s.sessions.extension(sessionUser.TenantID, opened, time.Now()); longer > 0 {
+			body.Remember, body.RememberFor, body.ExtendSession = true, int(longer.Seconds()), true
+		}
+	}
+	resp, err := s.hydra.AcceptLoginRequest(flow, body)
 	if err != nil {
 		return "", err
 	}
@@ -281,7 +290,7 @@ func (h *AuthHandler) AcceptTerms(c *fiber.Ctx) error {
 	var redirectTo string
 	var replayed bool
 	if pending.Reused {
-		redirectTo, err = h.flows.reuse(flow, u, pending.AMR)
+		redirectTo, err = h.flows.reuse(flow, pending.SessionID, u, pending.AMR)
 	} else {
 		redirectTo, replayed, err = h.flows.accept(flow, u, method, pending.KeepSignedIn)
 	}
@@ -331,7 +340,7 @@ func (h *AuthHandler) sessionOwesTerms(flow string, loginReq *hydra.LoginRequest
 		}
 		return fiber.Map{"next": nextRedirect, "redirect_to": resp.RedirectTo}, true, nil
 	}
-	step, err := h.flows.park(&pendingTerms{HydraChallenge: flow, UserID: sessionUser.ID, AMR: amr, Reused: true, Credentials: sessionUser.CredentialState()}, due)
+	step, err := h.flows.park(&pendingTerms{HydraChallenge: flow, UserID: sessionUser.ID, AMR: amr, Reused: true, SessionID: loginReq.SessionID, Credentials: sessionUser.CredentialState()}, due)
 	if err != nil {
 		return nil, false, err
 	}
