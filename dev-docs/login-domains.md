@@ -61,7 +61,8 @@ flowchart LR
   stops receiving sign-ins within a day. When the record cannot be read (the
   DNS fails), the last answer stands, but not for more than four days since the
   proof was last read: after that the host is no longer proved, and its page is
-  no longer admitted to the API either.
+  no longer admitted to the API either. Meanwhile one flow in five minutes tries
+  the DNS again and the others do not wait for it.
 
 ## Using it
 

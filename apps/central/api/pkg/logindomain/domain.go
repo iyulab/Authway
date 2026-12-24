@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,6 +29,11 @@ const RecheckAfter = 24 * time.Hour
 // record could not be read for this long (a DNS that keeps failing) stops
 // being proved, as if the record were gone.
 const ProofLapsesAfter = RecheckAfter + 72*time.Hour
+
+// RereadAfter is how long a flow leaves a proof alone after a reading of it was
+// begun and gave no answer. Reading takes up to five seconds when the DNS
+// fails, and every sign-in at the host would wait for it.
+const RereadAfter = 5 * time.Minute
 
 // Domain is a host a tenant registered for its login screen.
 type Domain struct {
@@ -96,6 +102,9 @@ type Store struct {
 	resolver TXTResolver
 	reserved map[string]bool
 	now      func() time.Time
+	// begun is when a flow last began to read a proof again, by the domain's id,
+	// until the reading gives an answer. Each process keeps its own.
+	begun sync.Map
 	// hosting is nil unless the deployment serves its tenants' hosts itself.
 	hosting *Hosting
 }
@@ -361,7 +370,8 @@ func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*D
 // when the record is gone the host stops being proved. When the record cannot
 // be read the last answer stands for a while, so a resolver outage does not
 // move every flow — but not past ProofLapsesAfter since it was last read,
-// after which the host stops being proved as if the record were gone.
+// after which the host stops being proved as if the record were gone. While it
+// stands, one flow reads and the others do not wait for it (RereadAfter).
 func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string) string {
 	if host == "" {
 		return ""
@@ -373,6 +383,9 @@ func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string)
 	if d.CheckedAt != nil && s.now().Sub(*d.CheckedAt) < RecheckAfter {
 		return d.Host
 	}
+	if !s.lapsed(d) && s.readLately(d) {
+		return d.Host
+	}
 	ok, err := s.present(ctx, d)
 	if err != nil {
 		if s.lapsed(d) {
@@ -381,6 +394,7 @@ func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string)
 		}
 		return d.Host
 	}
+	s.begun.Delete(d.ID)
 	now := s.now()
 	updates := map[string]any{"checked_at": now}
 	if !ok {
@@ -391,6 +405,17 @@ func (s *Store) ScreenHost(ctx context.Context, tenantID uuid.UUID, host string)
 		return ""
 	}
 	return d.Host
+}
+
+// readLately reports whether a flow began to read d's proof within RereadAfter
+// and has had no answer. When none did, the caller is the one that reads.
+func (s *Store) readLately(d *Domain) bool {
+	now := s.now()
+	if at, loaded := s.begun.LoadOrStore(d.ID, now); loaded {
+		// Of the flows that find it due again, one reads.
+		return now.Sub(at.(time.Time)) < RereadAfter || !s.begun.CompareAndSwap(d.ID, at, now)
+	}
+	return false
 }
 
 // lapsed reports whether d's proof has gone unread for ProofLapsesAfter.

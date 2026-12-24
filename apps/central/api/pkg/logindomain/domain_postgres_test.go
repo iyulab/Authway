@@ -61,11 +61,13 @@ type fakeDNS struct {
 	mu      sync.Mutex
 	records map[string][]string
 	down    bool
+	lookups int
 }
 
 func (f *fakeDNS) LookupTXT(_ context.Context, name string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lookups++
 	if f.down {
 		return nil, &net.DNSError{Err: "server misbehaving", Name: name, IsTemporary: true}
 	}
@@ -276,6 +278,61 @@ func TestVerify_ProvesOnlyWithTheChallengeAndScreensFollowTheProof(t *testing.T)
 	}
 	if ok, _ := s.ProvedOrigin("https://" + host); ok {
 		t.Fatal("a lapsed host is still admitted as an origin")
+	}
+}
+
+// While the DNS fails, the sign-ins at a host do not each wait for it: one in
+// RereadAfter tries, and the record is read as soon as it can be.
+func TestScreenHost_AnOutageIsNotWaitedForByEverySignIn(t *testing.T) {
+	db := setupPostgres(t)
+	ctx := context.Background()
+	tenantID := fixtureTenant(t, db)
+	dns := &fakeDNS{records: map[string][]string{}}
+	s := NewStore(db, dns)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	host := uniqueHost()
+	d, err := s.Register(ctx, tenantID, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns.publish(ChallengePrefix+host, d.Challenge)
+	if _, err := s.Verify(ctx, tenantID, host); err != nil {
+		t.Fatal(err)
+	}
+	signIns := func(when string, wantLookups int) {
+		t.Helper()
+		before := dns.lookups
+		for range 3 {
+			if got := s.ScreenHost(ctx, tenantID, host); got != host {
+				t.Fatalf("%s: %q, want the host kept", when, got)
+			}
+		}
+		if got := dns.lookups - before; got != wantLookups {
+			t.Errorf("%s: three sign-ins read the record %d times, want %d", when, got, wantLookups)
+		}
+	}
+
+	now = now.Add(RecheckAfter + time.Minute)
+	dns.down = true
+	signIns("the outage begins", 1)
+	now = now.Add(RereadAfter - time.Second)
+	signIns("just after", 0)
+	now = now.Add(time.Second)
+	signIns("later in the outage", 1)
+	dns.down = false
+	now = now.Add(RereadAfter)
+	signIns("the DNS answers again", 1)
+	now = now.Add(RecheckAfter)
+	signIns("the next day", 1)
+
+	// The limit is kept to the moment, whenever the last reading was tried.
+	dns.down = true
+	now = now.Add(ProofLapsesAfter - time.Second)
+	signIns("a second before the limit", 1)
+	now = now.Add(time.Second)
+	if got := s.ScreenHost(ctx, tenantID, host); got != "" {
+		t.Errorf("past the limit: %q, want the deployment's screen", got)
 	}
 }
 

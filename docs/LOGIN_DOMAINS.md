@@ -93,7 +93,8 @@ place:
   the host. When the record is gone, the host stops being proved within a day,
   and sign-ins go back to the deployment's own screen.
 - When the DNS cannot be read, the last answer stands for at most four days
-  since the record was last read.
+  since the record was last read. Sign-ins do not wait for a failing DNS: one
+  in five minutes tries it.
 
 ## 3. Serve the sign-in screen at the host
 

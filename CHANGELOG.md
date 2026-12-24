@@ -187,6 +187,10 @@
   the address, `restart_to`; a login screen of your own should do the same
   (`docs/api/login-flows.md`).
 
+- **A failing DNS no longer slows every sign-in at a login domain** — once a
+  day's proof was due to be read again and the DNS did not answer, each sign-in
+  waited up to five seconds for it. One in five minutes tries now.
+
 - **An invited person who comes in another way has accepted** — someone invited
   who signed in with an emailed link or a provider, without opening the
   invitation, got their account while the invitation stayed `pending` until it
