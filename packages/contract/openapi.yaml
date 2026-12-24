@@ -2357,6 +2357,7 @@ paths:
         capabilities.groups is true.
       security: [{ adminKey: [] }]
       parameters:
+        - { name: q, in: query, required: false, schema: { type: string }, description: 'Only groups whose name holds this text, whatever its case.' }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
@@ -4910,9 +4911,11 @@ paths:
       tags: [admin]
       operationId: searchUsers
       description: |
-        The users of the tenant the call names with this email address,
-        compared without regard to case — usually one or none. The address is
-        in the body so that it stays out of URLs and their logs. A provider
+        The users of the tenant the call names with this email address —
+        usually one or none — or whose name or address holds this text, by
+        name and in pages. Give one of the two; both are compared without
+        regard to case, and are in the body so that they stay out of URLs and
+        their logs. A provider
         may also accept a credential scoped to the tenant (scope
         admin.users:read).
       security: [{ adminKey: [] }]
@@ -4923,23 +4926,26 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email]
               properties:
-                email: { type: string, format: email }
+                email: { type: string, format: email, description: The whole address. }
+                text: { type: string, minLength: 1, maxLength: 200, description: 'Some of the name or the address, as written.' }
+                limit: { type: integer, minimum: 1, maximum: 100, default: 20, description: With text. }
+                offset: { type: integer, minimum: 0, default: 0, description: With text. }
       responses:
         '200':
-          description: The users with that address
+          description: The users found
           content:
             application/json:
               schema:
                 type: object
-                required: [users]
+                required: [users, total]
                 properties:
                   users:
                     type: array
                     items: { $ref: '#/components/schemas/User' }
+                  total: { type: integer, description: How many there are in all pages. }
         '400':
-          description: No address, or not one (code invalid_request), or no tenant named (code tenant_required)
+          description: Neither or both of the two, or not an address (code invalid_request), or no tenant named (code tenant_required)
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -5512,6 +5518,7 @@ components:
         id: { type: string, description: The account's id. }
         email: { type: string, description: For an administrator only. }
         name: { type: string, description: 'For an administrator only, when the account has one.' }
+        suspended: { type: boolean, description: 'For an administrator only: the account cannot sign in now. Absent means false.' }
         added_at: { type: string, format: date-time }
 
     M2MClient:

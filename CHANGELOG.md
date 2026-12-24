@@ -58,6 +58,13 @@
   address may be in (`signup_domains` in the login form's answer, from the
   tenant's `allowed_domains`). A login screen of your own needs nothing: the
   field is an addition.
+- **Groups in the console** — a page lists a tenant's groups, and a group's page
+  adds people found by name or address, removes them (with an undo), and renames
+  or deletes the group. `GET /api/v1/groups` takes `q`, some of a name.
+- **Users are searched, not just looked up** — `POST /api/v1/users/search`
+  takes `text`, some of a name or an address, in pages, as well as a whole
+  `email`; its answer says how many there are (`total`). The console's user list
+  used to search only the page it showed.
 - **Groups of a tenant's people** — two applications of one tenant each kept
   the same team, and the one that was not told went on showing what it should
   not. A tenant's backend (`admin.groups:read`, `admin.groups:write`) or an

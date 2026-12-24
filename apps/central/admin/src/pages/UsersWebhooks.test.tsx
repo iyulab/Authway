@@ -36,6 +36,18 @@ describe('users', () => {
     expect(screen.getByText('Password / link')).toBeInTheDocument()
   })
 
+  it('searches every user of the tenant, not the page shown', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(usersApi, 'list').mockResolvedValue(answer({ users: [], total: 40, limit: 10, offset: 0 }))
+    const search = vi.spyOn(usersApi, 'search').mockResolvedValue(
+      answer({ users: [{ id: 'u9', tenant_id: 't1', email: 'far@example.com', name: 'Far', email_verified: true, active: true, connections: [], created_at: '', updated_at: '' }], total: 1 }),
+    )
+    render(<UsersPage />)
+    await user.type(await screen.findByRole('textbox', { name: /search/i }), ' far ')
+    expect(await screen.findByText('far@example.com')).toBeInTheDocument()
+    expect(search).toHaveBeenLastCalledWith({ text: 'far', limit: 10, offset: 0 })
+  })
+
   it('suspends a user after asking, and lifts a suspension', async () => {
     const user = userEvent.setup()
     vi.spyOn(usersApi, 'list').mockResolvedValue(

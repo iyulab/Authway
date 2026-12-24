@@ -118,7 +118,7 @@ func (h *Handler) List(c *fiber.Ctx) error {
 		return err
 	}
 	limit, offset := page(c)
-	groups, total, err := h.store.List(c.Context(), tenantID, limit, offset)
+	groups, total, err := h.store.List(c.Context(), tenantID, c.Query("q"), limit, offset)
 	if err != nil {
 		return h.refuse(c, err)
 	}
@@ -217,7 +217,7 @@ func (h *Handler) Members(c *fiber.Ctx) error {
 	}
 	if c.Locals("actor_type") == "service_client" {
 		for i := range members {
-			members[i].Email, members[i].Name = "", ""
+			members[i].Email, members[i].Name, members[i].Suspended = "", "", false
 		}
 	}
 	return c.JSON(fiber.Map{"members": members, "total": total, "limit": limit, "offset": offset})

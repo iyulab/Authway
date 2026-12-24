@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Trans, useTranslation } from 'react-i18next'
 import {
@@ -16,6 +16,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { apiErrorMessage, usersApi, User } from '@/lib/api'
 import { formatDay } from '@/lib/utils'
+import { useSettled } from '@/lib/useSettled'
 import {
   Button,
   Card,
@@ -48,15 +49,16 @@ const UsersPage: React.FC = () => {
   const [showManagerConfirm, setShowManagerConfirm] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
 
-  // Fetch users for selected tenant
+  const searched = useSettled(searchTerm.trim())
+
+  // The tenant's users, or those the search finds, a page at a time
   const { data: usersData, isLoading, error, refetch } = useQuery({
-    queryKey: ['users', selectedTenantId, currentPage],
-    queryFn: () =>
-      usersApi.list({
-        limit: pageSize,
-        offset: (currentPage - 1) * pageSize,
-        tenant_id: selectedTenantId,
-      }),
+    queryKey: ['users', selectedTenantId, searched, currentPage],
+    queryFn: () => {
+      const page = { limit: pageSize, offset: (currentPage - 1) * pageSize }
+      return searched ? usersApi.search({ text: searched, ...page }) : usersApi.list({ ...page, tenant_id: selectedTenantId })
+    },
+    placeholderData: keepPreviousData,
     enabled: !!selectedTenantId,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
@@ -65,13 +67,6 @@ const UsersPage: React.FC = () => {
   const users = usersData?.data.users || []
   const totalUsers = usersData?.data.total || 0
   const totalPages = Math.ceil(totalUsers / pageSize)
-
-  // Filter users by search term (client-side filtering for current page)
-  const filteredUsers = users.filter(
-    (user: User) =>
-      user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (user.name && user.name.toLowerCase().includes(searchTerm.toLowerCase()))
-  )
 
   // Update user mutation
   const updateMutation = useMutation({
@@ -162,9 +157,13 @@ const UsersPage: React.FC = () => {
     }
   }
 
-  // The provider accounts that sign in to this one; none means password or emailed link.
+  // The provider accounts that sign in to this one; none means password or emailed link. An account
+  // that is not a person's signs in in none of these ways: it says what it is.
   const PROVIDER_NAMES = ['google', 'github', 'microsoft', 'apple']
-  const getProviderBadge = (connections: string[] = []) =>
+  const getProviderBadge = ({ account_kind: kind = 'person', connections = [] }: User) =>
+    kind !== 'person' ? (
+      <Badge variant="default" size="sm">{t(`provider.${kind}`)}</Badge>
+    ) :
     connections.length === 0 ? (
       <Badge variant="default" size="sm">{t('provider.passwordOrLink')}</Badge>
     ) : (
@@ -238,7 +237,11 @@ const UsersPage: React.FC = () => {
             type="text"
             placeholder={t('search')}
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            aria-label={t('search')}
+            onChange={(e) => {
+              setSearchTerm(e.target.value)
+              setCurrentPage(1)
+            }}
             className="pl-10"
           />
         </div>
@@ -250,22 +253,22 @@ const UsersPage: React.FC = () => {
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.user')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.provider')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.status')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.emailVerified')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.lastLogin')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.created')}
                 </th>
                 <th className="relative px-6 py-3">
@@ -274,18 +277,18 @@ const UsersPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {filteredUsers.length === 0 ? (
+              {users.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-12">
                     <EmptyState
                       icon={<UserIcon className="h-12 w-12" />}
-                      title={searchTerm ? t('empty.noResults') : t('empty.noUsers')}
-                      description={searchTerm ? t('empty.tryDifferent') : t('empty.willAppear')}
+                      title={searched ? t('empty.noResults') : t('empty.noUsers')}
+                      description={searched ? t('empty.tryDifferent') : t('empty.willAppear')}
                     />
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user: User) => (
+                users.map((user: User) => (
                   <tr key={user.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center">
@@ -308,7 +311,7 @@ const UsersPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      {getProviderBadge(user.connections)}
+                      {getProviderBadge(user)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <StatusBadge

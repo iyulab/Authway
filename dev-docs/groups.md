@@ -2,7 +2,7 @@
 
 **Question:** how do the applications of one tenant share one answer to "who is
 in the development team", and learn when it changes?
-**Level:** L3 · **Status:** the API, the scope and claim, and the events are built in the multi-tenant edition; the screens and the single-tenant edition are not · **Source:** this page
+**Level:** L3 · **Status:** the API, the scope and claim, the events and the console's pages are built in the multi-tenant edition; the people page and the single-tenant edition are not. The console's screen is the mock-up `dev-docs/groups.html` (open it in a browser) · **Source:** this page
 
 A tenant with two applications keeps the same team twice. When a person moves or
 leaves, each application has to be told, and the one that was forgotten goes on

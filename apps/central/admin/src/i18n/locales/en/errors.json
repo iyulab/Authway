@@ -57,6 +57,8 @@
     "invalid_backchannel_logout_uri": "The back-channel logout address is not valid.",
     "invalid_scope": "A requested scope is not valid.",
     "reserved_claim": "A reserved claim name cannot be used.",
+    "group_name_taken": "A group with this name already exists.",
+    "groups_full": "A tenant can have at most 1,000 groups.",
     "invalid_code": "The code is not valid.",
     "mfa_code_required": "A verification code is required.",
     "mfa_locked": "Too many failed attempts. Sign in again.",

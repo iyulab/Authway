@@ -41,6 +41,7 @@
     "dashboard": "Dashboard",
     "clients": "Applications (clients)",
     "users": "Users",
+    "groups": "Groups",
     "invitations": "Invitations",
     "webhooks": "Webhooks",
     "auditLogs": "Audit logs",

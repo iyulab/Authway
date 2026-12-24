@@ -3073,9 +3073,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description The users of the tenant the call names with this email address,
-         *     compared without regard to case — usually one or none. The address is
-         *     in the body so that it stays out of URLs and their logs. A provider
+         * @description The users of the tenant the call names with this email address —
+         *     usually one or none — or whose name or address holds this text, by
+         *     name and in pages. Give one of the two; both are compared without
+         *     regard to case, and are in the body so that they stay out of URLs and
+         *     their logs. A provider
          *     may also accept a credential scoped to the tenant (scope
          *     admin.users:read).
          */
@@ -3383,6 +3385,8 @@ export interface components {
             email?: string;
             /** @description For an administrator only, when the account has one. */
             name?: string;
+            /** @description For an administrator only: the account cannot sign in now. Absent means false. */
+            suspended?: boolean;
             /** Format: date-time */
             added_at: string;
         };
@@ -7191,6 +7195,8 @@ export interface operations {
     listGroups: {
         parameters: {
             query?: {
+                /** @description Only groups whose name holds this text, whatever its case. */
+                q?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -10058,13 +10064,28 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** Format: email */
-                    email: string;
+                    /**
+                     * Format: email
+                     * @description The whole address.
+                     */
+                    email?: string;
+                    /** @description Some of the name or the address, as written. */
+                    text?: string;
+                    /**
+                     * @description With text.
+                     * @default 20
+                     */
+                    limit?: number;
+                    /**
+                     * @description With text.
+                     * @default 0
+                     */
+                    offset?: number;
                 };
             };
         };
         responses: {
-            /** @description The users with that address */
+            /** @description The users found */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10072,10 +10093,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         users: components["schemas"]["User"][];
+                        /** @description How many there are in all pages. */
+                        total: number;
                     };
                 };
             };
-            /** @description No address, or not one (code invalid_request), or no tenant named (code tenant_required) */
+            /** @description Neither or both of the two, or not an address (code invalid_request), or no tenant named (code tenant_required) */
             400: {
                 headers: {
                     [name: string]: unknown;

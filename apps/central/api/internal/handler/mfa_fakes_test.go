@@ -132,6 +132,9 @@ func (f *fakeUserService) FindByEmail(tenantID uuid.UUID, email string) ([]*user
 	}
 	return found, nil
 }
+func (f *fakeUserService) Search(uuid.UUID, string, int, int) ([]*user.User, int64, error) {
+	return nil, 0, nil
+}
 func (f *fakeUserService) GetByTenant(uuid.UUID, int, int) ([]*user.User, int64, error) {
 	return nil, 0, fmt.Errorf("not implemented")
 }

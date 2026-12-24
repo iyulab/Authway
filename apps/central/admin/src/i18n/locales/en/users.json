@@ -19,6 +19,8 @@
   },
   "provider": {
     "passwordOrLink": "Password / link",
+    "automation": "Automation",
+    "test": "Test account",
     "google": "Google",
     "github": "GitHub",
     "microsoft": "Microsoft",

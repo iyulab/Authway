@@ -105,6 +105,9 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
     expect(await (await call(reader, 'GET', at, '/api/v1/groups/{id}')).json()).toMatchObject({ id: team.id, name })
     const listed = (await (await call(reader, 'GET', '/api/v1/groups?limit=100', '/api/v1/groups')).json()) as { groups: Group[]; total: number }
     expect(listed.total).toBeGreaterThan(0)
+    const found = async (q: string) => (await (await call(reader, 'GET', `/api/v1/groups?q=${encodeURIComponent(q)}`, '/api/v1/groups')).json()) as { groups: Group[]; total: number }
+    expect(await found(name.toUpperCase().slice(2))).toMatchObject({ total: 1, groups: [{ id: team.id }] })
+    expect(await found(`${name}%`)).toMatchObject({ total: 0, groups: [] })
   })
 
   it('lets a credential do what its scope says and no more', async () => {

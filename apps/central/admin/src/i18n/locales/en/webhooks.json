@@ -40,6 +40,13 @@
     "userPasswordChanged": "Password Changed",
     "userMfaEnabled": "MFA Enabled",
     "userMfaDisabled": "MFA Disabled",
+    "userSuspended": "User Suspended",
+    "userReactivated": "User Reactivated",
+    "groupCreated": "Group Created",
+    "groupUpdated": "Group Updated",
+    "groupDeleted": "Group Deleted",
+    "groupMemberAdded": "Person Added to a Group",
+    "groupMemberRemoved": "Person Removed from a Group",
     "clientCreated": "Client Created",
     "clientUpdated": "Client Updated",
     "clientDeleted": "Client Deleted"

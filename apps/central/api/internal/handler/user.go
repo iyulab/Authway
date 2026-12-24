@@ -4,6 +4,7 @@ import (
 	"authway/apps/central/api/pkg/tenantscope"
 	"errors"
 	"strconv"
+	"strings"
 
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/internal/service"
@@ -121,14 +122,18 @@ func (h *UserHandler) List(c *fiber.Ctx) error {
 }
 
 // SearchUsersRequest finds a tenant's users by what someone answering them
-// knows. The address travels in the body, not the URL, so it stays out of
-// access logs.
+// knows: the whole address, or some text of the name or the address. Either
+// travels in the body, not the URL, so it stays out of access logs.
 type SearchUsersRequest struct {
-	Email string `json:"email" validate:"required,email"`
+	Email string `json:"email" validate:"required_without=Text,excluded_with=Text,omitempty,email"`
+	Text  string `json:"text" validate:"max=200"`
+	// Limit and Offset page through what Text finds.
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
 }
 
-// Search lists the users of the request's tenant with the given address,
-// compared without regard to case.
+// Search lists the users of the request's tenant with the given address, or
+// whose name or address holds the given text, compared without regard to case.
 func (h *UserHandler) Search(c *fiber.Ctx) error {
 	tenantID, err := tenantscope.FromRequest(c)
 	if err != nil {
@@ -138,10 +143,21 @@ func (h *UserHandler) Search(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_request", "Invalid request body", fiber.Map{"field": "email"})
 	}
+	req.Text = strings.TrimSpace(req.Text)
 	if err := h.validator.Struct(&req); err != nil {
 		return apierror.Invalid(c, err)
 	}
-	found, err := h.services.UserService.FindByEmail(tenantID, req.Email)
+	var found []*user.User
+	var total int64
+	if req.Email != "" {
+		found, err = h.services.UserService.FindByEmail(tenantID, req.Email)
+		total = int64(len(found))
+	} else {
+		if req.Limit < 1 {
+			req.Limit = 20
+		}
+		found, total, err = h.services.UserService.Search(tenantID, req.Text, min(req.Limit, 100), max(req.Offset, 0))
+	}
 	if err != nil {
 		h.logger.Error("Failed to search users", zap.Error(err), zap.String("tenant_id", tenantID.String()))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to search users")
@@ -150,7 +166,7 @@ func (h *UserHandler) Search(c *fiber.Ctx) error {
 	for i, u := range found {
 		users[i] = u.ToPublic()
 	}
-	return c.JSON(fiber.Map{"users": users})
+	return c.JSON(fiber.Map{"users": users, "total": total})
 }
 
 // admit refuses, as not found, a user of another tenant than the request

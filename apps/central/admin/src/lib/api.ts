@@ -136,12 +136,43 @@ export const supportAccessApi = {
 export const usersApi = {
   list: (query?: Query<'get', '/api/v1/users'>) => send('get', '/api/v1/users', { query }),
 
+  /** The groups the account is in. */
+  groups: (id: string) => send('get', '/api/v1/users/{id}/groups', { path: { id } }),
+
+  /** Accounts whose name or address holds the text; it goes in the body, out of URLs and their logs. */
+  search: (body: RequestBody<'post', '/api/v1/users/search'>) => send('post', '/api/v1/users/search', { body }),
+
   get: (id: string) => send('get', '/api/v1/users/{id}', { path: { id } }),
 
   update: (id: string, body: RequestBody<'put', '/api/v1/users/{id}'>) =>
     send('put', '/api/v1/users/{id}', { path: { id }, body }),
 
   delete: (id: string) => send('delete', '/api/v1/users/{id}', { path: { id } }),
+}
+
+export type Group = Answer<'get', '/api/v1/groups/{id}'>
+export type GroupMember = Answer<'get', '/api/v1/groups/{id}/members'>['members'][number]
+
+// Groups API
+export const groupsApi = {
+  list: (query?: Query<'get', '/api/v1/groups'>) => send('get', '/api/v1/groups', { query }),
+
+  get: (id: string) => send('get', '/api/v1/groups/{id}', { path: { id } }),
+
+  create: (body: RequestBody<'post', '/api/v1/groups'>) => send('post', '/api/v1/groups', { body }),
+
+  update: (id: string, body: RequestBody<'put', '/api/v1/groups/{id}'>) =>
+    send('put', '/api/v1/groups/{id}', { path: { id }, body }),
+
+  delete: (id: string) => send('delete', '/api/v1/groups/{id}', { path: { id } }),
+
+  members: (id: string, query?: Query<'get', '/api/v1/groups/{id}/members'>) =>
+    send('get', '/api/v1/groups/{id}/members', { path: { id }, query }),
+
+  add: (id: string, user_id: string) => send('put', '/api/v1/groups/{id}/members/{user_id}', { path: { id, user_id } }),
+
+  remove: (id: string, user_id: string) =>
+    send('delete', '/api/v1/groups/{id}/members/{user_id}', { path: { id, user_id } }),
 }
 
 // What this deployment offers (GET /api/v1/capabilities).

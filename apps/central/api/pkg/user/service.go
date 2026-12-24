@@ -7,6 +7,7 @@ import (
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/emailaddr"
+	"authway/apps/central/api/pkg/textmatch"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.uber.org/zap"
@@ -30,6 +31,9 @@ type Service interface {
 	// Usually one or none; addresses differing only in case are separate
 	// accounts, and all of them are returned.
 	FindByEmail(tenantID uuid.UUID, email string) ([]*User, error)
+	// Search returns a page of the tenant's accounts whose name or address
+	// holds the text, whatever its case, by name, and how many there are.
+	Search(tenantID uuid.UUID, text string, limit, offset int) ([]*User, int64, error)
 	// GetByProviderSubject finds the account in a tenant that signs in with a
 	// provider's account (subject is the provider's own identifier for it).
 	// ErrUserNotFound when no account in the tenant is linked to it.
@@ -380,6 +384,23 @@ func (s *service) FindByEmail(tenantID uuid.UUID, email string) ([]*User, error)
 		return nil, err
 	}
 	return users, nil
+}
+
+func (s *service) Search(tenantID uuid.UUID, text string, limit, offset int) ([]*User, int64, error) {
+	like := textmatch.Contains(text)
+	matching := s.db.Model(&User{}).Where("tenant_id = ? AND (name ILIKE ? OR email ILIKE ?)", tenantID, like, like).Session(&gorm.Session{})
+	var total int64
+	if err := matching.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count the users found: %w", err)
+	}
+	var users []*User
+	if err := matching.Order("lower(COALESCE(NULLIF(name, ''), email)), id").Limit(limit).Offset(offset).Find(&users).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to search users: %w", err)
+	}
+	if err := s.withIdentities(users...); err != nil {
+		return nil, 0, err
+	}
+	return users, total, nil
 }
 
 func (s *service) GetByProviderSubject(tenantID uuid.UUID, provider, subject string) (*User, error) {

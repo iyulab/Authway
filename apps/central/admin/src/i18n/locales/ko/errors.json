@@ -57,6 +57,8 @@
     "invalid_backchannel_logout_uri": "백채널 로그아웃 주소가 올바르지 않습니다.",
     "invalid_scope": "요청한 scope 가 올바르지 않습니다.",
     "reserved_claim": "예약된 클레임 이름은 쓸 수 없습니다.",
+    "group_name_taken": "같은 이름의 그룹이 이미 있습니다.",
+    "groups_full": "그룹은 테넌트마다 1,000개까지 만들 수 있습니다.",
     "invalid_code": "코드가 올바르지 않습니다.",
     "mfa_code_required": "인증 코드가 필요합니다.",
     "mfa_locked": "실패가 너무 많습니다. 처음부터 다시 로그인하세요.",

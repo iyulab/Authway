@@ -1,0 +1,64 @@
+{
+  "title": "Groups",
+  "subtitle": "Put people together once and every application of this tenant sees the same group. What a group may do is up to each application.",
+  "create": "Create group",
+  "search": "Find a group by name",
+  "loading": "Loading groups...",
+  "loadFailed": "The groups could not be loaded.",
+  "retry": "Try again",
+  "columns": {
+    "name": "Name",
+    "description": "Description",
+    "people": "People",
+    "added": "Added on",
+    "actions": "Actions"
+  },
+  "empty": {
+    "title": "No groups yet",
+    "help": "Create one that several applications share, such as “Development”.",
+    "noMatch": "No group matches"
+  },
+  "form": {
+    "name": "Name",
+    "description": "Description (optional)",
+    "create": "Create",
+    "save": "Save",
+    "cancel": "Cancel",
+    "failed": "The group could not be saved."
+  },
+  "made": "Group created",
+  "saved": "Saved",
+  "page": {
+    "back": "All groups",
+    "copyId": "Copy ID",
+    "copied": "Copied",
+    "copyFailed": "The ID could not be copied. Select it and copy it yourself.",
+    "idHelp": "Applications know the group by this ID, not by its name.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "find": "Find someone by name or email to add",
+    "alreadyIn": "Already in",
+    "nobody": "Nobody matches. If they have no account yet, invite them first.",
+    "more": "{{count}} more match. Type more to narrow them down.",
+    "searchFailed": "The search failed. Type again to retry.",
+    "people": "People {{count}}",
+    "suspended": "Suspended",
+    "remove": "Remove",
+    "removeLabel": "Remove {{name}}",
+    "added": "Added {{name}}",
+    "removed": "Removed {{name}}",
+    "undo": "Undo",
+    "addFailed": "They could not be added.",
+    "removeFailed": "They could not be removed.",
+    "none": "Nobody is in this group yet",
+    "noneHelp": "Find people above to add them.",
+    "gone": "This group cannot be found. It may have been deleted."
+  },
+  "remove": {
+    "title": "Delete “{{name}}”?",
+    "message": "The people in it ({{count}}) leave the group, and an application that gave access through it may take that access away. Their accounts stay. This cannot be undone.",
+    "confirm": "Delete",
+    "done": "Group deleted",
+    "failed": "The group could not be deleted."
+  }
+}

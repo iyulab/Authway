@@ -16,7 +16,7 @@ names it with `X-Tenant-ID`:
 
 | Call | Scope |
 |---|---|
-| `GET /api/v1/groups`, `GET /api/v1/groups/{id}` | `admin.groups:read` |
+| `GET /api/v1/groups` (`?q=` for names that hold a text), `GET /api/v1/groups/{id}` | `admin.groups:read` |
 | `GET /api/v1/groups/{id}/members` | `admin.groups:read` |
 | `GET /api/v1/users/{id}/groups` | `admin.groups:read` |
 | `POST /api/v1/groups` with `{"name": "…", "description": "…"}` | `admin.groups:write` |

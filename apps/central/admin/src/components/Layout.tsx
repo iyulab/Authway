@@ -10,6 +10,7 @@ import {
   CogIcon,
   KeyIcon,
   UsersIcon,
+  UserGroupIcon,
   ArrowRightOnRectangleIcon,
   ArrowPathIcon,
   ChevronLeftIcon,
@@ -28,11 +29,15 @@ const navigation = [
   { label: 'dashboard', href: '/dashboard', icon: HomeIcon },
   { label: 'clients', href: '/clients', icon: KeyIcon },
   { label: 'users', href: '/users', icon: UsersIcon },
+  { label: 'groups', href: '/groups', icon: UserGroupIcon },
   { label: 'invitations', href: '/invitations', icon: EnvelopeIcon },
   { label: 'webhooks', href: '/webhooks', icon: BellAlertIcon },
   { label: 'auditLogs', href: '/audit-logs', icon: ClipboardDocumentListIcon },
   { label: 'settings', href: '/settings', icon: CogIcon },
 ] as const
+
+// A page under one of these (/groups/<id>) is that area's.
+const areaOf = (path: string) => navigation.find(({ href }) => path === href || path.startsWith(`${href}/`))
 
 const GITHUB_URL = 'https://github.com/iyulab/Authway'
 
@@ -129,7 +134,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         {/* 네비게이션 */}
         <nav className="flex-1 px-4 py-6 space-y-2">
           {navigation.map((item) => {
-            const isActive = location.pathname === item.href
+            const isActive = areaOf(location.pathname) === item
             return (
               <Link
                 key={item.label}
@@ -179,7 +184,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div className="px-6 py-4 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <h2 className="text-2xl font-semibold text-gray-900">
-                {t(`nav.${navigation.find(item => item.href === location.pathname)?.label ?? 'dashboard'}`)}
+                {t(`nav.${areaOf(location.pathname)?.label ?? 'dashboard'}`)}
               </h2>
             </div>
             <div className="flex items-center gap-3">

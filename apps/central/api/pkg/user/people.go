@@ -3,11 +3,12 @@ package user
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	"authway/apps/central/api/pkg/textmatch"
 )
 
 // ErrLastPeopleManager refuses an act that would leave a tenant that has a
@@ -72,7 +73,7 @@ FROM invitations WHERE tenant_id = @tenant AND status = 'pending'`
 func (p *People) List(tenantID, asker uuid.UUID, q PeopleQuery) ([]Person, int64, error) {
 	args := map[string]any{
 		"tenant": tenantID, "asker": asker, "state": q.State,
-		"text":  "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q.Text)) + "%",
+		"text":  textmatch.Contains(q.Text),
 		"limit": q.Limit, "offset": q.Offset,
 	}
 	matching := "FROM (" + listedPeople + ") people WHERE (@state = '' OR state = @state) AND (name ILIKE @text OR email ILIKE @text)"

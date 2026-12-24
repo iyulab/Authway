@@ -40,6 +40,13 @@
     "userPasswordChanged": "비밀번호 변경",
     "userMfaEnabled": "MFA 켜짐",
     "userMfaDisabled": "MFA 꺼짐",
+    "userSuspended": "사용자 정지",
+    "userReactivated": "사용자 정지 해제",
+    "groupCreated": "그룹 생성",
+    "groupUpdated": "그룹 수정",
+    "groupDeleted": "그룹 삭제",
+    "groupMemberAdded": "그룹에 사람 추가",
+    "groupMemberRemoved": "그룹에서 사람 제거",
     "clientCreated": "클라이언트 생성",
     "clientUpdated": "클라이언트 수정",
     "clientDeleted": "클라이언트 삭제"

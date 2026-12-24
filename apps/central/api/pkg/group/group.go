@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"authway/apps/central/api/pkg/textmatch"
 )
 
 const (
@@ -81,10 +83,12 @@ type Group struct {
 // Member is an account in a group. Email and Name are for an administrator;
 // a service credential reads them with the scope for reading users.
 type Member struct {
-	ID      uuid.UUID `json:"id"`
-	Email   string    `json:"email,omitempty"`
-	Name    string    `json:"name,omitempty"`
-	AddedAt time.Time `json:"added_at"`
+	ID    uuid.UUID `json:"id"`
+	Email string    `json:"email,omitempty"`
+	Name  string    `json:"name,omitempty"`
+	// Suspended says the account cannot sign in now; it stays in its groups.
+	Suspended bool      `json:"suspended,omitempty"`
+	AddedAt   time.Time `json:"added_at"`
 }
 
 // Store keeps groups. Every method acts in the one tenant it is given.
@@ -95,15 +99,17 @@ func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
 const selectGroup = `SELECT g.*, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id) AS member_count FROM groups g `
 
-// List returns one page of the tenant's groups by name, and how many it has.
-func (s *Store) List(ctx context.Context, tenantID uuid.UUID, limit, offset int) ([]Group, int64, error) {
+// List returns one page of the tenant's groups whose name holds the text, by
+// name, and how many there are. Empty text is all of them.
+func (s *Store) List(ctx context.Context, tenantID uuid.UUID, text string, limit, offset int) ([]Group, int64, error) {
 	db := s.db.WithContext(ctx)
+	like := textmatch.Contains(text)
 	var total int64
-	if err := db.Raw("SELECT count(*) FROM groups WHERE tenant_id = ?", tenantID).Scan(&total).Error; err != nil {
+	if err := db.Raw("SELECT count(*) FROM groups WHERE tenant_id = ? AND name ILIKE ?", tenantID, like).Scan(&total).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to count groups: %w", err)
 	}
 	groups := []Group{}
-	if err := db.Raw(selectGroup+"WHERE g.tenant_id = ? ORDER BY lower(g.name) LIMIT ? OFFSET ?", tenantID, limit, offset).Scan(&groups).Error; err != nil {
+	if err := db.Raw(selectGroup+"WHERE g.tenant_id = ? AND g.name ILIKE ? ORDER BY lower(g.name) LIMIT ? OFFSET ?", tenantID, like, limit, offset).Scan(&groups).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to list groups: %w", err)
 	}
 	return groups, total, nil
@@ -229,7 +235,7 @@ func (s *Store) Members(ctx context.Context, tenantID, id uuid.UUID, limit, offs
 		return nil, 0, err
 	}
 	members := []Member{}
-	err = s.db.WithContext(ctx).Raw(`SELECT u.id, u.email, COALESCE(u.name, '') AS name, m.added_at
+	err = s.db.WithContext(ctx).Raw(`SELECT u.id, u.email, COALESCE(u.name, '') AS name, NOT u.active AS suspended, m.added_at
 		FROM group_members m JOIN users u ON u.id = m.user_id
 		WHERE m.tenant_id = ? AND m.group_id = ? ORDER BY m.added_at, u.id LIMIT ? OFFSET ?`, tenantID, id, limit, offset).Scan(&members).Error
 	if err != nil {

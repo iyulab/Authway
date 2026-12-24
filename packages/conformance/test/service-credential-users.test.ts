@@ -81,6 +81,21 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('a service credential 
     await conform('POST', '/api/v1/users/search', malformed.clone())
     expect(malformed.status).toBe(400)
 
+    // Some of the address, in any case, as whoever answers a person types it.
+    const by = async (body: object) => {
+      const res = await as(readOnly, '/api/v1/users/search', { method: 'POST', body: JSON.stringify(body) })
+      await conform('POST', '/api/v1/users/search', res.clone())
+      return res
+    }
+    const some = (await (await by({ text: ` ${user.email.split('@')[0]!.toUpperCase()} `, limit: 5 })).json()) as { users: User[]; total: number }
+    expect(some).toMatchObject({ total: 1, users: [{ id: sub }] })
+    const second = (await (await by({ text: user.email, limit: 5, offset: 1 })).json()) as { users: User[]; total: number }
+    expect(second).toEqual({ total: 1, users: [] })
+    // Text is text: a pattern character finds only itself.
+    expect(await (await by({ text: `%${user.email}` })).json()).toEqual({ total: 0, users: [] })
+    expect((await by({})).status).toBe(400)
+    expect((await by({ email: user.email, text: 'a' })).status).toBe(400)
+
     const listed = await as(readOnly, '/api/v1/users?limit=100')
     await conform('GET', '/api/v1/users', listed.clone())
     expect(listed.status).toBe(200)
