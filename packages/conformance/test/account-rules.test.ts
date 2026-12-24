@@ -192,5 +192,14 @@ describe('accounts: what an account is created with', () => {
     expect(accepted.status).toBe(200)
     const id = ((await accepted.json()) as { user: { id: string } }).user.id
     await asTenant(tenant.id, `/api/v1/users/${id}`, { method: 'DELETE' })
+
+    // Its own people sign up by themselves, and partners are invited.
+    const settings = { allowed_domains: ['example.test'], signup_mode: 'domains', invite_scope: 'any' }
+    const opened = await provider.admin(`/api/v1/tenants/${tenant.id}`, { method: 'PUT', body: JSON.stringify({ settings }) })
+    await conform('PUT', '/api/v1/tenants/{id}', opened.clone())
+    expect(opened.status, await opened.clone().text()).toBe(200)
+    expect(((await opened.json()) as { settings: object }).settings).toMatchObject(settings)
+    const partner = await inviteInto(`conformance-${randomToken(6)}@elsewhere.test`)
+    expect(partner.status, await partner.clone().text()).toBe(201)
   })
 })

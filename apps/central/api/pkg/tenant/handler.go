@@ -91,6 +91,9 @@ func (h *Handler) CreateTenant(c *fiber.Ctx) error {
 	if err := h.validate.Struct(req); err != nil {
 		return apierror.Invalid(c, err)
 	}
+	if err, refused := refuseSettings(c, &req.Settings); refused {
+		return err
+	}
 
 	tenant, err := h.service.CreateTenant(req)
 	if err != nil {
@@ -164,6 +167,9 @@ func (h *Handler) UpdateTenant(c *fiber.Ctx) error {
 	// Validate request
 	if err := h.validate.Struct(req); err != nil {
 		return apierror.Invalid(c, err)
+	}
+	if err, refused := refuseSettings(c, req.Settings); refused {
+		return err
 	}
 
 	// Before-state snapshot for audit diff. Miss surfaces as the same 404
@@ -283,4 +289,16 @@ func (h *Handler) DeleteTenant(c *fiber.Ctx) error {
 	}
 
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// refuseSettings refuses settings that contradict themselves.
+func refuseSettings(c *fiber.Ctx, settings *TenantSettings) (error, bool) {
+	if settings == nil {
+		return nil, false
+	}
+	field, detail := settings.problem()
+	if field == "" {
+		return nil, false
+	}
+	return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_request", detail, fiber.Map{"field": "settings." + field}), true
 }

@@ -5,7 +5,7 @@ import { useSearchParams, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import CodeInput from '../components/CodeInput'
 import { getConfig } from '../config'
-import { followRedirect, nextScreen, requestMagicLink, submitMagicLinkCode, type FlowStep } from '../utils/loginFlow'
+import { followRedirect, nextScreen, requestMagicLink, requestSignUp, submitMagicLinkCode, type FlowStep } from '../utils/loginFlow'
 import { useLoad } from '../utils/useLoad'
 
 interface LinkInfo {
@@ -85,14 +85,18 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
   const [linkInfo, setLinkInfo] = useState<LinkInfo | null>(null)
   const [code, setCode] = useState('')
   const [domains, setDomains] = useState<string[]>([])
+  // Signing up by a link that asks for a password, rather than one that signs in.
+  const [byPassword, setByPassword] = useState(false)
 
   useLoad(
     useCallback(
       async (signal: AbortSignal) => {
         if (!signUp || !flow) return
         const res = await fetch(`${getConfig().apiUrl}/api/v1/login-flows/${encodeURIComponent(flow)}`, { signal })
-        const form = (await res.json()) as { signup_domains?: string[] }
-        if (!signal.aborted) setDomains(form.signup_domains ?? [])
+        const form = (await res.json()) as { signup_domains?: string[]; signup_link?: boolean }
+        if (signal.aborted) return
+        setDomains(form.signup_domains ?? [])
+        setByPassword(form.signup_link === true)
       },
       [signUp, flow],
     ),
@@ -132,19 +136,20 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
       setError(t('auth:signUp.domainNotAllowed', { domains: allowedDomains }))
       return
     }
+    const sendFailed = t(byPassword ? 'auth:signUp.failed' : 'auth:magicLink.sendFailed')
     setIsBusy(true)
     setError(null)
     try {
-      const data = await requestMagicLink(flow, email)
+      const data = await (byPassword ? requestSignUp : requestMagicLink)(flow, email)
       if (data.next === 'email_sent') {
-        rememberSentFlow(flow)
-        setInviteOnly(data.signup_mode === 'invite_only')
+        if (!byPassword) rememberSentFlow(flow)
+        setInviteOnly(data.signup_mode === 'closed')
         setIsSent(true)
       } else {
-        setError(problemMessage(data, t('auth:magicLink.sendFailed')))
+        setError(problemMessage(data, sendFailed))
       }
     } catch {
-      setError(t('auth:magicLink.sendFailed'))
+      setError(sendFailed)
     } finally {
       setIsBusy(false)
     }
@@ -265,27 +270,33 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
             {t('auth:login.inviteOnly')}
           </p>
         )}
-        <p className="mt-4 text-sm text-gray-500">
-          {t('auth:magicLink.sameBrowser')}
-        </p>
-        <form onSubmit={handleCode} className="mt-8 space-y-4 text-left">
-          <p className="text-sm text-gray-600 text-center">
-            {t('auth:magicLink.codePrompt')}
-          </p>
-          {error && (
-            <div className="rounded-md bg-red-50 p-4" role="alert">
-              <div className="text-sm text-red-700">{error}</div>
-            </div>
-          )}
-          <CodeInput id="magic_link_code" label={t('auth:magicLink.codeLabel')} value={code} onChange={setCode} />
-          <button
-            type="submit"
-            disabled={isBusy || !code.trim()}
-            className="w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {t('auth:magicLink.continue')}
-          </button>
-        </form>
+        {byPassword ? (
+          <p className="mt-4 text-sm text-gray-500">{t('auth:signUp.linkDescription')}</p>
+        ) : (
+          <>
+            <p className="mt-4 text-sm text-gray-500">
+              {t('auth:magicLink.sameBrowser')}
+            </p>
+            <form onSubmit={handleCode} className="mt-8 space-y-4 text-left">
+              <p className="text-sm text-gray-600 text-center">
+                {t('auth:magicLink.codePrompt')}
+              </p>
+              {error && (
+                <div className="rounded-md bg-red-50 p-4" role="alert">
+                  <div className="text-sm text-red-700">{error}</div>
+                </div>
+              )}
+              <CodeInput id="magic_link_code" label={t('auth:magicLink.codeLabel')} value={code} onChange={setCode} />
+              <button
+                type="submit"
+                disabled={isBusy || !code.trim()}
+                className="w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {t('auth:magicLink.continue')}
+              </button>
+            </form>
+          </>
+        )}
       </div>
     )
   }
@@ -295,7 +306,7 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
       <div className="text-center">
         {cardIcon('indigo', LINK_ICON)}
         <h2 className="mt-6 text-3xl font-extrabold text-gray-900">{t(signUp ? 'auth:signUp.title' : 'auth:magicLink.title')}</h2>
-        <p className="mt-2 text-sm text-gray-600">{t(signUp ? 'auth:signUp.description' : 'auth:magicLink.description')}</p>
+        <p className="mt-2 text-sm text-gray-600">{t(byPassword ? 'auth:signUp.linkDescription' : signUp ? 'auth:signUp.description' : 'auth:magicLink.description')}</p>
         {allowedDomains && (
           <p className="mt-2 text-sm font-medium text-gray-900" data-testid="signup-domains">
             {t('auth:signUp.domains', { domains: allowedDomains })}

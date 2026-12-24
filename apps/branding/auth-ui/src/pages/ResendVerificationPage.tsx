@@ -26,7 +26,7 @@ export default function ResendVerificationPage() {
       });
 
       if (response.ok) {
-        setInviteOnly(answered?.signup_mode === 'invite_only');
+        setInviteOnly(answered?.signup_mode === 'closed');
         setStatus('success');
         // The API answers alike whether or not the address has an account; show
         // the localized wording rather than its English message.

@@ -27,14 +27,14 @@
     "relogin": "보안을 위해 비밀번호 재설정 후 모든 기기에서 재로그인이 필요합니다."
   },
   "invitation": {
-    "subject": "Authway - {{tenantName}} 초대",
-    "heading": "📨 워크스페이스 초대",
-    "invited": "{{inviterName}} 님이 {{tenantName}} 워크스페이스에 초대했습니다.",
-    "intro": "아래 버튼을 클릭하여 초대를 수락하세요.",
-    "button": "초대 수락",
-    "linkLabel": "초대 링크:",
+    "subject": "{{#signUp}}Authway - {{tenantName}} 가입 마치기{{/signUp}}{{^signUp}}Authway - {{tenantName}} 초대{{/signUp}}",
+    "heading": "{{#signUp}}👋 가입 마치기{{/signUp}}{{^signUp}}📨 워크스페이스 초대{{/signUp}}",
+    "invited": "{{#signUp}}{{tenantName}} 에 가입을 신청하셨습니다.{{/signUp}}{{^signUp}}{{inviterName}} 님이 {{tenantName}} 워크스페이스에 초대했습니다.{{/signUp}}",
+    "intro": "{{#signUp}}아래 버튼을 클릭하여 비밀번호를 정하세요. 이 링크를 열면 주소가 확인됩니다.{{/signUp}}{{^signUp}}아래 버튼을 클릭하여 초대를 수락하세요.{{/signUp}}",
+    "button": "{{#signUp}}가입 마치기{{/signUp}}{{^signUp}}초대 수락{{/signUp}}",
+    "linkLabel": "{{#signUp}}가입 링크:{{/signUp}}{{^signUp}}초대 링크:{{/signUp}}",
     "messageLabel": "메시지:",
-    "notRequested": "본인이 알지 못하는 초대인 경우, 이 이메일을 무시하셔도 됩니다."
+    "notRequested": "{{#signUp}}본인이 신청하지 않은 경우, 이 이메일을 무시하셔도 됩니다. 계정은 만들어지지 않습니다.{{/signUp}}{{^signUp}}본인이 알지 못하는 초대인 경우, 이 이메일을 무시하셔도 됩니다.{{/signUp}}"
   },
   "magiclink": {
     "subject": "{{#newUser}}Authway - 가입 및 로그인 링크{{/newUser}}{{^newUser}}Authway - 로그인 링크{{/newUser}}{{#organization}} ({{organization}}){{/organization}}",

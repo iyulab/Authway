@@ -83,7 +83,7 @@ func (h *CreatedAccounts) Create(c *fiber.Ctx) error {
 	if kind == user.KindAutomation && !t.Settings.AutomationAccounts {
 		return apierror.Refuse(c, fiber.StatusForbidden, "automation_accounts_off", "The tenant does not allow accounts a program operates")
 	}
-	if !t.Settings.AllowsAddress(req.Email) {
+	if !t.Settings.AllowsInviting(req.Email) {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "domain_not_allowed", "The tenant does not allow accounts for this address")
 	}
 	if _, err := h.users.GetByEmailAndTenant(tenantID, req.Email); err == nil {

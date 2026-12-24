@@ -216,13 +216,13 @@ func TestUpdateTenant_SignupModeRoundTripsThroughToPublic(t *testing.T) {
 	t.Cleanup(func() { db.Exec(`DELETE FROM tenants WHERE id = ?`, tn.ID) })
 
 	if got := tn.ToPublic().Settings.SignupMode; got != "" {
-		t.Fatalf("SignupMode on a freshly created tenant = %q, want empty (invite-only default)", got)
+		t.Fatalf("SignupMode on a freshly created tenant = %q, want empty (closed by default)", got)
 	}
-	if got := svc.SignupMode(tn.ID); got != SignupModeInviteOnly {
-		t.Fatalf("SignupMode() of a tenant that never chose = %q, want %q", got, SignupModeInviteOnly)
+	if got := svc.SignupMode(tn.ID); got != SignupModeClosed {
+		t.Fatalf("SignupMode() of a tenant that never chose = %q, want %q", got, SignupModeClosed)
 	}
-	if got := svc.SignupMode(uuid.New()); got != SignupModeInviteOnly {
-		t.Fatalf("SignupMode() of a tenant that cannot be read = %q, want %q (the gate's answer too)", got, SignupModeInviteOnly)
+	if got := svc.SignupMode(uuid.New()); got != SignupModeClosed {
+		t.Fatalf("SignupMode() of a tenant that cannot be read = %q, want %q (the gate's answer too)", got, SignupModeClosed)
 	}
 
 	updated, err := svc.UpdateTenant(tn.ID, UpdateTenantRequest{

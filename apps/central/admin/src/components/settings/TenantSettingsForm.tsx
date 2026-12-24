@@ -25,6 +25,7 @@ interface Draft {
   auditRetentionDays: string
   allowedDomains: string
   signupMode: string
+  inviteScope: string
 }
 
 // The request member each draft field is sent as: a refusal from the API
@@ -38,6 +39,7 @@ const memberOf: Record<keyof Draft, string> = {
   auditRetentionDays: 'settings.audit_retention_days',
   allowedDomains: 'settings.allowed_domains',
   signupMode: 'settings.signup_mode',
+  inviteScope: 'settings.invite_scope',
 }
 
 const draftOf = (t: Tenant): Draft => ({
@@ -48,7 +50,8 @@ const draftOf = (t: Tenant): Draft => ({
   sessionCounts: t.settings?.sliding_sessions ? 'use' : 'signin',
   auditRetentionDays: t.settings?.audit_retention_days ? String(t.settings.audit_retention_days) : '',
   allowedDomains: (t.settings?.allowed_domains ?? []).join('\n'),
-  signupMode: t.settings?.signup_mode === 'open' ? 'open' : 'invite_only',
+  signupMode: t.settings?.signup_mode || 'closed',
+  inviteScope: t.settings?.invite_scope || (t.settings?.allowed_domains?.length ? 'domains' : 'any'),
 })
 
 /** The draft's problems, by field; empty when it can be sent. */
@@ -67,8 +70,19 @@ export function draftErrors(d: Draft): Partial<Record<keyof Draft, string>> {
   if (ar !== '' && !(/^\d+$/.test(ar) && +ar >= MIN_AUDIT_DAYS && +ar <= MAX_AUDIT_DAYS)) {
     errors.auditRetentionDays = i18n.t('settings:form.auditInvalid', { min: MIN_AUDIT_DAYS, max: MAX_AUDIT_DAYS })
   }
+  const domains = domainsOf(d)
+  if (domains.length === 0 && (d.signupMode === 'domains' || d.inviteScope === 'domains')) {
+    errors.allowedDomains = i18n.t('settings:form.domainsNeeded')
+  }
+  if (domains.length > 0 && d.signupMode === 'open') errors.signupMode = i18n.t('settings:form.openNamesDomains')
   return errors
 }
+
+const domainsOf = (d: Draft): string[] =>
+  d.allowedDomains
+    .split(/[\s,]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
 
 /** The settings object the draft stands for — sent whole, as the API replaces it whole. */
 export function settingsOf(d: Draft, current?: TenantSettings): TenantSettings {
@@ -78,11 +92,9 @@ export function settingsOf(d: Draft, current?: TenantSettings): TenantSettings {
     session_timeout: d.sessionTimeout.trim() === '' ? 0 : Number(d.sessionTimeout),
     sliding_sessions: d.sessionCounts === 'use',
     audit_retention_days: d.auditRetentionDays.trim() === '' ? 0 : Number(d.auditRetentionDays),
-    allowed_domains: d.allowedDomains
-      .split(/[\s,]+/)
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
-    signup_mode: d.signupMode,
+    allowed_domains: domainsOf(d),
+    signup_mode: d.signupMode as TenantSettings['signup_mode'],
+    invite_scope: d.inviteScope as TenantSettings['invite_scope'],
   }
 }
 
@@ -151,8 +163,19 @@ const TenantSettingsForm: React.FC = () => {
           onChange={set('signupMode')}
           error={errorAt('signupMode')}
           options={[
-            { value: 'invite_only', label: t('form.inviteOnly') },
-            { value: 'open', label: t('form.open') },
+            { value: 'closed', label: t('form.signupClosed') },
+            { value: 'domains', label: t('form.signupDomains') },
+            { value: 'open', label: t('form.signupOpen') },
+          ]}
+        />
+        <Select
+          label={t('form.inviteScope')}
+          value={draft.inviteScope}
+          onChange={set('inviteScope')}
+          error={errorAt('inviteScope')}
+          options={[
+            { value: 'domains', label: t('form.inviteDomains') },
+            { value: 'any', label: t('form.inviteAny') },
           ]}
         />
         <Input

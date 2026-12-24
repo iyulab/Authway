@@ -73,7 +73,7 @@ describe('ResendVerificationPage', () => {
   it('says the service is for invited people when the answer names an invite-only tenant, and not otherwise', async () => {
     server.use(
       http.post('http://localhost:8080/api/v1/email/send-verification', () =>
-        HttpResponse.json({ message: 'ok', signup_mode: 'invite_only' })
+        HttpResponse.json({ message: 'ok', signup_mode: 'closed' })
       )
     )
     renderAt('/resend-verification?client_id=test-client-id', <ResendVerificationPage />)

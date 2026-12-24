@@ -71,7 +71,7 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 	if requestedClient.SystemKind == client.SystemKindConsole {
 		// Whoever may sign up in the tenant may not administer it: access to
 		// the console is given.
-		signupMode = tenant.SignupModeInviteOnly
+		signupMode = tenant.SignupModeClosed
 	}
 	form := fiber.Map{
 		"next":            nextForm,
@@ -86,7 +86,7 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 		},
 		"hints": requestHints(loginReq, methods),
 	}
-	if h.signupDomains != nil && signupMode == tenant.SignupModeOpen {
+	if h.signupDomains != nil && signupMode == tenant.SignupModeDomains {
 		if domains := h.signupDomains(requestedClient.TenantID); len(domains) > 0 {
 			form["signup_domains"] = domains
 		}

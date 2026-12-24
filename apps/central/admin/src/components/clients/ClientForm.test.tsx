@@ -238,7 +238,7 @@ describe('ClientForm — social providers follow the server capabilities', () =>
     magic_link: true,
     passkeys: true,
     mfa: ['totp'],
-    signup_modes: ['invite_only', 'open'],
+    signup_modes: ['closed', 'domains', 'open'],
     token_exchange: false,
     ciba: false,
   }

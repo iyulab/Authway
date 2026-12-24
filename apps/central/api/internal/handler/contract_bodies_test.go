@@ -101,7 +101,9 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 			t.Errorf("%s: read but not in the contract %v; in the contract but not read %v", tc.op, extra, missing)
 		}
 	}
-	// Every body the contract declares is held to what the server reads.
+	// Not served here, where an emailed sign-in link makes the account (capabilities.signup_link).
+	delete(declared, "POST /api/v1/login-flows/{flow}/sign-up")
+	// Every other body the contract declares is held to what the server reads.
 	for op := range declared {
 		t.Errorf("%s: the contract declares a body this test does not compare with the one the server reads", op)
 	}

@@ -54,7 +54,7 @@ type AuthHandler struct {
 	offers      *PasskeyOfferStore
 	passkeyList func(uuid.UUID) ([]user.Passkey, error)
 	// signupMode is how a tenant's people come to have an account (see
-	// AnnouncesSignupMode); nil answers invite-only, the default of every tenant.
+	// AnnouncesSignupMode); nil answers closed, the default of every tenant.
 	signupMode func(tenantID uuid.UUID) string
 	// signupDomains are the email domains a person may sign up from
 	// (AnnouncesSignupDomains); nil names none.
@@ -92,7 +92,7 @@ func (h *AuthHandler) AnnouncesSignupDomains(of func(tenantID uuid.UUID) []strin
 // signupModeOf is the tenant's signup mode as the contract names it.
 func (h *AuthHandler) signupModeOf(tenantID uuid.UUID) string {
 	if h.signupMode == nil {
-		return tenant.SignupModeInviteOnly
+		return tenant.SignupModeClosed
 	}
 	return h.signupMode(tenantID)
 }

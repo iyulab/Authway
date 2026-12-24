@@ -521,6 +521,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/login-flows/{flow}/sign-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mail someone without an account a link to make one
+         * @description For a person the tenant lets sign up by themselves (`signup_mode`),
+         *     where the login flow says `signup_link`. Following the link proves the
+         *     address: it opens the screen that accepts an invitation, which reads
+         *     `self_requested`, asks for a name and a password and makes the account
+         *     (POST /api/v1/invitations/accept). The answer is the same for every
+         *     address — one that may not sign up is sent nothing, and one that has an
+         *     account is sent the way back in to it. `403 signup_closed` where nobody
+         *     signs up. Offered when capabilities.signup_link is true; elsewhere the
+         *     emailed sign-in link makes the account.
+         */
+        post: operations["requestSignUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/login-flows/{flow}/address-proof": {
         parameters: {
             query?: never;
@@ -2847,7 +2878,7 @@ export interface paths {
          *       any other way in is refused — and its tokens say
          *       `account_kind: automation`. The tenant must allow such accounts
          *       (settings.automation_accounts), or 403 automation_accounts_off.
-         *     An address outside the tenant's allowed_domains is refused
+         *     An address the tenant does not let be invited (invite_scope) is refused
          *     (domain_not_allowed); an existing one is 409 user_exists. Accounts of
          *     the console's own tenant are not created here (403 not_allowed).
          *     Offered when capabilities.administrator_created_accounts is true.
@@ -3415,17 +3446,16 @@ export interface components {
             signup_mode?: components["schemas"]["SignupMode"];
         };
         /**
-         * @description How a person comes to have an account in the tenant a screen is for,
-         *     which is a property of the tenant and says nothing about any address.
-         *     `invite_only`: only by an invitation (a first sign-in, by password or
-         *     by another provider, does not create an account) - a screen can say
-         *     so to someone who finds they cannot sign in. `open`: a first sign-in
-         *     by another provider or by an emailed link may create one. Every tenant
-         *     that has not chosen is `invite_only`. The values are those of
+         * @description Who may make an account in the tenant without an invitation, for a
+         *     screen to say to someone who finds they cannot sign in. `closed`: no
+         *     one, which is so for every tenant that has not chosen. `domains`: a
+         *     person with an address in the tenant's `allowed_domains`. `open`:
+         *     anyone. In every mode the address is proved first — by a mailed link,
+         *     or by a provider that verified it. The values are those of
          *     `capabilities.signup_modes`.
          * @enum {string}
          */
-        SignupMode: "invite_only" | "open";
+        SignupMode: "closed" | "domains" | "open";
         /**
          * @description The answer to a request for an emailed link (a password reset, a new
          *     verification link): the same whether or not the address has an account.
@@ -3455,11 +3485,16 @@ export interface components {
             };
             signup_mode: components["schemas"]["SignupMode"];
             /**
-             * @description Where the tenant takes people in by themselves (`signup_mode:
-             *     open`) but only from some email domains: those domains, for the
-             *     screen to say who may sign up. Left out otherwise.
+             * @description Where `signup_mode` is `domains`: those domains, for the screen to
+             *     say who may sign up. Left out otherwise.
              */
             signup_domains?: string[];
+            /**
+             * @description `true` where a person signs up by asking for a link
+             *     (POST /api/v1/login-flows/{flow}/sign-up) and choosing a password.
+             *     Left out otherwise.
+             */
+            signup_link?: boolean;
             /**
              * @description What the application's authorization request asked of the sign-in
              *     screen, which only has the flow id. Every field is optional, and
@@ -3563,6 +3598,12 @@ export interface components {
              *     GET /api/v1/invitations/token/{token}/social/{provider}.
              */
             sign_in_with?: string[];
+            /**
+             * @description `true` when nobody invited the person: they asked for the link
+             *     themselves, to sign up (POST /api/v1/login-flows/{flow}/sign-up).
+             *     Left out otherwise.
+             */
+            self_requested?: boolean;
             /**
              * @description The application to send the person to once they have accepted.
              *     The one the invitation names; when it names none, the tenant's
@@ -4054,20 +4095,30 @@ export interface components {
              */
             sliding_sessions?: boolean;
             /**
-             * @description The email domains an account of the tenant can be created for.
-             *     Empty or absent allows any. When it names domains, an invitation
-             *     to an address outside them is refused (email_domain_not_allowed)
-             *     and a first sign-in from one creates no account, open signup or
-             *     not. A domain matches exactly — a subdomain is a different
-             *     domain. Accounts that already exist are not affected.
+             * @description The email domains `signup_mode` and `invite_scope` speak of when
+             *     they are `domains`. A domain matches exactly — a subdomain is a
+             *     different domain. Accounts that already exist are not affected.
              */
             allowed_domains?: string[] | null;
             /**
-             * @description open lets a first sign-in through a social provider or a sign-in
-             *     link create the account; anything else (including empty) means
-             *     invite_only.
+             * @description Who may make an account without an invitation, by a first sign-in
+             *     that proves their address: `closed`, no one (also when it is absent
+             *     or empty); `domains`, a holder of an address in `allowed_domains`;
+             *     `open`, anyone. `domains` with no domain named, and `open` with
+             *     some, are refused.
+             * @enum {string}
              */
-            signup_mode?: string;
+            signup_mode?: "" | "closed" | "domains" | "open";
+            /**
+             * @description Who can be invited, or have an account created by an administrator:
+             *     `domains`, only an address in `allowed_domains`; `any`, anyone. An
+             *     invitation to another address is refused
+             *     (email_domain_not_allowed), and one sent before the scope was
+             *     narrowed no longer makes an account. Absent or empty, it is
+             *     `domains` where `allowed_domains` names any.
+             * @enum {string}
+             */
+            invite_scope?: "" | "domains" | "any";
             /**
              * @description Days the tenant's audit log keeps an entry before it is removed.
              *     365 when absent or zero; at least 30.
@@ -4284,6 +4335,12 @@ export interface components {
              *     POST /api/v1/login-flows/{flow}/ticket). Absent means false.
              */
             administrator_created_accounts?: boolean;
+            /**
+             * @description Where a person may sign up by themselves, they can do it with a
+             *     password, by a link they ask for
+             *     (POST /api/v1/login-flows/{flow}/sign-up). Absent means false.
+             */
+            signup_link?: boolean;
             /**
              * @description A tenant registers hosts for its login screen and proves it
              *     controls them with a DNS record (/api/v1/tenants/{id}/login-domains);
@@ -5270,6 +5327,39 @@ export interface operations {
         };
         responses: {
             /** @description A link was emailed if the address may sign in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    requestSignUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A link was emailed if the address may sign up */
             200: {
                 headers: {
                     [name: string]: unknown;

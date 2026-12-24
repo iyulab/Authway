@@ -30,14 +30,15 @@ describe('telling who can sign in', () => {
     await conform('GET', '/api/v1/login-flows/{flow}', res.clone())
     const form = (await res.json()) as { next: string; signup_mode?: string }
     expect(form.next).toBe('form')
-    expect(form.signup_mode).toBe('invite_only')
+    expect(form.signup_mode).toBe('closed')
     expect(form).not.toHaveProperty('signup_domains')
+    expect(form).not.toHaveProperty('signup_link')
   })
 
   it.skipIf(!manyTenants)('names the email domains a person may sign up from, where the tenant is open to only some', async () => {
     const created = await provider.admin('/api/v1/tenants', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Conformance open', slug: `conf-open-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`, settings: { signup_mode: 'open', allowed_domains: ['example.test'] } }),
+      body: JSON.stringify({ name: 'Conformance open', slug: `conf-open-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`, settings: { signup_mode: 'domains', allowed_domains: ['example.test'] } }),
     })
     expect(created.status, await created.clone().text()).toBe(201)
     const tenant = (await created.json()) as { id: string }
@@ -48,7 +49,7 @@ describe('telling who can sign in', () => {
       const res = await fetch(open.loginFlowUrl(attempt.flow))
       await conform('GET', '/api/v1/login-flows/{flow}', res.clone())
       const form = (await res.json()) as { signup_mode?: string; signup_domains?: string[] }
-      expect(form.signup_mode).toBe('open')
+      expect(form.signup_mode).toBe('domains')
       expect(form.signup_domains).toEqual(['example.test'])
     } finally {
       await open.deleteClient(app)
@@ -71,7 +72,7 @@ describe('telling who can sign in', () => {
     const known = await ask(user.email, client.clientId)
     const unknown = await ask(`conformance-${randomToken(6)}@example.test`, client.clientId)
     expect(unknown).toEqual(known)
-    expect(known.signup_mode).toBe('invite_only')
+    expect(known.signup_mode).toBe('closed')
 
     // With no application named there is no tenant to speak of.
     const anonymous = await ask(`conformance-${randomToken(6)}@example.test`)
@@ -93,7 +94,7 @@ describe('telling who can sign in', () => {
     const known = await ask(user.email, client.clientId)
     const unknown = await ask(`conformance-${randomToken(6)}@example.test`, client.clientId)
     expect(unknown).toEqual(known)
-    expect(known.signup_mode).toBe('invite_only')
+    expect(known.signup_mode).toBe('closed')
     expect(await ask(user.email)).not.toHaveProperty('signup_mode')
   })
 })
@@ -124,7 +125,7 @@ describe.skipIf(!(await provider.offers('magic_link')))('telling who can sign in
 
     const first = await ask(`conformance-${randomToken(6)}@example.test`)
     const second = await ask(`conformance-${randomToken(6)}@example.test`)
-    expect(first).toEqual({ next: 'email_sent', signup_mode: 'invite_only' })
+    expect(first).toEqual({ next: 'email_sent', signup_mode: 'closed' })
     expect(second).toEqual(first)
   })
 })

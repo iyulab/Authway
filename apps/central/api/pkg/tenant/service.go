@@ -100,26 +100,24 @@ func (s *Service) Name(id uuid.UUID) string {
 	return t.Name
 }
 
-// SignupMode is how a person comes to have an account in the tenant:
-// SignupModeOpen where the tenant chose it, SignupModeInviteOnly for every
-// other tenant — including one that cannot be read, which is the answer
-// invitation.Gate gives it too (only the literal "open" relaxes the default).
-// It is a property of the tenant, not of any address, so a screen may show it
-// to anyone who holds one of the tenant's application ids.
+// SignupMode is who may make an account in the tenant without an invitation
+// (TenantSettings.Signup); SignupModeClosed for a tenant that cannot be read,
+// which is the answer invitation.Gate gives it too. It is a property of the
+// tenant, not of any address, so a screen may show it to anyone who holds one
+// of the tenant's application ids.
 func (s *Service) SignupMode(id uuid.UUID) string {
 	t, err := s.GetTenantByID(id)
-	if err != nil || t.Settings.SignupMode != SignupModeOpen {
-		return SignupModeInviteOnly
+	if err != nil {
+		return SignupModeClosed
 	}
-	return SignupModeOpen
+	return t.Settings.Signup()
 }
 
 // SignupDomains are the email domains a person may sign themselves up from in
-// the tenant: its allowed_domains, or nil where sign-up is by invitation or
-// any address may.
+// the tenant: its allowed_domains where the mode is domains, nil in the others.
 func (s *Service) SignupDomains(id uuid.UUID) []string {
 	t, err := s.GetTenantByID(id)
-	if err != nil || t.Settings.SignupMode != SignupModeOpen {
+	if err != nil || t.Settings.Signup() != SignupModeDomains {
 		return nil
 	}
 	return t.Settings.AllowedDomains

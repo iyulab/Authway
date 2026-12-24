@@ -42,23 +42,24 @@ func (g *Gate) HasValidInvitation(tenantID uuid.UUID, email string) (bool, error
 }
 
 // MayProvision reports whether a first-time sign-in for (tenantID, email) may
-// create a new account: the address is in a domain the tenant allows accounts
-// for (allowed_domains — any, when it names none), and either the tenant's
-// signup_mode is "open" or the address holds a valid invitation. This
-// is the single policy decision every auto-provisioning path (social login,
-// magic link) must consult — previously each caller re-implemented it as a
-// direct HasValidInvitation check, which had no way to honor a per-tenant
-// open-signup setting without editing every call site.
+// create a new account: the tenant lets the address sign up (signup_mode), or
+// the address holds a valid invitation and is one the tenant still allows
+// inviting (invite_scope). The caller has proved the address. An invitation is
+// found by the address, not by its link: an invited person may come in by a
+// provider without opening it.
+//
+// This is the single policy decision every auto-provisioning path (social
+// login, magic link) must consult.
 func (g *Gate) MayProvision(tenantID uuid.UUID, email string) (bool, error) {
 	settings, err := g.settings(tenantID)
 	if err != nil {
 		return false, err
 	}
-	if !settings.AllowsAddress(email) {
-		return false, nil
-	}
-	if settings.SignupMode == tenant.SignupModeOpen {
+	if settings.AllowsSignup(email) {
 		return true, nil
+	}
+	if !settings.AllowsInviting(email) {
+		return false, nil
 	}
 	return g.HasValidInvitation(tenantID, email)
 }

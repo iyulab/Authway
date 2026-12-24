@@ -70,6 +70,14 @@ describe('accepting an invitation', () => {
     expect(screen.getByText(i18n.t('auth:invitation.success.signInFromApp', { tenant: 'Acme' }))).toBeInTheDocument()
   })
 
+  it('asked for by the person themselves, speaks of signing up and not of an invitation', async () => {
+    server.use(http.get(`${API}/api/v1/invitations/token/:token`, () => HttpResponse.json({ invitation: { ...invitation, inviter_name: 'system', self_requested: true }, password_min_length: 8 })))
+    renderAt('/invitation/accept?token=tok')
+    expect(await screen.findByText(i18n.t('auth:signUp.finishTitle'))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: i18n.t('auth:signUp.finishSubmit') })).toBeInTheDocument()
+    expect(screen.queryByText(i18n.t('auth:invitation.title'))).toBeNull()
+  })
+
   it('for an application with nowhere to send them, names the application', async () => {
     await accept('/invitation/accept?token=tok', { ...invitation, client: { client_id: 'app-1', name: 'Filer Desktop' } })
     expect(screen.getByText(i18n.t('auth:invitation.success.signInFromNamedApp', { tenant: 'Acme', name: 'Filer Desktop' }))).toBeInTheDocument()

@@ -67,7 +67,7 @@ function providerError(t: TFunction, reason: string): string {
  * when they are known, the rest — so only the organization is certain.
  */
 type InvitationDetails = Pick<Schemas['Invitation'], 'tenant_name'> &
-  Partial<Pick<Schemas['Invitation'], 'email' | 'inviter_name' | 'message' | 'sign_in_with' | 'client'>>
+  Partial<Pick<Schemas['Invitation'], 'email' | 'inviter_name' | 'message' | 'sign_in_with' | 'client' | 'self_requested'>>
 
 /**
  * Where a person who accepted an invitation for an application goes next:
@@ -293,9 +293,9 @@ const AcceptInvitationPage: React.FC = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
           </svg>
         </div>
-        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">{t('auth:invitation.title')}</h2>
+        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">{t(invitation.self_requested ? 'auth:signUp.finishTitle' : 'auth:invitation.title')}</h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          {t('auth:invitation.subtitle', { tenant: invitation.tenant_name })}
+          {t(invitation.self_requested ? 'auth:signUp.finishSubtitle' : 'auth:invitation.subtitle', { tenant: invitation.tenant_name })}
         </p>
       </div>
 
@@ -380,7 +380,7 @@ const AcceptInvitationPage: React.FC = () => {
                 {t('auth:invitation.submitting')}
               </div>
             ) : (
-              t('auth:invitation.submitButton')
+              t(invitation.self_requested ? 'auth:signUp.finishSubmit' : 'auth:invitation.submitButton')
             )}
           </button>
         </div>

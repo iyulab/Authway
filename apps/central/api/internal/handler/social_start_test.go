@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,7 +141,7 @@ func TestCapabilities_ListsOnlyConfiguredProviders(t *testing.T) {
 	if len(body.Providers) != 1 || body.Providers[0] != "google" {
 		t.Errorf("providers = %v, want [google]", body.Providers)
 	}
-	if body.TokenExchange || len(body.SignupModes) != 2 {
+	if body.TokenExchange || !slices.Equal(body.SignupModes, []string{"closed", "domains", "open"}) {
 		t.Errorf("body = %+v", body)
 	}
 }

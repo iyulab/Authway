@@ -26,7 +26,7 @@ export default function ForgotPasswordPage() {
       });
 
       if (response.ok) {
-        setInviteOnly(data?.signup_mode === 'invite_only');
+        setInviteOnly(data?.signup_mode === 'closed');
         setIsSuccess(true);
       } else {
         setError(problemMessage(refusal, t('password:forgot.errors.failed')));

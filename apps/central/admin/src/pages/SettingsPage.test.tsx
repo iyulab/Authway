@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.spyOn(consoleApi, 'me').mockResolvedValue(answer({ actor_type: 'console_user', operator: false, user_id: 'u1', memberships: [{ tenant_id: 't1', role: 'owner' }] }))
   vi.spyOn(healthApi, 'get').mockResolvedValue(answer({ status: 'ok', version: 'v20261015212924', migrations: ['000', '040', '041'] }))
   vi.spyOn(capabilitiesApi, 'get').mockResolvedValue(
-    answer({ multi_tenant: true, providers: ['google'], magic_link: true, mfa: ['totp'], signup_modes: ['invite_only', 'open'], device_authorization: true, token_exchange: false, ciba: false }),
+    answer({ multi_tenant: true, providers: ['google'], magic_link: true, mfa: ['totp'], signup_modes: ['closed', 'domains', 'open'], device_authorization: true, token_exchange: false, ciba: false }),
   )
 })
 
@@ -30,7 +30,7 @@ describe('settings', () => {
     expect((await screen.findAllByText('v20261015212924')).length).toBeGreaterThan(0)
     expect(screen.getByText('마이그레이션 041')).toBeInTheDocument()
     expect(await screen.findByText('google')).toBeInTheDocument()
-    expect(screen.getByText('invite_only, open')).toBeInTheDocument()
+    expect(screen.getByText('closed, domains, open')).toBeInTheDocument()
     // Who is signed in comes from /console/me, which answers a console account too.
     expect(screen.getByText('콘솔 계정')).toBeInTheDocument()
     expect(screen.getByText('테넌트 1 개')).toBeInTheDocument()
@@ -88,7 +88,7 @@ describe('settings', () => {
     const user = userEvent.setup()
     const tenant = {
       id: 't1', name: 'Tenant', slug: 'tenant', active: true, description: 'old',
-      settings: { password_min_length: 10, session_timeout: 60, allowed_domains: ['a.example'], signup_mode: 'invite_only' },
+      settings: { password_min_length: 10, session_timeout: 60, allowed_domains: ['a.example'], signup_mode: 'closed', invite_scope: 'domains' },
     }
     vi.spyOn(tenantsApi, 'get').mockResolvedValue(answer(tenant))
     const update = vi.spyOn(tenantsApi, 'update').mockResolvedValue(answer({ ...tenant, description: '' }))
@@ -101,8 +101,12 @@ describe('settings', () => {
     expect(screen.getByRole('button', { name: '저장' })).toBeDisabled()
     await user.clear(length)
     await user.type(length, '12')
-    await user.type(screen.getByLabelText('허용 이메일 도메인'), '{Enter}B.example')
-    await user.selectOptions(screen.getByLabelText('가입 방식'), 'open')
+    await user.type(screen.getByLabelText('회사 이메일 도메인'), '{Enter}B.example')
+    // Open to anyone and limited to domains contradict each other.
+    await user.selectOptions(screen.getByLabelText('초대 없는 가입'), 'open')
+    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled()
+    await user.selectOptions(screen.getByLabelText('초대 없는 가입'), 'domains')
+    await user.selectOptions(screen.getByLabelText('초대할 수 있는 주소'), 'any')
     await user.selectOptions(screen.getByLabelText('세션 기간을 세는 때'), 'use')
     await user.clear(screen.getByLabelText('설명'))
     await user.click(screen.getByRole('button', { name: '저장' }))
@@ -113,21 +117,21 @@ describe('settings', () => {
       {
         name: 'Tenant',
         description: '',
-        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'open' },
+        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'domains', invite_scope: 'any' },
       },
     ])
   })
 
   it('shows a refused setting at its field', async () => {
     const user = userEvent.setup()
-    const tenant = { id: 't1', name: 'Tenant', slug: 'tenant', active: true, settings: { signup_mode: 'invite_only' } }
+    const tenant = { id: 't1', name: 'Tenant', slug: 'tenant', active: true, settings: { signup_mode: 'closed' } }
     vi.spyOn(tenantsApi, 'get').mockResolvedValue(answer(tenant))
     vi.spyOn(tenantsApi, 'update').mockRejectedValue({
       response: { status: 400, data: { code: 'invalid_request', field: 'settings.allowed_domains', detail: 'Invalid value for settings.allowed_domains' } },
     })
     render(<SettingsPage />)
 
-    await user.type(await screen.findByLabelText('허용 이메일 도메인'), 'not a domain')
+    await user.type(await screen.findByLabelText('회사 이메일 도메인'), 'not a domain')
     await user.click(screen.getByRole('button', { name: '저장' }))
     expect(await screen.findByText('Invalid value for settings.allowed_domains')).toBeInTheDocument()
   })

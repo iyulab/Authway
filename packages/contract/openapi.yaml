@@ -685,6 +685,41 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
 
+  /api/v1/login-flows/{flow}/sign-up:
+    parameters: [{ $ref: '#/components/parameters/Flow' }]
+    post:
+      operationId: requestSignUp
+      summary: Mail someone without an account a link to make one
+      description: |
+        For a person the tenant lets sign up by themselves (`signup_mode`),
+        where the login flow says `signup_link`. Following the link proves the
+        address: it opens the screen that accepts an invitation, which reads
+        `self_requested`, asks for a name and a password and makes the account
+        (POST /api/v1/invitations/accept). The answer is the same for every
+        address — one that may not sign up is sent nothing, and one that has an
+        account is sent the way back in to it. `403 signup_closed` where nobody
+        signs up. Offered when capabilities.signup_link is true; elsewhere the
+        emailed sign-in link makes the account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        '200':
+          description: A link was emailed if the address may sign up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmailSent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+
   /api/v1/login-flows/{flow}/address-proof:
     parameters: [{ $ref: '#/components/parameters/Flow' }]
     post:
@@ -4605,7 +4640,7 @@ paths:
           any other way in is refused — and its tokens say
           `account_kind: automation`. The tenant must allow such accounts
           (settings.automation_accounts), or 403 automation_accounts_off.
-        An address outside the tenant's allowed_domains is refused
+        An address the tenant does not let be invited (invite_scope) is refused
         (domain_not_allowed); an existing one is 409 user_exists. Accounts of
         the console's own tenant are not created here (403 not_allowed).
         Offered when capabilities.administrator_created_accounts is true.
@@ -5530,16 +5565,15 @@ components:
 
     SignupMode:
       description: |
-        How a person comes to have an account in the tenant a screen is for,
-        which is a property of the tenant and says nothing about any address.
-        `invite_only`: only by an invitation (a first sign-in, by password or
-        by another provider, does not create an account) - a screen can say
-        so to someone who finds they cannot sign in. `open`: a first sign-in
-        by another provider or by an emailed link may create one. Every tenant
-        that has not chosen is `invite_only`. The values are those of
+        Who may make an account in the tenant without an invitation, for a
+        screen to say to someone who finds they cannot sign in. `closed`: no
+        one, which is so for every tenant that has not chosen. `domains`: a
+        person with an address in the tenant's `allowed_domains`. `open`:
+        anyone. In every mode the address is proved first — by a mailed link,
+        or by a provider that verified it. The values are those of
         `capabilities.signup_modes`.
       type: string
-      enum: [invite_only, open]
+      enum: [closed, domains, open]
 
     MailRequested:
       description: |
@@ -5581,11 +5615,16 @@ components:
           $ref: '#/components/schemas/SignupMode'
         signup_domains:
           description: |
-            Where the tenant takes people in by themselves (`signup_mode:
-            open`) but only from some email domains: those domains, for the
-            screen to say who may sign up. Left out otherwise.
+            Where `signup_mode` is `domains`: those domains, for the screen to
+            say who may sign up. Left out otherwise.
           type: array
           items: { type: string }
+        signup_link:
+          description: |
+            `true` where a person signs up by asking for a link
+            (POST /api/v1/login-flows/{flow}/sign-up) and choosing a password.
+            Left out otherwise.
+          type: boolean
         hints:
           description: |
             What the application's authorization request asked of the sign-in
@@ -5708,6 +5747,12 @@ components:
             GET /api/v1/invitations/token/{token}/social/{provider}.
           type: array
           items: { type: string }
+        self_requested:
+          description: |
+            `true` when nobody invited the person: they asked for the link
+            themselves, to sign up (POST /api/v1/login-flows/{flow}/sign-up).
+            Left out otherwise.
+          type: boolean
         client:
           description: |
             The application to send the person to once they have accepted.
@@ -6238,20 +6283,30 @@ components:
           type: boolean
         allowed_domains:
           description: |
-            The email domains an account of the tenant can be created for.
-            Empty or absent allows any. When it names domains, an invitation
-            to an address outside them is refused (email_domain_not_allowed)
-            and a first sign-in from one creates no account, open signup or
-            not. A domain matches exactly — a subdomain is a different
-            domain. Accounts that already exist are not affected.
+            The email domains `signup_mode` and `invite_scope` speak of when
+            they are `domains`. A domain matches exactly — a subdomain is a
+            different domain. Accounts that already exist are not affected.
           type: [array, 'null']
           items: { type: string }
         signup_mode:
           description: |
-            open lets a first sign-in through a social provider or a sign-in
-            link create the account; anything else (including empty) means
-            invite_only.
+            Who may make an account without an invitation, by a first sign-in
+            that proves their address: `closed`, no one (also when it is absent
+            or empty); `domains`, a holder of an address in `allowed_domains`;
+            `open`, anyone. `domains` with no domain named, and `open` with
+            some, are refused.
           type: string
+          enum: ['', closed, domains, open]
+        invite_scope:
+          description: |
+            Who can be invited, or have an account created by an administrator:
+            `domains`, only an address in `allowed_domains`; `any`, anyone. An
+            invitation to another address is refused
+            (email_domain_not_allowed), and one sent before the scope was
+            narrowed no longer makes an account. Absent or empty, it is
+            `domains` where `allowed_domains` names any.
+          type: string
+          enum: ['', domains, any]
         audit_retention_days:
           description: |
             Days the tenant's audit log keeps an entry before it is removed.
@@ -6490,6 +6545,12 @@ components:
             (`account_kind`), and asks for single-use sign-in tickets it signs
             in with (POST /api/v1/users/{id}/sign-in-tickets,
             POST /api/v1/login-flows/{flow}/ticket). Absent means false.
+          type: boolean
+        signup_link:
+          description: |
+            Where a person may sign up by themselves, they can do it with a
+            password, by a link they ask for
+            (POST /api/v1/login-flows/{flow}/sign-up). Absent means false.
           type: boolean
         login_domains:
           description: |

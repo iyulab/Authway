@@ -73,13 +73,14 @@ the `redirect`, so nothing is submitted while the browser leaves.
     "client_id": "…",
     "sign_in_methods": ["email", "magic_link", "google"]
   },
-  "signup_mode": "invite_only"
+  "signup_mode": "closed"
 }
 ```
 
-`signup_mode` is how people come to have an account in the client's tenant:
-`invite_only` (the default — only by an invitation) or `open` (a first
-sign-in by another provider or by an emailed link may create one). It is a
+`signup_mode` is who may make an account in the client's tenant without an
+invitation, by a first sign-in that proves their address: `closed` (the
+default — no one), `domains` (a holder of an address in the tenant's
+`allowed_domains`) or `open` (anyone). It is a
 fact about the tenant, the same for every address, so a screen can say so to
 someone who cannot sign in — "this service is for invited people" — without
 telling anyone which addresses have an account. The answers to a request for
@@ -88,10 +89,9 @@ and the `message` answers of `POST /api/v1/email/forgot-password` and
 `POST /api/v1/email/send-verification` when the request names an application
 (`client_id`).
 
-`signup_domains` lists the domains an account can be created for, when the mode
-is `open` and the tenant names any (`allowed_domains`); a screen can tell a
-person before they ask for the mail. Left out, any address may sign up. The
-console's flows always say `invite_only`: access to it is given.
+`signup_domains` lists those domains when the mode is `domains`, so that a
+screen can tell a person before they ask for the mail. The console's flows
+always say `closed`: access to it is given.
 
 `hints` is what the application's authorization request asked of the screen,
 which otherwise only has the flow id: `sign_in_method` (the request's
@@ -204,6 +204,17 @@ authorization server ties the login to that browser. The login UI remembers
 the flows it sent a link for; a link opened anywhere else — the email read on
 a phone — shows its code instead, to type into the screen that started the
 sign-in.
+
+### `POST /api/v1/login-flows/{flow}/sign-up`
+
+Where the flow says `signup_link: true` (`capabilities.signup_link`): a person
+the tenant lets sign up by themselves asks for a link, and chooses a password
+where it leads. `{"email": "…"}` → `next: email_sent`, the same for every
+address. An address that may not sign up is sent nothing; one that has an
+account is sent a password reset. The link is
+`<login UI>/invitation/accept?token=…`, the page that accepts an invitation:
+the invitation it reads carries `self_requested: true`, so that the page speaks
+of signing up. `403 signup_closed` where nobody signs up by themselves.
 
 ### `POST /api/v1/login-flows/{flow}/magic-link/code`
 
@@ -406,7 +417,7 @@ authorization request.
   "magic_link": true,
   "passkeys": true,
   "mfa": ["totp"],
-  "signup_modes": ["invite_only", "open"],
+  "signup_modes": ["closed", "domains", "open"],
   "account_deletion": true,
   "custom_claims": true,
   "backchannel_logout": true,
@@ -423,7 +434,8 @@ authorization request.
 `providers` are the social providers this deployment has credentials for (a
 client may add its own credentials for any of them). `passkeys` is whether users
 register passkeys and sign in with them; absent or `false` where they are not set
-up. `webhooks` is whether administrators register webhooks, and
+up. `signup_link` is whether people sign up by a link that asks for a password;
+where it is absent, by an emailed sign-in link. `webhooks` is whether administrators register webhooks, and
 `client_provider_apps` whether an application carries the credentials of its own
 social-provider apps; where either is absent or `false`, its routes answer 404 or
 set `400 provider_unavailable` on the member.

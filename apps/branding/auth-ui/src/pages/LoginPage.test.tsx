@@ -160,7 +160,7 @@ describe('LoginPage', () => {
           })
         )
 
-      server.use(form('invite_only'))
+      server.use(form('closed'))
       const first = render(<LoginPage />)
       const note = await screen.findByTestId('invite-only-note')
       expect(note).toHaveTextContent('초대를 받은 분만 쓸 수 있습니다')
@@ -185,6 +185,25 @@ describe('LoginPage', () => {
             signup_mode: 'open',
             signup_domains: ['example.com'],
             client: { client_id: 'test-client-id', sign_in_methods: ['email', 'magic_link'] },
+          })
+        )
+      )
+      render(<LoginPage />)
+      expect(await screen.findByRole('link', { name: '가입하기' })).toHaveAttribute('href', '/sign-up?flow=test-challenge')
+    })
+
+    it('offers to sign up where a link asks for a password, with no sign-in by link', async () => {
+      server.use(
+        http.get('http://localhost:8080/api/v1/login-flows/:flow', () =>
+          HttpResponse.json({
+            next: 'form',
+            flow: 'test-challenge',
+            client_name: 'Test App',
+            requested_scope: ['openid'],
+            signup_mode: 'domains',
+            signup_domains: ['example.com'],
+            signup_link: true,
+            client: { client_id: 'test-client-id', sign_in_methods: ['email'] },
           })
         )
       )

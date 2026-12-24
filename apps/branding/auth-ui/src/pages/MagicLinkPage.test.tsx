@@ -49,7 +49,7 @@ describe('MagicLinkPage', () => {
     const sent: unknown[] = []
     server.use(
       http.get('http://localhost:8080/api/v1/login-flows/:flow', () =>
-        HttpResponse.json({ next: 'form', signup_mode: 'open', signup_domains: ['example.com'] })
+        HttpResponse.json({ next: 'form', signup_mode: 'domains', signup_domains: ['example.com'] })
       ),
       http.post('http://localhost:8080/api/v1/login-flows/:flow/magic-link', async ({ request }) => {
         sent.push(await request.json())
@@ -70,6 +70,31 @@ describe('MagicLinkPage', () => {
     await user.click(screen.getByRole('button', { name: '가입 메일 받기' }))
     await screen.findByText('user@Example.com')
     expect(sent).toEqual([{ email: 'user@Example.com' }])
+  })
+
+  it('signs up by a link that asks for a password, where that is how it is done', async () => {
+    mockSearchParams.set('flow', 'flow-1=')
+    let sent: unknown
+    server.use(
+      http.get('http://localhost:8080/api/v1/login-flows/:flow', () =>
+        HttpResponse.json({ next: 'form', signup_mode: 'domains', signup_domains: ['example.com'], signup_link: true })
+      ),
+      http.post('http://localhost:8080/api/v1/login-flows/:flow/sign-up', async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ next: 'email_sent', signup_mode: 'domains' })
+      })
+    )
+
+    render(<MagicLinkPage signUp />)
+    await screen.findByText('메일로 받은 링크를 열고 비밀번호를 정하면 가입이 끝납니다.')
+    await user.type(screen.getByRole('textbox'), 'new@example.com')
+    await user.click(screen.getByRole('button', { name: '가입 메일 받기' }))
+
+    await screen.findByText('new@example.com')
+    expect(sent).toEqual({ email: 'new@example.com' })
+    // The mail carries no code, and the link does not go on with this sign-in.
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(window.localStorage.setItem).not.toHaveBeenCalled()
   })
 
   it('does not use the link up until the user continues, then completes the login', async () => {
@@ -216,7 +241,7 @@ describe('MagicLinkPage', () => {
     mockSearchParams.set('flow', 'flow-1=')
     server.use(
       http.post('http://localhost:8080/api/v1/login-flows/:flow/magic-link', () =>
-        HttpResponse.json({ next: 'email_sent', signup_mode: 'invite_only' })
+        HttpResponse.json({ next: 'email_sent', signup_mode: 'closed' })
       )
     )
 

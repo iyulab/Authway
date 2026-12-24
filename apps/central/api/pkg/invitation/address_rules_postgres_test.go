@@ -42,29 +42,38 @@ func TestCreate_RefusesAnAddressOutsideTheDomainsTheTenantAllows(t *testing.T) {
 	db.Exec(`DELETE FROM invitations WHERE id = ?`, inv.ID)
 }
 
-// The same rule for an account a first sign-in would create: open sign-up
-// means open to the tenant's domains, when it names any.
-func TestMayProvision_HoldsFirstSignInsToTheTenantsDomains(t *testing.T) {
+// A tenant of a company lets its own people in and invites its partners: a
+// first sign-in from outside makes an account only for an invited address, and
+// an invitation stops counting when the tenant narrows whom it may invite.
+func TestMayProvision_SignUpByDomainAndPartnersByInvitation(t *testing.T) {
 	db := setupPostgres(t)
-	ts := tenant.NewService(db)
+	svc, ts, _ := newTestService(t, db)
 	gate := NewGate(db)
+	settings := tenant.TenantSettings{SignupMode: tenant.SignupModeDomains, InviteScope: tenant.InviteScopeAny, AllowedDomains: []string{"example.com"}}
+	tn := tenantWith(t, ts, settings)
+	partner := fmt.Sprintf("partner-%s@elsewhere.example", uuid.NewString()[:8])
 
-	open := tenantWith(t, ts, tenant.TenantSettings{SignupMode: tenant.SignupModeOpen, AllowedDomains: []string{"example.com"}})
-	for email, want := range map[string]bool{"a@example.com": true, "a@EXAMPLE.COM": true, "a@elsewhere.example": false, "a@notexample.com": false} {
-		got, err := gate.MayProvision(open.ID, email)
-		if err != nil || got != want {
-			t.Errorf("open sign-up, %s: got %v (%v), want %v", email, got, err, want)
+	holds := func(when string, want map[string]bool) {
+		t.Helper()
+		for email, may := range want {
+			if got, err := gate.MayProvision(tn.ID, email); err != nil || got != may {
+				t.Errorf("%s, %s: got %v (%v), want %v", when, email, got, err, may)
+			}
 		}
 	}
-
-	// A tenant that names no domain is as before, whatever is stored for
-	// "none": an absent key, an empty list, a list of blanks.
-	for _, none := range [][]string{nil, {}, {""}} {
-		anyDomain := tenantWith(t, ts, tenant.TenantSettings{SignupMode: tenant.SignupModeOpen, AllowedDomains: none})
-		if got, err := gate.MayProvision(anyDomain.ID, "a@elsewhere.example"); err != nil || !got {
-			t.Errorf("no domain named (%v): got %v (%v), want allowed", none, got, err)
-		}
+	holds("before the invitation", map[string]bool{"a@example.com": true, "a@EXAMPLE.COM": true, "a@notexample.com": false, partner: false})
+	inv, err := svc.Create(tn.ID, Inviter{}, &CreateInvitationRequest{Email: partner})
+	if err != nil {
+		t.Fatalf("inviting a partner: %v", err)
 	}
+	defer db.Exec(`DELETE FROM invitations WHERE id = ?`, inv.ID)
+	holds("invited", map[string]bool{partner: true, "other@elsewhere.example": false})
+
+	settings.InviteScope = tenant.InviteScopeDomains
+	if _, err := ts.UpdateTenant(tn.ID, tenant.UpdateTenantRequest{Settings: &settings}); err != nil {
+		t.Fatal(err)
+	}
+	holds("narrowed since", map[string]bool{partner: false, "a@example.com": true})
 }
 
 // Accepting an invitation proves the address it was sent to, and the password

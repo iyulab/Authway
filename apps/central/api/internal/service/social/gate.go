@@ -8,14 +8,14 @@ import (
 )
 
 // InvitationGate reports whether a social sign-in may create a new account
-// for (tenantID, email) — invited, or the tenant allows open signup.
+// for (tenantID, email) — invited, or one the tenant lets sign up.
 //
 // Onboarding is invitation-only by default (decision D-a/B), and social login
 // was the last path that ignored it: a first-time OAuth sign-in provisioned
 // an account for whoever completed the flow, so anyone with a Google account
-// could join a tenant they were never invited to. A tenant may opt into open
-// signup (tenant.SignupModeOpen); every other tenant keeps the invite-only
-// default. Just-in-time provisioning is normal for a general-purpose IdP,
+// could join a tenant they were never invited to. A tenant may let in
+// the people of its email domains, or anyone (tenant.TenantSettings.Signup);
+// every other tenant keeps the invite-only default. Just-in-time provisioning is normal for a general-purpose IdP,
 // but Authway defaults to invitation-only membership.
 //
 // Satisfied by invitation.Service and invitation.Gate.

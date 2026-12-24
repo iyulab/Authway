@@ -116,7 +116,7 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"providers":                      h.social.ConfiguredProviders(),
 		"magic_link":                     true,
 		"mfa":                            []string{"totp"},
-		"signup_modes":                   []string{tenant.SignupModeInviteOnly, tenant.SignupModeOpen},
+		"signup_modes":                   []string{tenant.SignupModeClosed, tenant.SignupModeDomains, tenant.SignupModeOpen},
 		"account_deletion":               true,
 		"custom_claims":                  true,
 		"backchannel_logout":             true,

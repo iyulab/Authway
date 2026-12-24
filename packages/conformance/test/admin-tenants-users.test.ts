@@ -76,6 +76,17 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('admin API: managing t
     await conform('PUT', '/api/v1/tenants/{id}', res)
     expect(res.status).toBe(400)
     expect(await res.json()).toMatchObject({ code: 'invalid_request', field: 'settings.allowed_domains' })
+    // Settings that contradict each other are refused where they do.
+    for (const [settings, field] of [
+      [{ signup_mode: 'open', allowed_domains: ['example.test'] }, 'signup_mode'],
+      [{ signup_mode: 'domains' }, 'allowed_domains'],
+      [{ invite_scope: 'domains', allowed_domains: [] }, 'allowed_domains'],
+      [{ signup_mode: 'invite_only' }, 'signup_mode'],
+    ] as const) {
+      const refused = await provider.admin(`/api/v1/tenants/${tenant!.id}`, { method: 'PUT', body: JSON.stringify({ settings }) })
+      expect(refused.status, JSON.stringify(settings)).toBe(400)
+      expect(await refused.json()).toMatchObject({ code: 'invalid_request', field: `settings.${field}` })
+    }
   })
 
   it('deletes an empty tenant, after which it is not found', async () => {

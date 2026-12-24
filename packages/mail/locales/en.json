@@ -27,14 +27,14 @@
     "relogin": "For your security, you will need to sign in again on all devices after resetting your password."
   },
   "invitation": {
-    "subject": "Authway - Invitation to {{tenantName}}",
-    "heading": "📨 Workspace invitation",
-    "invited": "{{inviterName}} invited you to the {{tenantName}} workspace.",
-    "intro": "Click the button below to accept the invitation.",
-    "button": "Accept invitation",
-    "linkLabel": "Invitation link:",
+    "subject": "{{#signUp}}Authway - Finish signing up to {{tenantName}}{{/signUp}}{{^signUp}}Authway - Invitation to {{tenantName}}{{/signUp}}",
+    "heading": "{{#signUp}}👋 Finish signing up{{/signUp}}{{^signUp}}📨 Workspace invitation{{/signUp}}",
+    "invited": "{{#signUp}}You asked for an account at {{tenantName}}.{{/signUp}}{{^signUp}}{{inviterName}} invited you to the {{tenantName}} workspace.{{/signUp}}",
+    "intro": "{{#signUp}}Click the button below to choose a password. Your address is confirmed by opening this link.{{/signUp}}{{^signUp}}Click the button below to accept the invitation.{{/signUp}}",
+    "button": "{{#signUp}}Finish signing up{{/signUp}}{{^signUp}}Accept invitation{{/signUp}}",
+    "linkLabel": "{{#signUp}}Sign-up link:{{/signUp}}{{^signUp}}Invitation link:{{/signUp}}",
     "messageLabel": "Message:",
-    "notRequested": "If you were not expecting this invitation, you can ignore this email."
+    "notRequested": "{{#signUp}}If you did not ask for this, you can ignore this email: no account is made.{{/signUp}}{{^signUp}}If you were not expecting this invitation, you can ignore this email.{{/signUp}}"
   },
   "magiclink": {
     "subject": "{{#newUser}}Authway - Your sign-up and sign-in link{{/newUser}}{{^newUser}}Authway - Your sign-in link{{/newUser}}{{#organization}} ({{organization}}){{/organization}}",

@@ -83,9 +83,15 @@ was used.
    Adding a provider account is finished in the person's own browser with their
    own token, so a link forced onto their browser cannot attach anyone's account
    to anyone's.
-5. **Sign-up is invited unless a tenant opens it.** An account starts from an
-   invitation; magic links, provider sign-in and passkeys are gated by the same
-   policy and never become a side door. How a tenant takes people in is a fact
+5. **Who may sign up and who may be invited are two decisions.** Without an
+   invitation an account is made for no one, unless the tenant lets in the
+   people of its own email domains or anyone (`signup_mode`); who can be invited
+   is decided apart from it (`invite_scope`), so a company can take in its own
+   people and still invite a partner. An invitation is itself the approval.
+   Either way the address is proved first. Magic links, provider sign-in and
+   passkeys are gated by the same policy and never become a side door, and an
+   implementation that has only passwords mails a link that proves the address
+   and asks for one. How a tenant takes people in is a fact
    about the tenant, not about any address: the sign-in flow and the answers to
    a request for an emailed link carry it, the same for an address with an account
    and one without, so a screen can tell someone who cannot sign in that the

@@ -197,16 +197,33 @@ an account starts with `email_verified: true`:
 | A first sign-in with an emailed link | the link reached it |
 | A first sign-in with a provider | the provider says it has verified it (see below) |
 
-The last two create an account only where the tenant lets them. Three tenant
+The last two create an account only where the tenant lets them. These tenant
 settings (`settings` on `POST` / `PUT /api/v1/tenants`) decide:
 
 | Setting | What it does |
 |---|---|
-| `signup_mode` | `open` lets a first sign-in create the account. Anything else — the default — is invitation only: the address has to hold a pending invitation. |
-| `allowed_domains` | When it names domains, accounts can be created only for addresses in them: an invitation to another address is refused (`email_domain_not_allowed`) and a first sign-in from one creates no account, open signup or not. A domain matches exactly; a subdomain is a different domain. Existing accounts are not affected. |
+| `allowed_domains` | The email domains the next two speak of when they are `domains`. A domain matches exactly; a subdomain is a different domain. |
+| `signup_mode` | Who may make an account without an invitation, by a first sign-in: `closed`, no one (the default); `domains`, a holder of an address in `allowed_domains`; `open`, anyone. |
+| `invite_scope` | Who can be invited, or have an account created by an administrator: `domains`, only an address in `allowed_domains` (`email_domain_not_allowed` otherwise); `any`, anyone. Left out, it is `domains` where `allowed_domains` names any. |
 | `password_min_length` | The least length of a password, when the tenant asks for more than the 8 characters every tenant gets (up to 72). A shorter password is refused with `password_too_short` and the length in force in `min_length`, wherever a password is set. The two lookups a screen makes before asking for one — `GET /api/v1/invitations/token/{token}` and `GET /api/v1/email/verify-reset-token` — answer it as `password_min_length`, and the login UI states and checks that length. |
 
-Where the mode is `open` and the application offers the emailed link, the login
+For example:
+
+| Who gets in | `allowed_domains` | `signup_mode` | `invite_scope` |
+|---|---|---|---|
+| Anyone | — | `open` | `any` |
+| A company's own people | its domains | `domains` | `domains` |
+| A company's own people, and partners it invites | its domains | `domains` | `any` |
+| Invited people only | — | `closed` | `any` |
+
+The address is always proved before an account is made for it — by a mailed
+link, by accepting a mailed invitation, or by a provider that verified it — and
+an invitation is found by the address, so a person who signs in with a provider
+without opening the invitation is let in too. Settings that contradict each
+other (`domains` with no domain named, `open` with some) are refused. None of
+this concerns accounts that already exist.
+
+Where the mode is `open` or `domains` and the application offers the emailed link, the login
 screen shows a way to sign up (`/sign-up`): the person types an address, in one
 of the allowed domains when the tenant names any, and opening the mailed link
 creates the account, with its address verified, and signs them in. Nobody has to
@@ -233,7 +250,7 @@ tokens, with `amr: ["fed"]` in the ID token.
    provider has verified.** An existing account in the tenant with that address
    is linked and its address is marked verified (`email_verified: true`).
 3. **With no such account**, one is created if the tenant admits the address
-   (it was invited, or the tenant has open signup), linked, and marked verified.
+   (it was invited, or may sign up), linked, and marked verified.
 
 **An account whose address nobody has proved is not linked.** Without that rule,
 whoever holds a provider account with the address could take the account before

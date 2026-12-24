@@ -126,6 +126,11 @@ export function requestMagicLink(flow: string, email: string): Promise<FlowAnswe
   return answer(contract().POST('/api/v1/login-flows/{flow}/magic-link', { ...flowParams(flow), body: { email } }))
 }
 
+/** Mails someone without an account a link to make one with a password, where the flow says `signup_link`. */
+export function requestSignUp(flow: string, email: string): Promise<FlowAnswer> {
+  return answer(contract().POST('/api/v1/login-flows/{flow}/sign-up', { ...flowParams(flow), body: { email } }))
+}
+
 export function submitMagicLinkCode(flow: string, code: string): Promise<FlowAnswer> {
   return answer(contract().POST('/api/v1/login-flows/{flow}/magic-link/code', { ...flowParams(flow), body: { code } }))
 }

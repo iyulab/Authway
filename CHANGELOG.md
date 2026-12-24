@@ -63,6 +63,16 @@
   domain's screen. `deploy/cloudflare/console/` serves the console under
   `/console` of another host.
 
+- **Authway.NET: a company's own people sign up by themselves** — name the
+  company's email domains (`Authway:Signup:Domains`) and a person with such an
+  address asks for a link at the sign-in screen, proves the address by opening
+  it and chooses a password. Nobody approves it; everyone else is invited by an
+  administrator. The settings `allowed_domains`, `signup_mode` and
+  `invite_scope` can be changed in the console. Contract:
+  `POST /api/v1/login-flows/{flow}/sign-up`, `signup_link` in the login flow
+  and in the capabilities, `self_requested` on an invitation. The sign-in
+  screens have to be of this version.
+
 ### Security
 
 - **Another site cannot show the sign-in, consent or console screens in a
@@ -77,6 +87,17 @@
 
 ### Changed
 
+- **Who may sign up and who may be invited are two settings** — `allowed_domains`
+  held both, so a company that let its own domain in could not invite a partner
+  from outside it. A tenant's `signup_mode` is now `closed`, `domains` or
+  `open`, and `invite_scope` is `domains` or `any`. Existing tenants go on as
+  they were (migration 073). Breaking: the value `invite_only` is `closed`, in
+  the settings, the login flow, the mail requests and
+  `capabilities.signup_modes`; `open` with `allowed_domains` is refused, being
+  `domains` now; and an unknown value is refused rather than read as invitation
+  only. A login screen of your own that reads `signup_mode` has to know the new
+  values: deploy it with the API. After a rollback, set a tenant that is
+  `domains` back to `open`.
 - **An invitation link handed over does not prove the address.** An Authway.NET
   installation that sends no mail answers an invitation with its link; the
   account made from such a link now has `email_verified: false`. An application

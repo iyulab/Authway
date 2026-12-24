@@ -28,8 +28,8 @@ var (
 	// ErrUnknownClient is a client_id that names no application of the
 	// invitation's tenant — whether it exists elsewhere is not said.
 	ErrUnknownClient = apierror.NewPublic("client_id names no application of this organization")
-	// ErrAddressNotAllowed is an address outside the domains the tenant
-	// allows accounts for (its allowed_domains setting).
+	// ErrAddressNotAllowed is an address the tenant does not allow inviting
+	// (its invite_scope and allowed_domains settings).
 	ErrAddressNotAllowed = apierror.NewPublic("this address is not in a domain the organization allows")
 )
 
@@ -186,7 +186,7 @@ func (s *service) Create(tenantID uuid.UUID, by Inviter, req *CreateInvitationRe
 	if existingUser != nil {
 		return nil, ErrAlreadyMember
 	}
-	if !t.Settings.AllowsAddress(email) {
+	if !t.Settings.AllowsInviting(email) {
 		return nil, ErrAddressNotAllowed
 	}
 	var existing Invitation
@@ -462,7 +462,7 @@ func (s *service) Accept(token string, userID *uuid.UUID, name, password string)
 			return nil, apierror.NewPublic("password is required for new users")
 		}
 		// An invitation sent before the tenant narrowed its domains.
-		if t, err := s.tenantService.GetTenantByID(inv.TenantID); err == nil && !t.Settings.AllowsAddress(inv.Email) {
+		if t, err := s.tenantService.GetTenantByID(inv.TenantID); err == nil && !t.Settings.AllowsInviting(inv.Email) {
 			return nil, ErrAddressNotAllowed
 		}
 		userName := name

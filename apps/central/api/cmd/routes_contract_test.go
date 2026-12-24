@@ -46,6 +46,12 @@ var outsideContract = map[string]string{
 	"GET /admin/info":     "console session",
 }
 
+// In the contract for an implementation that offers it, and not served here,
+// where a capability says so.
+var servedElsewhere = map[string]string{
+	"POST /api/v1/login-flows/{}/sign-up": "capabilities.signup_link: here an emailed sign-in link makes the account",
+}
+
 // The server as configured here registers every optional route: the token
 // hook (a hook key) and token exchange with approvals (a signing key, which
 // the server creates in the database when there is none).
@@ -88,7 +94,7 @@ func TestRoutesMatchTheContract(t *testing.T) {
 
 	var missing, extra, stale []string
 	for route := range contract {
-		if !served[route] {
+		if _, elsewhere := servedElsewhere[route]; !served[route] && !elsewhere {
 			missing = append(missing, route)
 		}
 	}
@@ -108,6 +114,11 @@ func TestRoutesMatchTheContract(t *testing.T) {
 			stale = append(stale, route)
 		}
 	}
+	for route := range servedElsewhere {
+		if served[route] || !contract[route] {
+			stale = append(stale, route)
+		}
+	}
 	sort.Strings(missing)
 	sort.Strings(extra)
 	sort.Strings(stale)
@@ -118,7 +129,7 @@ func TestRoutesMatchTheContract(t *testing.T) {
 		t.Errorf("served but not in the contract — describe them there, or list them in outsideContract with why (%d):\n  %s", len(extra), strings.Join(extra, "\n  "))
 	}
 	if len(stale) > 0 {
-		t.Errorf("outsideContract lists routes that are in the contract or no longer served (%d):\n  %s", len(stale), strings.Join(stale, "\n  "))
+		t.Errorf("outsideContract or servedElsewhere is out of date (%d):\n  %s", len(stale), strings.Join(stale, "\n  "))
 	}
 }
 

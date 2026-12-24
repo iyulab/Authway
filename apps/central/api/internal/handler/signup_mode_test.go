@@ -20,7 +20,7 @@ import (
 
 // The sign-in screen says who can sign in when someone cannot, so the login
 // flow carries how the tenant takes people in. A tenant that was never asked
-// is invite-only, and the answer is the tenant's, not any address's.
+// is closed, and the answer is the tenant's, not any address's.
 func TestGetLoginFlow_CarriesTheTenantsSignupMode(t *testing.T) {
 	tenantID := uuid.New()
 	u := &user.User{ID: uuid.New(), TenantID: tenantID, Email: "user@example.com", Active: true}
@@ -31,11 +31,11 @@ func TestGetLoginFlow_CarriesTheTenantsSignupMode(t *testing.T) {
 		wire func(*AuthHandler)
 		want string
 	}{
-		{"not announced answers the default of every tenant", func(*AuthHandler) {}, tenant.SignupModeInviteOnly},
+		{"not announced answers the default of every tenant", func(*AuthHandler) {}, tenant.SignupModeClosed},
 		{"the tenant's own", func(h *AuthHandler) {
 			h.AnnouncesSignupMode(func(id uuid.UUID) string {
 				if id != tenantID {
-					return tenant.SignupModeInviteOnly
+					return tenant.SignupModeClosed
 				}
 				return tenant.SignupModeOpen
 			})
@@ -56,6 +56,23 @@ func TestGetLoginFlow_CarriesTheTenantsSignupMode(t *testing.T) {
 				t.Errorf("signup_mode = %v, want %s", body["signup_mode"], tc.want)
 			}
 		})
+	}
+}
+
+// The domains go with the mode that speaks of them, and with no other.
+func TestGetLoginFlow_NamesTheDomainsOnlyWhereTheyDecide(t *testing.T) {
+	tenantID := uuid.New()
+	c := &client.Client{ID: uuid.New(), TenantID: tenantID, ClientID: testClientID, Active: true, EnabledAuthProviders: []string{"email"}}
+	for mode, named := range map[string]bool{tenant.SignupModeClosed: false, tenant.SignupModeDomains: true, tenant.SignupModeOpen: false} {
+		h := &loginFlowHydra{}
+		authHandler := NewAuthHandler(newFakeUserService(), newFakeClientService(c), fakeClaimsService{}, &fakeMFAService{}, h.client(t), zap.NewNop(), nil, newTestRedisClient(t), allowedSignInMethods{}, SignInPolicy{})
+		authHandler.AnnouncesSignupMode(func(uuid.UUID) string { return mode })
+		authHandler.AnnouncesSignupDomains(func(uuid.UUID) []string { return []string{"example.test"} })
+		app := fiber.New()
+		app.Get("/api/v1/login-flows/:flow", authHandler.GetLoginFlow)
+		if _, body := getJSON(t, app, "/api/v1/login-flows/abc-123"); (body["signup_domains"] != nil) != named {
+			t.Errorf("%s: signup_domains = %v, want named = %v", mode, body["signup_domains"], named)
+		}
 	}
 }
 
@@ -82,7 +99,7 @@ func TestForgotPassword_NamesTheTenantsSignupModeTheSameForEveryAddress(t *testi
 	known := &user.User{ID: uuid.New(), TenantID: tenantID, Email: "known@example.com", Active: false}
 	c := &client.Client{ID: uuid.New(), TenantID: tenantID, ClientID: testClientID, Active: true}
 	h := &EmailHandler{userSvc: newFakeUserService(known), clientSvc: newFakeClientService(c), validator: validator.New(), logger: zap.NewNop(), emailSvc: refusingMailer{}}
-	h.AnnouncesSignupMode(func(uuid.UUID) string { return tenant.SignupModeInviteOnly })
+	h.AnnouncesSignupMode(func(uuid.UUID) string { return tenant.SignupModeClosed })
 	app := emailApp(h)
 
 	body := func(address, clientID string) string {
@@ -106,8 +123,8 @@ func TestForgotPassword_NamesTheTenantsSignupModeTheSameForEveryAddress(t *testi
 	if err := json.Unmarshal([]byte(knownBody), &answer); err != nil {
 		t.Fatalf("decode %q: %v", knownBody, err)
 	}
-	if answer.SignupMode != tenant.SignupModeInviteOnly {
-		t.Errorf("signup_mode = %q, want %q", answer.SignupMode, tenant.SignupModeInviteOnly)
+	if answer.SignupMode != tenant.SignupModeClosed {
+		t.Errorf("signup_mode = %q, want %q", answer.SignupMode, tenant.SignupModeClosed)
 	}
 
 	// A request for a new verification link says the same.
@@ -118,8 +135,8 @@ func TestForgotPassword_NamesTheTenantsSignupModeTheSameForEveryAddress(t *testi
 		t.Fatalf("POST send-verification: %v", err)
 	}
 	verification, _ := io.ReadAll(res.Body)
-	if !strings.Contains(string(verification), `"signup_mode":"invite_only"`) {
-		t.Errorf("send-verification answered %s, want signup_mode invite_only", verification)
+	if !strings.Contains(string(verification), `"signup_mode":"closed"`) {
+		t.Errorf("send-verification answered %s, want signup_mode closed", verification)
 	}
 
 	// No application named: no tenant to speak of, and nothing more is said.

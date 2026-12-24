@@ -27,14 +27,14 @@ type EmailSender interface {
 }
 
 // InvitationGate reports whether a magic-link sign-in may create a new
-// account for (tenantID, email) — invited, or the tenant allows open signup.
+// account for (tenantID, email) — invited, or one the tenant lets sign up.
 //
 // Onboarding is invitation-only by default (decision D-a/B), but this
 // endpoint is public and unauthenticated: without a gate, anyone who knows a
 // tenant id could send themselves a magic link and be provisioned into that
 // tenant on verify — i.e. public self-registration under another name. A
-// tenant may opt into open signup (tenant.SignupModeOpen); every other
-// tenant keeps the invite-only default, and because invitations are keyed on
+// tenant may let in the people of its email domains, or anyone
+// (tenant.TenantSettings.Signup); every other tenant keeps the invite-only default, and because invitations are keyed on
 // (tenant_id, email), that default also closes the arbitrary-tenant_id hole:
 // an attacker-chosen tenant has no matching invitation.
 type InvitationGate interface {

@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,18 +46,19 @@ type TenantSettings struct {
 	// from the sign-in, up to a limit counted from the sign-in. It concerns
 	// the sessions opened while it is on.
 	SlidingSessions bool `json:"sliding_sessions"`
-	// AllowedDomains, when it names any, are the only email domains an
-	// account of the tenant can be created for — by invitation or by a first
-	// sign-in. Accounts that already exist are not affected. See AllowsAddress.
+	// AllowedDomains are the email domains SignupMode and InviteScope speak of
+	// when they are "domains". Accounts that already exist are not affected.
 	AllowedDomains []string `json:"allowed_domains" validate:"omitempty,dive,fqdn"`
-	// SignupMode governs whether a first-time social/magic-link sign-in may
-	// auto-provision an account for this tenant. Checked by
-	// invitation.Gate.MayProvision, whitelist-style: only the literal value
-	// SignupModeOpen relaxes the invite-only default, so a missing key
-	// (every tenant created before this field existed), an empty string, or
-	// any unrecognized value all resolve to the safe invite-only behavior
-	// with no separate validation required.
-	SignupMode string `json:"signup_mode"`
+	// SignupMode is who may make an account without being invited: nobody
+	// (SignupModeClosed, also when it is empty), a holder of an address in
+	// AllowedDomains, or anyone. An address is proved first in every mode. Read
+	// it with Signup.
+	SignupMode string `json:"signup_mode" validate:"omitempty,oneof=closed domains open"`
+	// InviteScope is which addresses an administrator may invite or create an
+	// account for: those in AllowedDomains or any. Empty means "domains" when
+	// AllowedDomains names any, so that naming domains never lets more in than
+	// it says. Read it with AllowsInviting.
+	InviteScope string `json:"invite_scope" validate:"omitempty,oneof=domains any"`
 	// AuditRetentionDays is how many days the tenant's audit log keeps an
 	// entry before it is removed. Zero means DefaultAuditRetentionDays; less
 	// than MinAuditRetentionDays is refused.
@@ -76,14 +78,19 @@ const (
 )
 
 const (
-	// SignupModeInviteOnly is the default: a first-time sign-in may only
-	// create an account for an address that already holds a valid
-	// invitation into this tenant.
-	SignupModeInviteOnly = "invite_only"
-	// SignupModeOpen allows a first-time social/magic-link sign-in to
-	// auto-provision an account for any address, bypassing the invitation
-	// check — for tenants running a public, self-service signup flow.
+	// SignupModeClosed is the default: an account is made only for an address
+	// that holds a valid invitation, or by an administrator.
+	SignupModeClosed = "closed"
+	// SignupModeDomains also lets a first sign-in make the account of an
+	// address in the tenant's allowed_domains.
+	SignupModeDomains = "domains"
+	// SignupModeOpen lets a first sign-in make the account of any address.
 	SignupModeOpen = "open"
+
+	// InviteScopeDomains keeps invitations to the tenant's allowed_domains.
+	InviteScopeDomains = "domains"
+	// InviteScopeAny lets any address be invited.
+	InviteScopeAny = "any"
 )
 
 // Scan implements sql.Scanner for TenantSettings (JSONB support)
@@ -110,23 +117,69 @@ func (Tenant) TableName() string {
 	return "tenants"
 }
 
-// AllowsAddress reports whether an account may be created for email under
-// AllowedDomains: any address when no domain is named, otherwise one whose
-// domain is one of them exactly — a subdomain is a different domain.
-func (s TenantSettings) AllowsAddress(email string) bool {
-	restricted := false
-	at := strings.LastIndex(email, "@")
-	for _, allowed := range s.AllowedDomains {
-		allowed = strings.TrimSpace(allowed)
-		if allowed == "" {
-			continue
+// Signup is the SignupMode in force. A stored value that is none of the modes
+// is closed, and "open" next to named domains is "domains": such settings are
+// refused now, and what an earlier version stored of them meant that.
+func (s TenantSettings) Signup() string {
+	switch s.SignupMode {
+	case SignupModeOpen:
+		if s.namesDomains() {
+			return SignupModeDomains
 		}
-		restricted = true
-		if at >= 0 && emailaddr.Equal(email[at+1:], allowed) {
-			return true
-		}
+		return SignupModeOpen
+	case SignupModeDomains:
+		return SignupModeDomains
 	}
-	return !restricted
+	return SignupModeClosed
+}
+
+// AllowsSignup reports whether the holder of email may make an account without
+// an invitation.
+func (s TenantSettings) AllowsSignup(email string) bool {
+	switch s.Signup() {
+	case SignupModeOpen:
+		return true
+	case SignupModeDomains:
+		return s.inDomains(email)
+	}
+	return false
+}
+
+// AllowsInviting reports whether email may be invited, or have its account
+// created by an administrator.
+func (s TenantSettings) AllowsInviting(email string) bool {
+	if s.InviteScope == InviteScopeAny || (s.InviteScope == "" && !s.namesDomains()) {
+		return true
+	}
+	return s.inDomains(email)
+}
+
+// problem names the member of the settings that contradicts another, and why;
+// "" when none does.
+func (s TenantSettings) problem() (field, detail string) {
+	switch {
+	case s.SignupMode == SignupModeOpen && s.namesDomains():
+		return "signup_mode", "open lets any address sign up, but allowed_domains names some: use domains, or name none"
+	case s.SignupMode == SignupModeDomains && !s.namesDomains():
+		return "allowed_domains", "signup_mode is domains, so allowed_domains has to name at least one"
+	case s.InviteScope == InviteScopeDomains && !s.namesDomains():
+		return "allowed_domains", "invite_scope is domains, so allowed_domains has to name at least one"
+	}
+	return "", ""
+}
+
+func (s TenantSettings) namesDomains() bool {
+	return slices.ContainsFunc(s.AllowedDomains, func(d string) bool { return strings.TrimSpace(d) != "" })
+}
+
+// inDomains reports whether the domain of email is one of AllowedDomains
+// exactly — a subdomain is a different domain.
+func (s TenantSettings) inDomains(email string) bool {
+	at := strings.LastIndex(email, "@")
+	return at >= 0 && slices.ContainsFunc(s.AllowedDomains, func(d string) bool {
+		d = strings.TrimSpace(d)
+		return d != "" && emailaddr.Equal(email[at+1:], d)
+	})
 }
 
 // BeforeCreate sets UUID if not provided

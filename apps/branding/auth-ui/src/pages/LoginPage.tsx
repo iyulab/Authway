@@ -63,7 +63,9 @@ interface LoginPageInfo {
   requested_scope: string[]
   client?: ClientAuthConfig
   /** How people come to have an account here — the tenant's, the same for every address. */
-  signup_mode?: 'invite_only' | 'open'
+  signup_mode?: 'closed' | 'domains' | 'open'
+  /** Someone without an account signs up by a link they ask for, and a password. */
+  signup_link?: boolean
   hints?: RequestHints
 }
 
@@ -477,13 +479,13 @@ const LoginPage: React.FC = () => {
           {/* Onboarding is invitation-only: no public self-registration CTA. Where the tenant is invite-only,
               say so — the sentence is the tenant's, the same whatever address was typed and whether or not
               it failed, so it tells nothing about any account. */}
-          {loginInfo?.signup_mode === 'invite_only' && (
+          {loginInfo?.signup_mode === 'closed' && (
             <p data-testid="invite-only-note" className="text-center text-sm text-gray-500">
               {t('auth:login.inviteOnly')}
             </p>
           )}
-          {/* Where the tenant takes people in by themselves, an emailed link makes the account. */}
-          {loginInfo?.signup_mode === 'open' && isProviderEnabled('magic_link') && (
+          {/* Where the tenant takes people in by themselves, an emailed link makes the account, or leads to making one. */}
+          {(loginInfo?.signup_mode === 'open' || loginInfo?.signup_mode === 'domains') && (loginInfo.signup_link || isProviderEnabled('magic_link')) && (
             <p className="text-center text-sm text-gray-600">
               {t('auth:signUp.prompt')}{' '}
               <Link to={`/sign-up?flow=${encodeURIComponent(flow)}`} className="font-medium text-indigo-600 hover:underline">
