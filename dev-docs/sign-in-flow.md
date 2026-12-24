@@ -3,7 +3,7 @@
 **Question:** in what order do an application, the browser, the API, the login
 screens and the authorization server cooperate until the application holds a
 token — and where does a sign-in stop?
-**Level:** L2 · **Baseline:** `a5a7056` (`apps/central/api/internal/handler`) ·
+**Level:** L2 · **Baseline:** `4b62342` (`apps/central/api/internal/handler`) ·
 **Source:** the flow contract (`docs/api/login-flows.md`) and `packages/contract/openapi.yaml`;
 this page only shows the order
 
