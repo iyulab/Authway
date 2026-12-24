@@ -1017,6 +1017,259 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
+  /api/v1/people:
+    get:
+      tags: [account]
+      operationId: listPeople
+      summary: The tenant's people and open invitations, for a people manager
+      description: |
+        Every call under `/api/v1/people` is made by a people manager - a
+        person of the tenant marked `people_manager` - with the account
+        screen's token: a token of any other application is `403
+        account_application_required`, a person without the mark `403
+        people_manager_required`. The tenant is the caller's own; an id of
+        another tenant, or of an account a program operates, is `404`. The one
+        who asks comes first, then open invitations, then everyone by name.
+      security: [{ userToken: [] }]
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: ['', active, invited, suspended] } }
+        - { name: q, in: query, description: Looked for in names and addresses., schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: A page of people
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people, total, limit, offset]
+                properties:
+                  people:
+                    type: array
+                    items: { $ref: '#/components/schemas/Person' }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/people/organization:
+    get:
+      tags: [account]
+      operationId: getPeopleOrganization
+      summary: What the people page shows around the list
+      security: [{ userToken: [] }]
+      responses:
+        '200':
+          description: The organization, as its people manager sees it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, me, applications, sends_mail]
+                properties:
+                  name: { type: string, description: The tenant's name. }
+                  me: { type: string, description: The caller's own id. }
+                  applications:
+                    description: The applications a person can be invited to.
+                    type: array
+                    items:
+                      type: object
+                      required: [client_id, name]
+                      properties:
+                        client_id: { type: string }
+                        name: { type: string }
+                  sends_mail:
+                    description: |
+                      false where the installation sends no mail: inviting
+                      answers with the link (`accept_url`), and there is no
+                      password reset to send.
+                    type: boolean
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/people/invitations:
+    post:
+      tags: [account]
+      operationId: invitePerson
+      summary: Invite someone to the tenant
+      description: |
+        As `POST /api/v1/invitations`, with the manager as the inviter. One
+        manager may send a limited number in an hour (`429`).
+      security: [{ userToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+                client_id: { type: string, description: The application the invitation is for. }
+                message: { type: string, maxLength: 1000 }
+                locale: { type: string, description: 'The language of the mail; without it, Accept-Language.' }
+      responses:
+        '201':
+          description: Invited
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitation]
+                properties:
+                  invitation:
+                    type: object
+                    required: [id, email, status, expires_at]
+                    properties:
+                      id: { type: string }
+                      email: { type: string }
+                      status: { type: string }
+                      expires_at: { type: string }
+                  message: { type: string }
+                  accept_url:
+                    description: |
+                      Only from an installation that sends no mail: the link
+                      the mail would have carried, given this once, for the
+                      manager to hand over. The account it makes has
+                      `email_verified: false`.
+                    type: string
+                    format: uri
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/people/invitations/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [account]
+      operationId: cancelPersonInvitation
+      summary: Cancel an open invitation; its link stops working
+      security: [{ userToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/people/invitations/{id}/resend:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [account]
+      operationId: resendPersonInvitation
+      summary: Make a new link for an open invitation and send it
+      security: [{ userToken: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale: { type: string }
+      responses:
+        '200':
+          description: A new link was made; the previous one stops working
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+                  accept_url:
+                    description: |
+                      Only from an installation that sends no mail: the link
+                      the mail would have carried, given this once, for the
+                      manager to hand over. The account it makes has
+                      `email_verified: false`.
+                    type: string
+                    format: uri
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/people/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [account]
+      operationId: updatePerson
+      summary: Suspend a person, lift the suspension, or change who manages people
+      description: |
+        One change in a call. `active: false` ends the person's sessions as an
+        administrator's suspension does. Changing `people_manager` needs a
+        recent sign-in (`401 insufficient_user_authentication`). The only
+        active people manager cannot be suspended or unmarked (`409
+        last_people_manager`).
+      security: [{ userToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              maxProperties: 1
+              properties:
+                active: { type: boolean }
+                people_manager: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        # Suspended, but the sessions could not be ended; the same request again ends them.
+        '502': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [account]
+      operationId: deletePerson
+      summary: Delete a person's account
+      description: |
+        Needs a recent sign-in. The only active people manager cannot be
+        deleted (`409 last_people_manager`).
+      security: [{ userToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/people/{id}/password-reset:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [account]
+      operationId: sendPersonPasswordReset
+      summary: Mail a person a link to choose a new password
+      description: |
+        The manager never sees the link. A suspended account is `409
+        account_suspended`; an installation that sends no mail `409
+        mail_unavailable`.
+      security: [{ userToken: [] }]
+      responses:
+        '202': { $ref: '#/components/responses/Message' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/v1/users/passkeys:
     get:
       tags: [account]
@@ -1757,6 +2010,11 @@ paths:
                       code: { type: string, description: 'unauthorized or insufficient_user_authentication.' }
                       max_age: { type: integer, description: Seconds; present for insufficient_user_authentication. }
         '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: The account is the tenant's only active people manager (code last_people_manager)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
         '502': { $ref: '#/components/responses/Error' }
 
   /api/v1/tenants:
@@ -4345,6 +4603,16 @@ paths:
                     verifies a JWT itself accepts one until it expires. Sent as
                     `user.suspended` / `user.reactivated` events.
                   type: boolean
+                people_manager:
+                  description: |
+                    true lets the person invite, suspend and remove the
+                    tenant's other people on the people page
+                    (`/api/v1/people`); an application sees the claim
+                    `people_manager: true` in their ID token and userinfo. An
+                    account a program operates cannot carry it (`409
+                    cannot_manage_people`), nor can one of the console's own
+                    tenant. A credential scoped to a tenant cannot change it.
+                  type: boolean
       responses:
         '200':
           description: Updated
@@ -4359,6 +4627,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         # The account is suspended but its sessions could not be ended (code
         # authorization_server_unavailable); the same request again ends them.
         '502': { $ref: '#/components/responses/Error' }
@@ -5686,6 +5955,22 @@ components:
             that exists cannot sign in.
           type: boolean
 
+    Person:
+      description: |
+        A row of the people page: an account, or an invitation nobody accepted
+        yet (state invited, and the id is the invitation's).
+      type: object
+      required: [id, email, name, state, people_manager, last_people_manager, last_login_at, expires_at]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        name: { type: string, description: Empty when none is known. }
+        state: { type: string, enum: [active, invited, suspended] }
+        people_manager: { type: boolean }
+        last_people_manager: { type: boolean, description: 'The only active people manager, who cannot be suspended, deleted or unmarked here.' }
+        last_login_at: { type: ['null', string] }
+        expires_at: { type: ['null', string], description: When an invitation's link stops working. }
+
     User:
       type: object
       required: [id, tenant_id, email, email_verified, active, created_at]
@@ -5701,6 +5986,7 @@ components:
           description: Who operates the account — a person, or a program (automation) that signs in by ticket only. Set when the account is created.
           type: string
           enum: [person, automation]
+        people_manager: { type: boolean, description: Whether the person manages the tenant's people on the people page. }
         connections:
           description: The sign-in providers the account is linked to (google, github, microsoft, apple) — empty for one that signs in only by password or emailed link.
           type: array

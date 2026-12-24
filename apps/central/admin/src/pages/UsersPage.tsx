@@ -12,6 +12,7 @@ import {
   BuildingOfficeIcon,
   NoSymbolIcon,
   ArrowPathIcon,
+  UserGroupIcon,
 } from '@heroicons/react/24/outline'
 import { apiErrorMessage, usersApi, User } from '@/lib/api'
 import { formatDay } from '@/lib/utils'
@@ -44,6 +45,7 @@ const UsersPage: React.FC = () => {
   const [showEditModal, setShowEditModal] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showSuspendConfirm, setShowSuspendConfirm] = useState(false)
+  const [showManagerConfirm, setShowManagerConfirm] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
 
   // Fetch users for selected tenant
@@ -98,6 +100,21 @@ const UsersPage: React.FC = () => {
     },
     onError: (error: unknown) => {
       toast.error(apiErrorMessage(error, 'users:toast.suspensionFailed'))
+    },
+  })
+
+  // A people manager invites, suspends and removes the tenant's other people
+  // on the login screens' people page. It gives nothing in this console.
+  const managerMutation = useMutation({
+    mutationFn: ({ id, manager }: { id: string; manager: boolean }) => usersApi.update(id, { people_manager: manager }),
+    onSuccess: (_res, { manager }) => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setShowManagerConfirm(false)
+      setSelectedUser(null)
+      toast.success(manager ? t('toast.managerNamed') : t('toast.managerRemoved'))
+    },
+    onError: (error: unknown) => {
+      toast.error(apiErrorMessage(error, 'users:toast.managerFailed'))
     },
   })
 
@@ -280,6 +297,11 @@ const UsersPage: React.FC = () => {
                         <div className="ml-4">
                           <div className="text-sm font-medium text-gray-900">
                             {user.name || t('unnamed')}
+                            {user.people_manager && (
+                              <Badge variant="info" className="ml-2">
+                                {t('peopleManager')}
+                              </Badge>
+                            )}
                           </div>
                           <div className="text-sm text-gray-500">{user.email}</div>
                         </div>
@@ -323,6 +345,19 @@ const UsersPage: React.FC = () => {
                         >
                           <PencilIcon className="h-5 w-5" />
                         </button>
+                        {user.account_kind !== 'automation' && (
+                          <button
+                            onClick={() => {
+                              setSelectedUser(user)
+                              setShowManagerConfirm(true)
+                            }}
+                            className={user.people_manager ? 'text-indigo-600 hover:text-indigo-900' : 'text-gray-400 hover:text-gray-700'}
+                            title={user.people_manager ? t('action.unnameManager') : t('action.nameManager')}
+                            aria-label={t(user.people_manager ? 'action.unnameManagerLabel' : 'action.nameManagerLabel', { email: user.email })}
+                          >
+                            <UserGroupIcon className="h-5 w-5" />
+                          </button>
+                        )}
                         {user.active ? (
                           <button
                             onClick={() => {
@@ -400,6 +435,21 @@ const UsersPage: React.FC = () => {
         confirmText={t('suspendConfirm.confirm')}
         variant="danger"
         isLoading={activeMutation.isPending}
+      />
+
+      {/* People Manager Confirmation */}
+      <ConfirmDialog
+        isOpen={showManagerConfirm}
+        onClose={() => {
+          setShowManagerConfirm(false)
+          setSelectedUser(null)
+        }}
+        onConfirm={() => selectedUser && managerMutation.mutate({ id: selectedUser.id, manager: !selectedUser.people_manager })}
+        title={selectedUser?.people_manager ? t('managerConfirm.removeTitle') : t('managerConfirm.nameTitle')}
+        message={t(selectedUser?.people_manager ? 'managerConfirm.removeMessage' : 'managerConfirm.nameMessage', { email: selectedUser?.email })}
+        confirmText={selectedUser?.people_manager ? t('managerConfirm.remove') : t('managerConfirm.name')}
+        variant="info"
+        isLoading={managerMutation.isPending}
       />
 
       {/* Delete Confirmation */}

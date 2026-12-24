@@ -91,7 +91,7 @@ Authorization: Bearer <admin key, or a service credential's access token>
 ```
 
 A value sets the claim, `null` removes it. Claims Authway asserts
-(`tenant_id`, `email`, `name`, `email_verified`) and those OAuth / OpenID
+(`tenant_id`, `email`, `name`, `email_verified`, `people_manager`) and those OAuth / OpenID
 Connect define cannot be set. The SDK reads the claims from the ID token
 (`client.getClaims()`, `useClaims()`).
 

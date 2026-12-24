@@ -23,10 +23,10 @@ const recentAuthentication = 10 * time.Minute
 
 // removeAccount ends everything the authorization server holds for the user —
 // sign-in sessions, consents and the tokens issued under them — and then
-// deletes the account. The order matters: an account that still exists after
+// deletes the account with remove. The order matters: an account that still exists after
 // a failure can be removed again, while tokens outliving a deleted account
 // could not be revoked by anyone looking for that account.
-func removeAccount(hc *hydra.Client, users user.Service, id uuid.UUID) error {
+func removeAccount(hc *hydra.Client, id uuid.UUID, remove func(uuid.UUID) error) error {
 	if hc != nil {
 		// Sessions that ended without every application being told are still
 		// ended; the removal goes on.
@@ -34,7 +34,7 @@ func removeAccount(hc *hydra.Client, users user.Service, id uuid.UUID) error {
 			return fmt.Errorf("revoke the user's sessions: %w", err)
 		}
 	}
-	return users.Delete(id)
+	return remove(id)
 }
 
 // signedInRecently reports whether the token's user signed in within
@@ -59,7 +59,8 @@ func refuseStaleSignIn(c *fiber.Ctx, detail string) error {
 // DELETE /api/v1/profile/me
 //
 // The access token must come from a session whose user signed in within
-// recentAuthentication; otherwise the answer is refuseStaleSignIn.
+// recentAuthentication; otherwise the answer is refuseStaleSignIn. The only
+// active people manager of a tenant is refused: they name another first.
 func (h *AuthHandler) DeleteMe(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(uuid.UUID)
 	if !ok {
@@ -73,7 +74,15 @@ func (h *AuthHandler) DeleteMe(c *fiber.Ctx) error {
 	if err != nil {
 		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "Account not found.")
 	}
-	if err := removeAccount(h.hydraClient, h.userService, u.ID); err != nil {
+	if u.PeopleManager && h.people != nil {
+		err = removePerson(h.hydraClient, h.people, u)
+	} else {
+		err = removeAccount(h.hydraClient, u.ID, h.userService.Delete)
+	}
+	if errors.Is(err, user.ErrLastPeopleManager) {
+		return refuseLastPeopleManager(c)
+	}
+	if err != nil {
 		h.logger.Error("Failed to delete an account at its owner's request", zap.String("user_id", u.ID.String()), zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusBadGateway, "authorization_server_unavailable", "The account could not be deleted. Try again shortly.")
 	}

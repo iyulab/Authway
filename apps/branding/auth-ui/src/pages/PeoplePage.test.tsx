@@ -1,0 +1,214 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { render } from '../test/utils'
+import i18n from '../i18n'
+import PeoplePage from './PeoplePage'
+import { server } from '../test/mocks/server'
+import { http, HttpResponse } from 'msw/http'
+
+const mockSearchParams = new URLSearchParams()
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router')
+  return { ...actual, useSearchParams: () => [mockSearchParams] }
+})
+
+const sdk = { logins: [] as unknown[] }
+vi.mock('@authway/client', () => ({
+  AuthwayClient: class {
+    isAuthenticated = async () => true
+    checkSession = async () => false
+    loginWithRedirect = async (options?: unknown) => {
+      sdk.logins.push(options ?? {})
+    }
+    getUser = async () => ({ email: 'mina@example.com' })
+    getAccessToken = async () => 'user-token'
+  },
+}))
+
+const API = 'http://localhost:8080/api/v1'
+const entry = { client_id: 'authway_account', redirect_uri: 'http://localhost:3001/account/callback', scope: 'openid email', app: { name: 'Mate', client_uri: 'https://mate.example' } }
+const problem = (status: number, code: string) =>
+  HttpResponse.json({ type: 'about:blank', title: 'x', status, detail: code, code }, { status, headers: { 'Content-Type': 'application/problem+json' } })
+const person = (id: string, more: object = {}) => ({
+  id, email: `${id}@example.com`, name: '', state: 'active', people_manager: false, last_people_manager: false, last_login_at: null, expires_at: null, ...more,
+})
+const mina = person('mina', { name: 'Mina', people_manager: true, last_people_manager: true })
+
+describe('PeoplePage', () => {
+  const user = userEvent.setup()
+  let people: object[]
+  let total: number | undefined
+  let organization: object
+  let asked: URLSearchParams[]
+  let sent: { method: string; path: string; body: unknown }[]
+
+  /** Records a change and answers it. */
+  const answers = (method: 'post' | 'put' | 'delete', path: string, answer: () => Response) =>
+    server.use(
+      http[method](`${API}/people${path}`, async ({ request }) => {
+        const text = await request.text()
+        sent.push({ method: request.method, path: new URL(request.url).pathname.replace('/api/v1/people', ''), body: text ? JSON.parse(text) : undefined })
+        return answer()
+      }),
+    )
+  const row = async (text: string) => (await screen.findByText(text)).closest('li')!
+  const choose = async (name: string, item: string) => {
+    await user.click(within(await row(name)).getByRole('button', { name: /^Manage/ }))
+    await user.click(screen.getByRole('menuitem', { name: new RegExp(`^${item}`) }))
+  }
+
+  beforeEach(() => {
+    i18n.changeLanguage('en')
+    people = [mina, person('newcomer', { state: 'invited', expires_at: '2026-12-31T00:00:00Z' }), person('ann', { name: 'Ann' }), person('bo', { state: 'suspended' })]
+    total = undefined
+    organization = { name: 'Hangang', me: 'mina', applications: [{ client_id: 'mate', name: 'Mate' }], sends_mail: true }
+    asked = []
+    sent = []
+    sdk.logins = []
+    mockSearchParams.set('client_id', 'mate')
+    // jsdom has no modal dialogs.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
+    server.use(
+      http.get(`${API}/account-entry`, () => HttpResponse.json(entry)),
+      http.get(`${API}/people/organization`, () => HttpResponse.json(organization)),
+      http.get(`${API}/people`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams)
+        return HttpResponse.json({ people, total: total ?? people.length })
+      }),
+    )
+  })
+
+  afterEach(() => {
+    Array.from(mockSearchParams.keys()).forEach((k) => mockSearchParams.delete(k))
+    i18n.changeLanguage('ko')
+  })
+
+  it('lists people and invitations, and says why the last manager cannot be changed', async () => {
+    render(<PeoplePage />)
+    expect(await row('Mina')).toHaveTextContent('ManagerYou')
+    expect(await row('newcomer@example.com')).toHaveTextContent('Invited')
+    expect(await row('bo@example.com')).toHaveTextContent('Suspended')
+    expect(screen.getByText('4 people')).toBeInTheDocument()
+    expect(screen.getByText('Hangang')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Manage Mina' }))
+    for (const act of ['Remove as manager', 'Suspend', 'Delete']) {
+      const item = screen.getByRole('menuitem', { name: new RegExp(act) })
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(item).toHaveTextContent('The last manager cannot be changed')
+      await user.click(item)
+    }
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('invites with the only application, without asking which', async () => {
+    answers('post', '/invitations', () => HttpResponse.json({ message: 'ok' }, { status: 201 }))
+    render(<PeoplePage />)
+    await row('Mina')
+    expect(screen.queryByLabelText('Application')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Email address to invite'), 'not an address')
+    await user.click(screen.getByRole('button', { name: 'Send invitation' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Check the email address.')
+    expect(sent).toEqual([])
+
+    await user.clear(screen.getByLabelText('Email address to invite'))
+    await user.type(screen.getByLabelText('Email address to invite'), 'new@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send invitation' }))
+    expect(await screen.findByText('Invitation sent to new@example.com.')).toBeInTheDocument()
+    expect(sent).toEqual([{ method: 'POST', path: '/invitations', body: { email: 'new@example.com', client_id: 'mate' } }])
+  })
+
+  it('asks which application when there are two, and shows the link once where no mail is sent', async () => {
+    organization = { ...organization, sends_mail: false, applications: [{ client_id: 'mate', name: 'Mate' }, { client_id: 'expense', name: 'Expense' }] }
+    answers('post', '/invitations', () => HttpResponse.json({ message: 'ok', accept_url: 'https://login.example/invitation/accept?token=t' }, { status: 201 }))
+    render(<PeoplePage />)
+    await row('Ann')
+    await user.selectOptions(screen.getByLabelText('Application'), 'Expense')
+    await user.type(screen.getByLabelText('Email address to invite'), 'new@example.com')
+    await user.click(screen.getByRole('button', { name: 'Create invitation link' }))
+    expect(await screen.findByLabelText('Invitation link')).toHaveValue('https://login.example/invitation/accept?token=t')
+    expect(sent[0].body).toEqual({ email: 'new@example.com', client_id: 'expense' })
+
+    await user.click(screen.getByRole('button', { name: 'Manage Ann' }))
+    expect(screen.queryByRole('menuitem', { name: /password reset/ })).not.toBeInTheDocument()
+  })
+
+  it('suspends only after asking, and lifts, resets and cancels at once', async () => {
+    answers('put', '/:id', () => HttpResponse.json({}))
+    answers('post', '/:id/password-reset', () => HttpResponse.json({}))
+    answers('delete', '/invitations/:id', () => HttpResponse.json({}))
+    render(<PeoplePage />)
+    await choose('Ann', 'Suspend')
+    const dialog = screen.getByRole('dialog', { name: 'Suspend Ann?' })
+    expect(sent).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await choose('bo@example.com', 'Lift the suspension')
+    await waitFor(() => expect(sent).toHaveLength(2))
+    await choose('Ann', 'Send a password reset email')
+    await waitFor(() => expect(sent).toHaveLength(3))
+    await choose('newcomer@example.com', 'Cancel the invitation')
+    await waitFor(() => expect(sent).toHaveLength(4))
+    expect(sent.map((s) => [s.method, s.path, s.body])).toEqual([
+      ['PUT', '/ann', { active: false }],
+      ['PUT', '/bo', { active: true }],
+      ['POST', '/ann/password-reset', undefined],
+      ['DELETE', '/invitations/newcomer', undefined],
+    ])
+  })
+
+  it('asks for a new sign-in when a deletion needs a recent one', async () => {
+    answers('delete', '/:id', () => problem(401, 'insufficient_user_authentication'))
+    render(<PeoplePage />)
+    await choose('Ann', 'Delete')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    await user.click(await screen.findByRole('button', { name: i18n.t('auth:account.signInAgainButton') }))
+    expect(sdk.logins).toEqual([{ prompt: 'login' }])
+  })
+
+  it('searches on the server, by state, and shows more', async () => {
+    total = 340
+    render(<PeoplePage />)
+    await row('Ann')
+    await user.type(screen.getByRole('searchbox'), 'kim')
+    await waitFor(() => expect(asked.at(-1)!.get('q')).toBe('kim'))
+    await user.click(screen.getByRole('button', { name: 'Suspended' }))
+    await waitFor(() => expect(asked.at(-1)!.get('state')).toBe('suspended'))
+    await user.click(screen.getByRole('button', { name: 'Show more' }))
+    await waitFor(() => expect(asked.at(-1)!.get('limit')).toBe('100'))
+  })
+
+  it('says so to someone who is not a manager', async () => {
+    server.use(
+      http.get(`${API}/people`, () => problem(403, 'people_manager_required')),
+      http.get(`${API}/people/organization`, () => problem(403, 'people_manager_required')),
+    )
+    render(<PeoplePage />)
+    expect(await screen.findByText(/Only your company’s managers/)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('offers to try again when the list could not be loaded', async () => {
+    server.use(http.get(`${API}/people`, () => new HttpResponse(null, { status: 500 }), { once: true }))
+    render(<PeoplePage />)
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await row('Ann')).toBeInTheDocument()
+  })
+
+  it('works by keyboard: the menu opens, moves and closes back to its button', async () => {
+    render(<PeoplePage />)
+    await row('Ann')
+    const button = screen.getByRole('button', { name: 'Manage Ann' })
+    button.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getAllByRole('menuitem')[0]).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(button).toHaveFocus()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+})

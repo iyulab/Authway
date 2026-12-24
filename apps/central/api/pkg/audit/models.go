@@ -10,23 +10,25 @@ import (
 type AuditAction string
 
 const (
-	ActionUserCreated            AuditAction = "user.created"
-	ActionUserUpdated            AuditAction = "user.updated"
-	ActionUserDeleted            AuditAction = "user.deleted"
-	ActionUserLogin              AuditAction = "user.login"
-	ActionUserLoginFailed        AuditAction = "user.login_failed"
-	ActionUserLogout             AuditAction = "user.logout"
-	ActionUserPasswordReset      AuditAction = "user.password_reset"
-	ActionUserPasswordChanged    AuditAction = "user.password_changed"
-	ActionUserConnectionAdded    AuditAction = "user.connection_added"
-	ActionUserConnectionRemoved  AuditAction = "user.connection_removed"
-	ActionUserPasskeyAdded       AuditAction = "user.passkey_added"
-	ActionUserSignInTicketIssued AuditAction = "user.sign_in_ticket_issued"
-	ActionUserPasskeyRemoved     AuditAction = "user.passkey_removed"
-	ActionUserPasskeyRevoked     AuditAction = "user.passkey_revoked"
-	ActionUserMFAEnabled         AuditAction = "user.mfa_enabled"
-	ActionUserMFADisabled        AuditAction = "user.mfa_disabled"
-	ActionUserMFAFailed          AuditAction = "user.mfa_failed"
+	ActionUserCreated              AuditAction = "user.created"
+	ActionUserUpdated              AuditAction = "user.updated"
+	ActionUserDeleted              AuditAction = "user.deleted"
+	ActionUserLogin                AuditAction = "user.login"
+	ActionUserLoginFailed          AuditAction = "user.login_failed"
+	ActionUserLogout               AuditAction = "user.logout"
+	ActionUserPasswordReset        AuditAction = "user.password_reset"
+	ActionUserPasswordChanged      AuditAction = "user.password_changed"
+	ActionUserConnectionAdded      AuditAction = "user.connection_added"
+	ActionUserConnectionRemoved    AuditAction = "user.connection_removed"
+	ActionUserPasskeyAdded         AuditAction = "user.passkey_added"
+	ActionUserSignInTicketIssued   AuditAction = "user.sign_in_ticket_issued"
+	ActionUserPasskeyRemoved       AuditAction = "user.passkey_removed"
+	ActionUserPeopleManagerNamed   AuditAction = "user.people_manager_named"
+	ActionUserPeopleManagerRemoved AuditAction = "user.people_manager_removed"
+	ActionUserPasskeyRevoked       AuditAction = "user.passkey_revoked"
+	ActionUserMFAEnabled           AuditAction = "user.mfa_enabled"
+	ActionUserMFADisabled          AuditAction = "user.mfa_disabled"
+	ActionUserMFAFailed            AuditAction = "user.mfa_failed"
 	// ActionUserEmailVerified is an account's address proved. Its details have
 	// DetailEarlierWaysRemoved when that removed ways in added before.
 	ActionUserEmailVerified             AuditAction = "user.email_verified"
@@ -109,6 +111,8 @@ var Actions = []struct {
 	{ActionUserSignInTicketIssued, "Sign-in ticket issued by an administrator"},
 	{ActionUserPasskeyRemoved, "Passkey removed by its owner"},
 	{ActionUserPasskeyRevoked, "Passkey removed by an administrator"},
+	{ActionUserPeopleManagerNamed, "User named a people manager of the tenant"},
+	{ActionUserPeopleManagerRemoved, "User no longer a people manager of the tenant"},
 	{ActionUserMFAEnabled, "MFA enabled"},
 	{ActionUserMFADisabled, "MFA disabled"},
 	{ActionUserMFAFailed, "MFA code refused"},

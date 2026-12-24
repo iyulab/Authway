@@ -18,6 +18,7 @@ import DevicePage from './pages/DevicePage'
 import DeviceDonePage from './pages/DeviceDonePage'
 import AccountPage, { AccountCallbackPage } from './pages/AccountPage'
 import ApprovePage from './pages/ApprovePage'
+import PeoplePage from './pages/PeoplePage'
 import LanguageSwitcher from './components/LanguageSwitcher'
 
 function App() {
@@ -51,6 +52,7 @@ function App() {
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/callback" element={<AccountCallbackPage />} />
         <Route path="/approve" element={<ApprovePage />} />
+        <Route path="/people" element={<PeoplePage />} />
         <Route path="*" element={<HomePage />} />
       </Routes>
     </div>

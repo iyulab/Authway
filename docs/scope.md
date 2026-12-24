@@ -11,7 +11,8 @@
   (TOTP and recovery codes), and the tenant's terms accepted at sign-in.
 - **Accounts**: invitation onboarding, an account screen where a user manages how
   they sign in (second factor, password, connected provider accounts, passkeys),
-  and deletes their own account; suspension by an administrator.
+  and deletes their own account; suspension by an administrator; a page where a
+  person the tenant names invites, suspends and removes its other people.
 - **Tenants and clients**: tenants, the clients of each, their sign-in methods,
   logout and back-channel logout, per-tenant sign-up and session policy.
 - **Operating it**: an administration API and console, audit logs, signed

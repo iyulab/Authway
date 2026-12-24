@@ -22,6 +22,13 @@ type UserHandler struct {
 	logger       *zap.Logger
 	validator    *validator.Validate
 	auditService audit.Service
+	people       *user.People
+}
+
+// NamesPeopleManagers lets a user update name a people manager.
+func (h *UserHandler) NamesPeopleManagers(people *user.People) *UserHandler {
+	h.people = people
+	return h
 }
 
 func NewUserHandler(services *service.Services, hydraClient *hydra.Client, logger *zap.Logger, auditService audit.Service) *UserHandler {
@@ -202,6 +209,12 @@ func (h *UserHandler) Update(c *fiber.Ctx) error {
 	// Update would raise, so we let Update own the canonical error path.
 	beforeUser, _ := h.services.UserService.GetByID(id)
 
+	if req.PeopleManager != nil {
+		if err := h.namePeopleManager(c, beforeUser, *req.PeopleManager); err != nil {
+			return err
+		}
+	}
+
 	updatedUser, err := h.services.UserService.Update(id, &req)
 	if err != nil {
 		h.logger.Error("Failed to update user", zap.Error(err), zap.String("id", idStr))
@@ -237,6 +250,30 @@ func (h *UserHandler) Update(c *fiber.Ctx) error {
 		"message": "User updated successfully",
 		"user":    updatedUser.ToPublic(),
 	})
+}
+
+// namePeopleManager marks the account a people manager, or no longer one. Who
+// manages the tenant's people is its owner's to say, and the platform's: a
+// caller that administers only its contents is refused.
+func (h *UserHandler) namePeopleManager(c *fiber.Ctx, u *user.User, manager bool) error {
+	if u == nil || h.people == nil {
+		return fiber.NewError(fiber.StatusNotFound, "user not found")
+	}
+	scope, _ := tenantscope.ScopeOf(c)
+	if role, _ := scope.Role(u.TenantID); role != tenantscope.RoleOwner && !scope.IsPlatform() {
+		return apierror.Reject(fiber.StatusForbidden, "insufficient_scope", "Only an owner of the tenant can say who manages its people.")
+	}
+	if u.PeopleManager == manager {
+		return nil
+	}
+	if err := h.people.Name(u, manager); errors.Is(err, user.ErrCannotManagePeople) {
+		return apierror.Reject(fiber.StatusConflict, "cannot_manage_people", err.Error())
+	} else if err != nil {
+		h.logger.Error("Failed to name a people manager", zap.String("id", u.ID.String()), zap.Error(err))
+		return apierror.Reject(fiber.StatusInternalServerError, "internal_server_error", "The people manager could not be changed.")
+	}
+	h.logAudit(c, u.TenantID, managerChange(manager), u.ID.String(), map[string]any{"email": u.Email})
+	return nil
 }
 
 // logProfileChange records an administrator's change to a user's name or
@@ -277,7 +314,7 @@ func (h *UserHandler) Delete(c *fiber.Ctx) error {
 	}
 
 	// The user's sessions and tokens end with the account.
-	if err := removeAccount(h.hydraClient, h.services.UserService, id); err != nil {
+	if err := removeAccount(h.hydraClient, id, h.services.UserService.Delete); err != nil {
 		h.logger.Error("Failed to delete user", zap.Error(err), zap.String("id", idStr))
 		return apierror.Refuse(c, fiber.StatusBadGateway, "authorization_server_unavailable", "The user could not be deleted. Try again shortly.")
 	}

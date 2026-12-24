@@ -27,6 +27,10 @@ type User struct {
 	// (KindAutomation) that signs in by ticket only. It is set when the
 	// account is created and never changes.
 	Kind string `json:"account_kind" gorm:"column:account_kind;not null;default:person"`
+	// PeopleManager lets the person invite, suspend and remove the tenant's
+	// other people (see People, the only writer: a save of the whole account
+	// leaves it alone).
+	PeopleManager bool `json:"people_manager" gorm:"<-:false;column:people_manager"`
 
 	// Identities are the provider accounts the account signs in with, filled
 	// in by the user service whenever it returns an account. Within a tenant a
@@ -99,6 +103,7 @@ type PublicUser struct {
 	EmailVerified bool      `json:"email_verified"`
 	Active        bool      `json:"active"`
 	AccountKind   string    `json:"account_kind"`
+	PeopleManager bool      `json:"people_manager"`
 	// Connections are the sign-in providers the account is linked to. (The
 	// stored provider column said "local" for every account — nothing set it.)
 	Connections []string   `json:"connections"`
@@ -127,6 +132,7 @@ func (u *User) ToPublic() PublicUser {
 		EmailVerified: u.EmailVerified,
 		Active:        u.Active,
 		AccountKind:   u.kindOrPerson(),
+		PeopleManager: u.PeopleManager,
 		Connections:   append([]string{}, u.LinkedProviders()...),
 		TOTPEnabled:   u.TOTPEnabled,
 		LastLoginAt:   u.LastLoginAt,
@@ -173,6 +179,9 @@ type UpdateUserRequest struct {
 	// Active false suspends the account: it cannot sign in, and its sessions
 	// end. True lifts the suspension. Left out, it stays as it is.
 	Active *bool `json:"active"`
+	// PeopleManager names the person a people manager of the tenant, or no
+	// longer one (People.Name; the handler checks who may ask).
+	PeopleManager *bool `json:"people_manager"`
 }
 
 // LoginRequest represents the login request

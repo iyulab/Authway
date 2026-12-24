@@ -331,13 +331,13 @@ func M2MIssueRateLimit(store ephemeral.Store, perHour int) fiber.Handler {
 	})
 }
 
-// DefaultInvitationsPerHour is how many invitations one service credential may
-// send, or send again, in an hour, when no limit is configured.
+// DefaultInvitationsPerHour is how many invitations one service credential,
+// or one people manager, may send, or send again, in an hour, when no limit is configured.
 const DefaultInvitationsPerHour = 100
 
 // InvitationSendRateLimit bounds the invitation mail a tenant's service
-// credential can have sent: creating and resending count alike, per
-// credential, per hour. An administrator (the administration key, the
+// credential, or a person on the people page, can have sent: creating and
+// resending count alike, per credential or person, per hour. An administrator (the administration key, the
 // console) is not counted — the credential is what an application holds at
 // runtime, and what would send mail in Authway's name if it leaked.
 func InvitationSendRateLimit(store ephemeral.Store, perHour int) fiber.Handler {
@@ -354,12 +354,17 @@ func InvitationSendRateLimit(store ephemeral.Store, perHour int) fiber.Handler {
 		// Creating and resending send the same mail: one share for both.
 		Bucket: "send",
 		KeyFunc: func(c *fiber.Ctx) string {
-			return "credential:" + c.Locals("service_client_id").(uuid.UUID).String()
+			if credential, ok := c.Locals("service_client_id").(uuid.UUID); ok {
+				return "credential:" + credential.String()
+			}
+			return "person:" + c.Locals("user_id").(uuid.UUID).String()
 		},
 		CountEveryRequest: true,
 	})
 	return func(c *fiber.Ctx) error {
-		if _, ok := c.Locals("service_client_id").(uuid.UUID); !ok {
+		_, credential := c.Locals("service_client_id").(uuid.UUID)
+		_, person := c.Locals("user_id").(uuid.UUID)
+		if !credential && !person {
 			return c.Next()
 		}
 		return limit(c)

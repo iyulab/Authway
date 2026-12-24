@@ -93,6 +93,7 @@ A typical "delete my account" button therefore does:
 |--------|--------|---------|
 | `401` | `unauthorized` | No token, or one that is no longer valid |
 | `404` | `not_found` | The account no longer exists |
+| `409` | `last_people_manager` | The account is the tenant's only active [people manager](#the-people-page); they name another first |
 | `502` | `authorization_server_unavailable` | The sessions could not be ended; **nothing was deleted** — try again |
 
 An administrator deleting a user (`DELETE /api/v1/users/{id}`) ends that
@@ -446,3 +447,36 @@ your application's name and `client_uri`.
 The administration API lists the account screen client with `system: true`
 and refuses to change or delete it (`409 system_client`); it is removed with
 the tenant.
+
+---
+
+## The people page
+
+A page for the person in a company who looks after its people: they invite,
+suspend and delete the tenant's other people, send a password reset, and choose
+who else may. Link to it from your application:
+
+```
+{login screens}/people?client_id=<your application's client_id>
+```
+
+Who may use it is a mark on the account, a **people manager**. It gives no
+access to the console and says nothing about what the person may do in your
+application. An administrator names the first one, in the console or with
+`PUT /api/v1/users/{id}` and `"people_manager": true`; managers name others on
+the page. The claim `people_manager: true` in the ID token and at `userinfo`,
+present only for a manager, tells your application whether to show the link.
+
+- The page signs in as the account screen does. Its API (`/api/v1/people`) takes
+  the account screen's token only: a manager's token your application holds is
+  `403 account_application_required`.
+- Everything is held to the manager's own tenant. Accounts programs operate are
+  not listed.
+- The last active manager stays: suspending, deleting or unmarking them there,
+  or deleting their own account, is `409 last_people_manager` until another is
+  named. An administrator is not held to this.
+- Deleting a person and changing who manages people need a recent sign-in.
+- Each act is in the tenant's audit log with the manager as the actor.
+- An installation that sends no mail shows the manager the invitation's link
+  once, to hand over. An account made from such a link has
+  `email_verified: false`: nobody proved the address.

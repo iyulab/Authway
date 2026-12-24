@@ -2,7 +2,7 @@
 
 **Question:** how does the person who looks after a company's people invite,
 suspend and remove them, without being given anything else?
-**Level:** L3 · **Status:** designed, not built · **Source:** this page; the
+**Level:** L3 · **Status:** built · **Source:** this page; the
 screen is the mock-up `dev-docs/people-page.html` (open it in a browser)
 
 A tenant that takes people in by invitation needs someone to do it whenever a
@@ -59,7 +59,8 @@ actor, and is shown to the tenant's administrators in the audit log.
 
 **Without mail** (an installed deployment that sends none), inviting answers with
 the link once, and the manager hands it over; the page offers no password reset
-there.
+there. The account made from such a link keeps its address unproved
+(`email_verified: false`): the manager could have opened the link themselves.
 
 ## The screen is done when
 

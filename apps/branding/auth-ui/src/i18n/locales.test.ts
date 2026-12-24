@@ -11,7 +11,7 @@ const en = Object.fromEntries(Object.entries(files).filter(([p]) => p.includes('
 
 type Tree = { [key: string]: string | Tree }
 
-const NAMESPACES = ['common', 'auth', 'consent', 'password', 'errors'] as const
+const NAMESPACES = ['common', 'auth', 'consent', 'password', 'errors', 'people'] as const
 
 function flat(tree: Tree, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {}

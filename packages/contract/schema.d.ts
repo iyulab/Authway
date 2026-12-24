@@ -810,6 +810,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's people and open invitations, for a people manager
+         * @description Every call under `/api/v1/people` is made by a people manager - a
+         *     person of the tenant marked `people_manager` - with the account
+         *     screen's token: a token of any other application is `403
+         *     account_application_required`, a person without the mark `403
+         *     people_manager_required`. The tenant is the caller's own; an id of
+         *     another tenant, or of an account a program operates, is `404`. The one
+         *     who asks comes first, then open invitations, then everyone by name.
+         */
+        get: operations["listPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the people page shows around the list */
+        get: operations["getPeopleOrganization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite someone to the tenant
+         * @description As `POST /api/v1/invitations`, with the manager as the inviter. One
+         *     manager may send a limited number in an hour (`429`).
+         */
+        post: operations["invitePerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel an open invitation; its link stops working */
+        delete: operations["cancelPersonInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/invitations/{id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a new link for an open invitation and send it */
+        post: operations["resendPersonInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspend a person, lift the suspension, or change who manages people
+         * @description One change in a call. `active: false` ends the person's sessions as an
+         *     administrator's suspension does. Changing `people_manager` needs a
+         *     recent sign-in (`401 insufficient_user_authentication`). The only
+         *     active people manager cannot be suspended or unmarked (`409
+         *     last_people_manager`).
+         */
+        put: operations["updatePerson"];
+        post?: never;
+        /**
+         * Delete a person's account
+         * @description Needs a recent sign-in. The only active people manager cannot be
+         *     deleted (`409 last_people_manager`).
+         */
+        delete: operations["deletePerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mail a person a link to choose a new password
+         * @description The manager never sees the link. A suspended account is `409
+         *     account_suspended`; an installation that sends no mail `409
+         *     mail_unavailable`.
+         */
+        post: operations["sendPersonPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/passkeys": {
         parameters: {
             query?: never;
@@ -3703,6 +3860,24 @@ export interface components {
              */
             automation_accounts?: boolean;
         };
+        /**
+         * @description A row of the people page: an account, or an invitation nobody accepted
+         *     yet (state invited, and the id is the invitation's).
+         */
+        Person: {
+            id: string;
+            email: string;
+            /** @description Empty when none is known. */
+            name: string;
+            /** @enum {string} */
+            state: "active" | "invited" | "suspended";
+            people_manager: boolean;
+            /** @description The only active people manager, who cannot be suspended, deleted or unmarked here. */
+            last_people_manager: boolean;
+            last_login_at: null | string;
+            /** @description When an invitation's link stops working. */
+            expires_at: null | string;
+        };
         User: {
             id: string;
             tenant_id: string;
@@ -3717,6 +3892,8 @@ export interface components {
              * @enum {string}
              */
             account_kind?: "person" | "automation";
+            /** @description Whether the person manages the tenant's people on the people page. */
+            people_manager?: boolean;
             /** @description The sign-in providers the account is linked to (google, github, microsoft, apple) — empty for one that signs in only by password or emailed link. */
             connections?: string[];
             totp_enabled?: boolean;
@@ -5188,6 +5365,258 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    listPeople: {
+        parameters: {
+            query?: {
+                state?: "" | "active" | "invited" | "suspended";
+                /** @description Looked for in names and addresses. */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["Person"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getPeopleOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organization, as its people manager sees it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The tenant's name. */
+                        name: string;
+                        /** @description The caller's own id. */
+                        me: string;
+                        /** @description The applications a person can be invited to. */
+                        applications: {
+                            client_id: string;
+                            name: string;
+                        }[];
+                        /**
+                         * @description false where the installation sends no mail: inviting
+                         *     answers with the link (`accept_url`), and there is no
+                         *     password reset to send.
+                         */
+                        sends_mail: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    invitePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    /** @description The application the invitation is for. */
+                    client_id?: string;
+                    message?: string;
+                    /** @description The language of the mail; without it, Accept-Language. */
+                    locale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Invited */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitation: {
+                            id: string;
+                            email: string;
+                            status: string;
+                            expires_at: string;
+                        };
+                        message?: string;
+                        /**
+                         * Format: uri
+                         * @description Only from an installation that sends no mail: the link
+                         *     the mail would have carried, given this once, for the
+                         *     manager to hand over. The account it makes has
+                         *     `email_verified: false`.
+                         */
+                        accept_url?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    cancelPersonInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    resendPersonInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    locale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A new link was made; the previous one stops working */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        /**
+                         * Format: uri
+                         * @description Only from an installation that sends no mail: the link
+                         *     the mail would have carried, given this once, for the
+                         *     manager to hand over. The account it makes has
+                         *     `email_verified: false`.
+                         */
+                        accept_url?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updatePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    active?: boolean;
+                    people_manager?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    deletePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    sendPersonPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Message"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     listOwnPasskeys: {
         parameters: {
             query?: never;
@@ -5969,6 +6398,15 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
+            /** @description The account is the tenant's only active people manager (code last_people_manager) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
             502: components["responses"]["Error"];
         };
     };
@@ -8849,6 +9287,16 @@ export interface operations {
                      *     `user.suspended` / `user.reactivated` events.
                      */
                     active?: boolean;
+                    /**
+                     * @description true lets the person invite, suspend and remove the
+                     *     tenant's other people on the people page
+                     *     (`/api/v1/people`); an application sees the claim
+                     *     `people_manager: true` in their ID token and userinfo. An
+                     *     account a program operates cannot carry it (`409
+                     *     cannot_manage_people`), nor can one of the console's own
+                     *     tenant. A credential scoped to a tenant cannot change it.
+                     */
+                    people_manager?: boolean;
                 };
             };
         };
@@ -8869,6 +9317,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             502: components["responses"]["Error"];
         };
     };

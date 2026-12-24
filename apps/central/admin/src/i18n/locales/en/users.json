@@ -44,7 +44,20 @@
     "suspendLabel": "Suspend {{email}}",
     "lift": "Lift suspension",
     "liftLabel": "Lift the suspension of {{email}}",
-    "delete": "Delete"
+    "delete": "Delete",
+    "nameManager": "Make a people manager",
+    "nameManagerLabel": "Make {{email}} a people manager",
+    "unnameManager": "Remove as people manager",
+    "unnameManagerLabel": "Remove {{email}} as people manager"
+  },
+  "peopleManager": "People manager",
+  "managerConfirm": {
+    "nameTitle": "Name a people manager",
+    "nameMessage": "Make \"{{email}}\" a people manager? On the login screens' people page they can invite, suspend and delete this tenant's other people, and choose managers. It gives them nothing in this console.",
+    "name": "Make manager",
+    "removeTitle": "Remove a people manager",
+    "removeMessage": "Remove \"{{email}}\" as people manager? They keep their account and lose only the people page.",
+    "remove": "Remove"
   },
   "suspendConfirm": {
     "title": "Suspend User",
@@ -65,7 +78,10 @@
     "suspensionFailed": "Failed to change the suspension",
     "deleted": "User deleted successfully",
     "deleteFailed": "Delete failed: {{reason}}",
-    "deleteFallback": "Failed to delete user"
+    "deleteFallback": "Failed to delete user",
+    "managerNamed": "Named a people manager",
+    "managerRemoved": "No longer a people manager",
+    "managerFailed": "The people manager could not be changed"
   },
   "form": {
     "modalTitle": "Edit User",

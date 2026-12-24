@@ -74,5 +74,6 @@ silent renewal use `prompt=none`.
   `HYDRA_ALLOWED_TOP_LEVEL_CLAIMS` also gets it at the top level of a JWT
   access token.
 
-Authway's own claims (`tenant_id`, `email`, `name`, `email_verified`) are
+Authway's own claims (`tenant_id`, `email`, `name`, `email_verified`,
+`account_kind`, `people_manager`) are
 always Authway's: a stored claim never replaces them.

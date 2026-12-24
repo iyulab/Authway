@@ -28,6 +28,7 @@
     "email_domain_not_allowed": "이 테넌트는 허용된 이메일 도메인만 받습니다.",
     "unknown_client": "등록되지 않은 앱입니다.",
     "account_suspended": "정지된 계정입니다.",
+    "cannot_manage_people": "프로그램이 쓰는 계정과 콘솔 테넌트의 계정은 사람 담당자가 될 수 없습니다.",
     "system_client": "Authway 의 일부인 앱이라 바꾸거나 지울 수 없습니다.",
     "client_id_taken": "이미 등록된 client_id 입니다.",
     "confidential_client_partial_credentials": "기밀 클라이언트는 client_id 와 client_secret 을 둘 다 주거나 둘 다 생략해야 합니다.",

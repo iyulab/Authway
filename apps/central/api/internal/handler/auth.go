@@ -54,7 +54,14 @@ type AuthHandler struct {
 	// signupMode is how a tenant's people come to have an account (see
 	// AnnouncesSignupMode); nil answers invite-only, the default of every tenant.
 	signupMode func(tenantID uuid.UUID) string
+	// people keeps a tenant's last people manager from deleting their own
+	// account (KeepsAPeopleManager).
+	people *user.People
 }
+
+// KeepsAPeopleManager has DeleteMe refuse the only active people manager of a
+// tenant: they name another first.
+func (h *AuthHandler) KeepsAPeopleManager(people *user.People) { h.people = people }
 
 // AnnouncesSignupMode tells the sign-in screen how a tenant's people come to
 // have an account, so that it can say who can sign in when someone cannot.
@@ -396,6 +403,7 @@ func issuedFor(u *user.User) claims.Issued {
 		Name:          u.Name,
 		EmailVerified: u.EmailVerified,
 		Automation:    u.IsAutomation(),
+		PeopleManager: u.PeopleManager,
 	}
 }
 

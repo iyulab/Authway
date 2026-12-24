@@ -61,6 +61,36 @@ describe('users', () => {
     await user.click(screen.getByRole('button', { name: 'Lift the suspension of s@example.com' }))
     expect(update).toHaveBeenCalledWith('u2', { active: true })
   })
+
+  it('names a people manager after asking, and offers it for no account a program operates', async () => {
+    const user = userEvent.setup()
+    const account = { tenant_id: 't1', name: '', email_verified: true, active: true, connections: [], created_at: '', updated_at: '' }
+    vi.spyOn(usersApi, 'list').mockResolvedValue(
+      answer({
+        users: [
+          { ...account, id: 'u1', email: 'a@example.com', people_manager: false },
+          { ...account, id: 'u2', email: 'm@example.com', people_manager: true },
+          { ...account, id: 'u3', email: 'bot@example.com', account_kind: 'automation' },
+        ],
+        total: 3,
+        limit: 10,
+        offset: 0,
+      }),
+    )
+    const update = vi.spyOn(usersApi, 'update').mockResolvedValue(answer({ message: 'ok', user: {} }))
+    render(<UsersPage />)
+
+    expect(await screen.findAllByText('People manager')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /bot@example.com.*people manager/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Make a@example.com a people manager' }))
+    expect(update).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Make manager' }))
+    expect(update).toHaveBeenCalledWith('u1', { people_manager: true })
+
+    await user.click(await screen.findByRole('button', { name: 'Remove m@example.com as people manager' }))
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(update).toHaveBeenCalledWith('u2', { people_manager: false })
+  })
 })
 
 describe('webhooks', () => {

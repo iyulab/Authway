@@ -82,7 +82,7 @@ func TestRemoveAccount_RevokesBeforeDeletingAndKeepsTheAccountIfItCannot(t *test
 
 	log := &eventLog{}
 	users := &deletingUsers{fakeUserService: newFakeUserService(u), log: log}
-	if err := removeAccount(revokingHydra(t, log, http.StatusNoContent), users, u.ID); err != nil {
+	if err := removeAccount(revokingHydra(t, log, http.StatusNoContent), u.ID, users.Delete); err != nil {
 		t.Fatalf("removeAccount: %v", err)
 	}
 	want := []string{"revoke login of " + u.ID.String(), "revoke consent of " + u.ID.String(), "delete account"}
@@ -92,7 +92,7 @@ func TestRemoveAccount_RevokesBeforeDeletingAndKeepsTheAccountIfItCannot(t *test
 
 	log = &eventLog{}
 	users = &deletingUsers{fakeUserService: newFakeUserService(u), log: log}
-	if err := removeAccount(revokingHydra(t, log, http.StatusInternalServerError), users, u.ID); err == nil {
+	if err := removeAccount(revokingHydra(t, log, http.StatusInternalServerError), u.ID, users.Delete); err == nil {
 		t.Fatal("removeAccount succeeded although the sessions could not be revoked")
 	}
 	for _, e := range log.events {

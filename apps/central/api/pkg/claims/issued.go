@@ -23,7 +23,7 @@ var reserved = map[string]struct{}{
 	// Where the authorization server nests session claims.
 	"ext": {},
 	// What Authway asserts about the user.
-	"tenant_id": {}, "email": {}, "email_verified": {}, "name": {}, "account_kind": {},
+	"tenant_id": {}, "email": {}, "email_verified": {}, "name": {}, "account_kind": {}, "people_manager": {},
 	// The handle of a delegation the user granted the client (ID token).
 	"delegation_grant": {},
 }
@@ -128,6 +128,9 @@ type Issued struct {
 	// Automation marks an account a program operates: its tokens say
 	// account_kind "automation", so an application can refuse or label it.
 	Automation bool
+	// PeopleManager marks a person who manages the tenant's people. It says
+	// whether to show the people page, not what they may do in an application.
+	PeopleManager bool
 }
 
 // AccessToken returns the claims for an access token: the stored claims, with
@@ -147,9 +150,13 @@ func (i Issued) AccessToken(stored ClaimMap) map[string]any {
 }
 
 // IDToken returns the claims for an ID token: those of the access token, plus
-// whether the email address is verified.
+// whether the email address is verified and, for one, that the person is a
+// people manager.
 func (i Issued) IDToken(stored ClaimMap) map[string]any {
 	out := i.AccessToken(stored)
 	out["email_verified"] = i.EmailVerified
+	if i.PeopleManager {
+		out["people_manager"] = true
+	}
 	return out
 }

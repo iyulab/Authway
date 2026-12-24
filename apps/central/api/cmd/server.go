@@ -421,7 +421,10 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
 	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).OpensScreensAt(loginDomains, mailLinks).ProvesAddressesFor(signInState, addressProofs)
 	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
-	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService)
+	people := user.NewPeople(db)
+	authHandler.KeepsAPeopleManager(people)
+	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService).NamesPeopleManagers(people)
+	peopleHandler := handler.NewPeopleHandler(people, userService, clientService, newFeatureServices.InvitationHandler, emailHandler, hydraClient, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	mfaHandler := handler.NewMFAHandler(mfaService, userService, zapLogger, newFeatureServices.AuditService, hydraClient)
 
 	// The authorization server sends the browser here to start a login; it is
@@ -759,10 +762,12 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// into ClientHandler; route registration waits for jwtAuth/adminAuth.
 	// ======================================
 	// adminAuth (declared above) already accepts session tokens and the API key.
+	invitationSendLimit := ratelimitmw.InvitationSendRateLimit(signInState, cfg.Limits.InvitationsPerHour)
+	peopleHandler.RegisterRoutes(v1, jwtAuth, invitationSendLimit)
 	newFeatureServices.RegisterRoutes(v1, jwtAuth, adminAuth,
 		adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.audit:read"),
 		adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.invitations:write"),
-		ratelimitmw.InvitationSendRateLimit(signInState, cfg.Limits.InvitationsPerHour), redeemLimit)
+		invitationSendLimit, redeemLimit)
 
 	startBackground := func() {
 		// Support access lasts an hour; its end goes into the tenant's audit log

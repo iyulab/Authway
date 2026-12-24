@@ -14,8 +14,26 @@
   A login screen of your own needs the `/confirm-address` page.
   `docs/FEATURES.md` says how to count the accounts it can concern.
 
+- **A page for the person who looks after a company's people** — a tenant that
+  takes people in by invitation needed an administrator for every arrival and
+  departure. An account marked as a *people manager* now does it on the login
+  screens' `/people` page: invite, resend and cancel, suspend, delete, send a
+  password reset, and name other managers — within their own tenant, and with no
+  access to the console. The last active manager cannot be removed there. Name
+  the first in the console, or with `"people_manager": true` at
+  `PUT /api/v1/users/{id}`; an application learns it from the claim
+  `people_manager` and links to the page. See `docs/api/account.md`.
+  `people_manager` is a reserved claim now: a stored claim of that name is no
+  longer issued.
+- **Authway.NET** answers `last_login_at` for an account (it was always `null`)
+  and records invitations in the audit log.
+
 ### Changed
 
+- **An invitation link handed over does not prove the address.** An Authway.NET
+  installation that sends no mail answers an invitation with its link; the
+  account made from such a link now has `email_verified: false`. An application
+  there that insists on a verified address must stop doing so.
 - **The system tenant may have login domains** — the tenant whose accounts sign
   in to the console was refused them (`403 not_allowed`), although an
   organization may use the same accounts for its own applications. An operator

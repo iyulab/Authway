@@ -97,12 +97,8 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 	isAdminConsole, _ := c.Locals("is_admin_console").(bool)
 	if account, ok := c.Locals("actor_id").(uuid.UUID); ok && c.Locals("actor_type") == "console_user" {
 		by = Inviter{UserID: &account, Console: true}
-	} else if userIDStr := c.Locals("user_id"); userIDStr != nil {
-		parsed, err := uuid.Parse(userIDStr.(string))
-		if err != nil {
-			return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "invalid user ID")
-		}
-		by = Inviter{UserID: &parsed}
+	} else if person, ok := c.Locals("user_id").(uuid.UUID); ok {
+		by = Inviter{UserID: &person}
 	} else if !isAdminConsole && c.Locals("actor_type") != "service_client" {
 		return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "unauthorized - user_id required")
 	}

@@ -357,8 +357,19 @@ func (h *EmailHandler) ForgotPassword(c *fiber.Ctx) error {
 // when none was named), unless the account has had several lately. A mail that
 // could not be handed over is logged, not returned.
 func (h *EmailHandler) sendReset(c *fiber.Ctx, usr *user.User, requestedClient *client.Client) error {
+	_, err := h.mailReset(c, usr, requestedClient)
+	return err
+}
+
+// MailReset mails usr a password reset link at someone else's request, and
+// reports false when the account has had several lately.
+func (h *EmailHandler) MailReset(c *fiber.Ctx, usr *user.User) (bool, error) {
+	return h.mailReset(c, usr, nil)
+}
+
+func (h *EmailHandler) mailReset(c *fiber.Ctx, usr *user.User, requestedClient *client.Client) (bool, error) {
 	if !h.mayMail("reset", usr.ID) {
-		return nil
+		return false, nil
 	}
 
 	// The link opens where the application's sign-in does: the account was
@@ -367,14 +378,14 @@ func (h *EmailHandler) sendReset(c *fiber.Ctx, usr *user.User, requestedClient *
 	host := h.resetHost(c.Context(), requestedClient)
 	reset, err := h.emailRepo.CreatePasswordReset(usr.ID, host)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	link := maillink.ResetPassword(h.linkBase(host), reset.Token)
 	if err := h.emailSvc.SendPasswordResetEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), link); err != nil {
 		h.logger.Error("Failed to send reset email", zap.Error(err))
 	}
-	return nil
+	return true, nil
 }
 
 // mailAnswer is what a request for an emailed link (a password reset, a new

@@ -1,0 +1,69 @@
+{
+  "title": "People",
+  "address": "Email address to invite",
+  "application": "Application",
+  "invite": "Send invitation",
+  "makeLink": "Create invitation link",
+  "hint": "Opening the link in the email creates their account.",
+  "hintLink": "Create a link and hand it over yourself. Whoever opens it gets the account.",
+  "badAddress": "Check the email address.",
+  "exists": "This person is already here.",
+  "sent": "Invitation sent to {{email}}.",
+  "handOver": "Hand this link to {{email}}. It cannot be shown again once you leave this page.",
+  "link": "Invitation link",
+  "copy": "Copy",
+  "copied": "Copied.",
+  "find": "Find by name or email",
+  "state": {
+    "all": "All",
+    "active": "Active",
+    "invited": "Invited",
+    "suspended": "Suspended"
+  },
+  "count_one": "{{count}} person",
+  "count_other": "{{count}} people",
+  "manager": "Manager",
+  "you": "You",
+  "never": "Never signed in",
+  "lastSignIn": "Last sign-in {{date}}",
+  "until": "Valid until {{date}}",
+  "actsFor": "Manage {{name}}",
+  "resend": "Send the invitation again",
+  "newLink": "Create a new link",
+  "cancelInvitation": "Cancel the invitation",
+  "reset": "Send a password reset email",
+  "name": "Make a manager",
+  "unname": "Remove as manager",
+  "suspend": "Suspend",
+  "suspendNote": "Blocks signing in and ends current sessions",
+  "restore": "Lift the suspension",
+  "delete": "Delete",
+  "last": "The last manager cannot be changed",
+  "empty": "Nobody else is here yet. Invite the first person above.",
+  "none": "Nobody matches.",
+  "more": "Show more",
+  "loadFailed": "The list could not be loaded.",
+  "retry": "Try again",
+  "denied": "Only your company’s managers can use this page. Ask one of them if you need to.",
+  "ask": {
+    "delete": {
+      "title": "Delete the account of {{name}}?",
+      "body": "This cannot be undone. To block someone for a while, suspend them."
+    },
+    "suspend": {
+      "title": "Suspend {{name}}?",
+      "body": "They are signed out at once and cannot sign in again. You can lift it at any time."
+    },
+    "name": {
+      "title": "Make {{name}} a manager?",
+      "body": "They will be able to invite, suspend and delete people here, and choose managers."
+    },
+    "unname": {
+      "title": "Remove {{name}} as manager?",
+      "body": "They keep their account and lose only this page."
+    }
+  },
+  "signInAgain": "This change asks you to sign in again. Then do it once more.",
+  "no": "Cancel",
+  "done": "Done."
+}

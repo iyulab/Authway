@@ -44,7 +44,20 @@
     "suspendLabel": "{{email}} 정지",
     "lift": "정지 해제",
     "liftLabel": "{{email}} 의 정지 해제",
-    "delete": "삭제"
+    "delete": "삭제",
+    "nameManager": "사람 담당자로 지정",
+    "nameManagerLabel": "{{email}} 을(를) 사람 담당자로 지정",
+    "unnameManager": "사람 담당자 해제",
+    "unnameManagerLabel": "{{email}} 을(를) 사람 담당자에서 해제"
+  },
+  "peopleManager": "사람 담당자",
+  "managerConfirm": {
+    "nameTitle": "사람 담당자 지정",
+    "nameMessage": "\"{{email}}\" 을(를) 사람 담당자로 지정할까요? 로그인 화면의 «사람» 페이지에서 이 테넌트의 다른 사람을 초대·정지·삭제하고 담당자를 정할 수 있습니다. 이 콘솔의 권한은 생기지 않습니다.",
+    "name": "지정",
+    "removeTitle": "사람 담당자 해제",
+    "removeMessage": "\"{{email}}\" 을(를) 사람 담당자에서 해제할까요? 계정은 그대로이고 «사람» 페이지만 쓸 수 없게 됩니다.",
+    "remove": "해제"
   },
   "suspendConfirm": {
     "title": "사용자 정지",
@@ -65,7 +78,10 @@
     "suspensionFailed": "정지 상태를 바꾸지 못했습니다",
     "deleted": "사용자를 삭제했습니다",
     "deleteFailed": "삭제하지 못했습니다: {{reason}}",
-    "deleteFallback": "사용자를 삭제하지 못했습니다"
+    "deleteFallback": "사용자를 삭제하지 못했습니다",
+    "managerNamed": "사람 담당자로 지정했습니다",
+    "managerRemoved": "사람 담당자에서 해제했습니다",
+    "managerFailed": "사람 담당자를 바꾸지 못했습니다"
   },
   "form": {
     "modalTitle": "사용자 수정",
