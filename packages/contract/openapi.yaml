@@ -1465,11 +1465,31 @@ paths:
   /api/v1/email/verify:
     get:
       operationId: verifyEmail
+      description: >-
+        Proves the account's address with an emailed verification link. When
+        nobody had proved the address before and the account already has a way
+        to sign in (a password, a passkey, a provider account), whoever added
+        it may not be the owner of the mailbox: the answer is 409 with a reset
+        token, nothing changes, and the address is proved by choosing a new
+        password (resetPassword), which also removes the earlier ways in.
       parameters: [{ $ref: '#/components/parameters/Token' }]
       responses:
         '200': { $ref: '#/components/responses/Message' }
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: A new password has to be chosen first (code `password_reset_required`)
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    required: [reset_token]
+                    properties:
+                      reset_token:
+                        type: string
+                        description: A password reset token of this account, as the emailed reset link carries.
 
   /api/v1/email/forgot-password:
     post:

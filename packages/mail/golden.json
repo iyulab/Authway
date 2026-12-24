@@ -189,6 +189,18 @@
     "text": "🔔 How you sign in to your account changed\n\nA sign-in provider account was disconnected from your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
   },
   {
+    "name": "signinchange-earlier-ways",
+    "message": "signinchange",
+    "locale": "en",
+    "vars": {
+      "earlierWaysRemoved": true,
+      "organization": "Acme"
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eThe address of your account was confirmed for the first time, by signing in with an emailed link. Ways to sign in that were added before that (a password, passkeys, connected accounts) were removed.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nThe address of your account was confirmed for the first time, by signing in with an emailed link. Ways to sign in that were added before that (a password, passkeys, connected accounts) were removed.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
     "name": "signinchange-tricky",
     "message": "signinchange",
     "locale": "en",
@@ -391,6 +403,18 @@
     "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n로그인 제공자 계정의 연결이 해제되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
   },
   {
+    "name": "signinchange-earlier-ways",
+    "message": "signinchange",
+    "locale": "ko",
+    "vars": {
+      "earlierWaysRemoved": true,
+      "organization": "Acme"
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e메일 링크 로그인으로 계정의 이메일 주소가 처음 확인되었습니다. 그 전에 추가된 로그인 방법(비밀번호, 패스키, 연결된 계정)은 삭제되었습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n메일 링크 로그인으로 계정의 이메일 주소가 처음 확인되었습니다. 그 전에 추가된 로그인 방법(비밀번호, 패스키, 연결된 계정)은 삭제되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
     "name": "signinchange-tricky",
     "message": "signinchange",
     "locale": "ko",
@@ -593,6 +617,18 @@
     "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n로그인 제공자 계정의 연결이 해제되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
   },
   {
+    "name": "signinchange-earlier-ways",
+    "message": "signinchange",
+    "locale": "ko-KR,ko;q=0.9,en;q=0.8",
+    "vars": {
+      "earlierWaysRemoved": true,
+      "organization": "Acme"
+    },
+    "subject": "Authway - 로그인 방법이 바뀌었습니다 (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"ko\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 계정의 로그인 방법이 바뀌었습니다\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003e이 메일은 «Acme» 의 계정에 대한 것입니다.\u003c/p\u003e\n\n        \u003cp\u003e안녕하세요!\u003c/p\u003e\n        \u003cp\u003e메일 링크 로그인으로 계정의 이메일 주소가 처음 확인되었습니다. 그 전에 추가된 로그인 방법(비밀번호, 패스키, 연결된 계정)은 삭제되었습니다.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ 본인이 아니신가요?\u003c/strong\u003e\u003cbr\u003e\n            본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 계정의 로그인 방법이 바뀌었습니다\n\n이 메일은 «Acme» 의 계정에 대한 것입니다.\n\n메일 링크 로그인으로 계정의 이메일 주소가 처음 확인되었습니다. 그 전에 추가된 로그인 방법(비밀번호, 패스키, 연결된 계정)은 삭제되었습니다.\n\n⚠️ 본인이 아니신가요?\n본인이 한 변경이 아니라면 지금 바로 비밀번호를 재설정하고, 알아볼 수 없는 패스키나 연결된 계정을 삭제하세요.\n"
+  },
+  {
     "name": "signinchange-tricky",
     "message": "signinchange",
     "locale": "ko-KR,ko;q=0.9,en;q=0.8",
@@ -793,6 +829,18 @@
     "subject": "Authway - How you sign in changed",
     "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eA sign-in provider account was disconnected from your account.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
     "text": "🔔 How you sign in to your account changed\n\nA sign-in provider account was disconnected from your account.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
+  },
+  {
+    "name": "signinchange-earlier-ways",
+    "message": "signinchange",
+    "locale": "fr",
+    "vars": {
+      "earlierWaysRemoved": true,
+      "organization": "Acme"
+    },
+    "subject": "Authway - How you sign in changed (Acme)",
+    "html": "\u003c!DOCTYPE html\u003e\n\u003chtml lang=\"en\"\u003e\n\u003chead\u003e\n    \u003cmeta charset=\"UTF-8\"\u003e\n    \u003cmeta name=\"color-scheme\" content=\"light\"\u003e\n    \u003cmeta name=\"supported-color-schemes\" content=\"light\"\u003e\n    \u003cstyle\u003e\n        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .container { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n        h1 { color: #D97706; margin-bottom: 20px; }\n        .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 12px; margin: 20px 0; }\n        .message { background: #F9FAFB; border-left: 4px solid #D97706; padding: 12px; margin: 20px 0; white-space: pre-wrap; }\n        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }\n    \u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n    \u003cdiv class=\"container\"\u003e\n        \u003ch1\u003e🔔 How you sign in to your account changed\u003c/h1\u003e\n        \u003cp style=\"background:#EEF2FF;border-radius:4px;padding:10px 12px;color:#3730A3;\"\u003eThis message is about your account at «Acme».\u003c/p\u003e\n\n        \u003cp\u003eHello!\u003c/p\u003e\n        \u003cp\u003eThe address of your account was confirmed for the first time, by signing in with an emailed link. Ways to sign in that were added before that (a password, passkeys, connected accounts) were removed.\u003c/p\u003e\n        \n        \u003cdiv class=\"warning\"\u003e\n            \u003cstrong\u003e⚠️ Was this not you?\u003c/strong\u003e\u003cbr\u003e\n            If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n        \u003c/div\u003e\n\n    \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+    "text": "🔔 How you sign in to your account changed\n\nThis message is about your account at «Acme».\n\nThe address of your account was confirmed for the first time, by signing in with an emailed link. Ways to sign in that were added before that (a password, passkeys, connected accounts) were removed.\n\n⚠️ Was this not you?\nIf you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize.\n"
   },
   {
     "name": "signinchange-tricky",

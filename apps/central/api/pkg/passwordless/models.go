@@ -44,6 +44,10 @@ type MagicLink struct {
 	UsedAt       *time.Time `json:"used_at"`
 	ExpiresAt    time.Time  `json:"expires_at" gorm:"not null;index"`
 	CreatedAt    time.Time  `json:"created_at"`
+	// RemovedEarlierWays is set on a link that was just redeemed when it was
+	// the first proof of the account's address and ways in added before it
+	// were removed.
+	RemovedEarlierWays bool `json:"-" gorm:"-"`
 }
 
 // IsExpired checks if the magic link has expired

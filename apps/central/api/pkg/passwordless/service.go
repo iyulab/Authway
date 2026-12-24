@@ -61,7 +61,13 @@ type Service interface {
 	CleanupExpired() (int64, error)
 }
 
+// FirstProof hands an account whose address nobody had proved to the mailbox
+// that just proved it. It returns the account as it is afterwards and whether
+// ways in added before were removed. An error leaves the sign-in undone.
+type FirstProof func(u *user.User) (after *user.User, removed bool, err error)
+
 type service struct {
+	firstProof  FirstProof
 	db          *gorm.DB
 	userService user.Service
 	invitations InvitationGate
@@ -77,9 +83,11 @@ type service struct {
 // NewService wires the passwordless flow. invitations must not be nil — a nil
 // gate is treated as "provisioning denied" rather than "no policy", so a wiring
 // mistake fails closed instead of silently restoring self-registration. codes
-// seals each link's code at rest (the at-rest cipher).
-func NewService(db *gorm.DB, userService user.Service, invitations InvitationGate, emailSender EmailSender, logger *zap.Logger, frontendURL string, codes crypto.Cipher, organization func(tenantID uuid.UUID) string) Service {
+// seals each link's code at rest (the at-rest cipher). firstProof settles an
+// existing account whose address a link is the first to prove.
+func NewService(db *gorm.DB, userService user.Service, invitations InvitationGate, emailSender EmailSender, logger *zap.Logger, frontendURL string, codes crypto.Cipher, organization func(tenantID uuid.UUID) string, firstProof FirstProof) Service {
 	return &service{
+		firstProof:  firstProof,
 		db:          db,
 		userService: userService,
 		invitations: invitations,
@@ -182,10 +190,10 @@ func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress,
 	}
 	expiresAt := time.Now().Add(s.tokenExpiry)
 	tokenType := TokenTypeLogin
-	if existing, err := s.userService.GetByEmailAndTenant(tenantID, email); err == nil && !existing.Active {
-		// A suspended account could not sign in with the link; it is sent
+	if existing, err := s.userService.GetByEmailAndTenant(tenantID, email); err == nil && (!existing.Active || existing.IsAutomation()) {
+		// A suspended account, or one a program operates, could not sign in with the link; it is sent
 		// nothing, and the answer is the one every address gets.
-		s.logger.Warn("Magic link suppressed for a suspended account",
+		s.logger.Warn("Magic link suppressed for an account it could not sign in to",
 			zap.String("user_id", existing.ID.String()), zap.String("tenant_id", tenantID.String()))
 		return &MagicLinkResponse{
 			Message:   "Magic link sent to your email",
@@ -360,9 +368,13 @@ func (s *service) signIn(magicLink *MagicLink) (*MagicLink, *user.User, error) {
 		}
 		s.logger.Info("Created user via magic link", zap.String("user_id", u.ID.String()), zap.String("email", u.Email))
 	} else {
-		if !u.EmailVerified {
-			if err := s.markEmailVerified(u); err != nil {
-				return nil, nil, err
+		// An account the link cannot sign in to (the sign-in step refuses it)
+		// is left as it is.
+		if !u.EmailVerified && u.Active && !u.IsAutomation() {
+			// Whoever used the account until now may be someone else than the
+			// owner of the mailbox.
+			if u, magicLink.RemovedEarlierWays, err = s.firstProof(u); err != nil {
+				return nil, nil, fmt.Errorf("failed to hand the account to its mailbox: %w", err)
 			}
 		}
 		s.logger.Info("User authenticated via magic link", zap.String("user_id", u.ID.String()), zap.String("email", u.Email))

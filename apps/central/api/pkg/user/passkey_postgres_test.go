@@ -322,3 +322,28 @@ func TestPasskeys_ALoginDomainsPasskeyIsNoWayIn(t *testing.T) {
 		t.Fatalf("removing a login domain's passkey = %v, want it allowed", err)
 	}
 }
+
+// A person let in with a password that is replaced before their new passkey is
+// stored does not get to keep it.
+func TestPasskeyAdd_RefusesOneAddedWithReplacedCredentials(t *testing.T) {
+	db := setupPostgres(t)
+	svc, ts := newTestService(t, db)
+	keys := NewPasskeyService(db, zap.NewNop())
+	u := newAccount(t, svc, freshTenant(t, db, ts).ID, "correct-horse-9")
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, u.ID) })
+
+	key := newPasskey(u, "laptop")
+	key.AddedIn = u.CredentialState()
+	if err := keys.Add(key); err != nil {
+		t.Fatalf("Add with the account unchanged: %v", err)
+	}
+	withoutPassword(t, db, u)
+	late := newPasskey(u, "phone")
+	late.AddedIn = u.CredentialState()
+	if err := keys.Add(late); !errors.Is(err, ErrCredentialsChanged) {
+		t.Errorf("Add after the password went = %v, want ErrCredentialsChanged", err)
+	}
+	if kept, err := keys.List(u.ID); err != nil || len(kept) != 1 {
+		t.Errorf("%d passkeys (%v), want the first alone", len(kept), err)
+	}
+}

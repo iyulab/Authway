@@ -330,6 +330,10 @@ func (h *AuthHandler) verifySecondFactor(c *fiber.Ctx, phase string, verify func
 	if err != nil || u == nil {
 		return respondInvalidMFAChallenge(c)
 	}
+	if outdated(pending.Credentials, u) {
+		h.mfaStore.Delete(req.MFAChallenge)
+		return respondInvalidMFAChallenge(c)
+	}
 
 	valid, err := verify(pending.UserID, req.Code)
 	if err != nil || !valid {

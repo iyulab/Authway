@@ -181,6 +181,96 @@ func TestResetPassword_FirstProofRemovesWhatWasAddedBefore(t *testing.T) {
 	}
 }
 
+// A verification link proves the address at once only when nobody has a way in
+// from before. Otherwise its reader chooses a password first, and until they
+// do nothing about the account changes.
+func TestVerifyEmail_FirstProofOfAnAccountInUseAsksForAPassword(t *testing.T) {
+	for name, tc := range map[string]struct {
+		password, connected, proved bool
+		status                      int
+	}{
+		"nothing from before":       {status: 200},
+		"a password from before":    {password: true, status: 409},
+		"a provider account before": {connected: true, status: 409},
+		"already proved":            {password: true, connected: true, proved: true, status: 200},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, u, users, repo := resetFixture(t)
+			if tc.connected {
+				link(t, db, u)
+			}
+			change := map[string]any{"email_verified": tc.proved}
+			if !tc.password {
+				change["password_hash"] = ""
+			}
+			if err := db.Model(&user.User{}).Where("id = ?", u.ID).Updates(change).Error; err != nil {
+				t.Fatal(err)
+			}
+			verification, err := repo.CreateVerification(u.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ways := user.NewAddressProofs(db)
+			app := emailApp((&EmailHandler{emailRepo: repo, userSvc: users, hydraClient: loginEngine(t), validator: validator.New(), logger: zap.NewNop()}).ProvesAddressesFor(newTestRedisClient(t), ways))
+			res, err := app.Test(httptest.NewRequest("GET", "/api/v1/email/verify?token="+url.QueryEscape(verification.Token), nil), -1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body map[string]any
+			_ = json.NewDecoder(res.Body).Decode(&body)
+			if res.StatusCode != tc.status {
+				t.Fatalf("status %d %v, want %d", res.StatusCode, body, tc.status)
+			}
+			after, err := users.GetByID(u.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept, err := ways.InUse(u.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.EmailVerified != (tc.status == 200) || (after.PasswordHash != "") != tc.password || kept != tc.connected {
+				t.Errorf("verified %v, password %v, provider account %v", after.EmailVerified, after.PasswordHash != "", kept)
+			}
+			if tc.status != 409 {
+				return
+			}
+			token, _ := body["reset_token"].(string)
+			if body["code"] != "password_reset_required" || token == "" {
+				t.Fatalf("answered %v, want the token that chooses a password", body)
+			}
+			req := httptest.NewRequest("POST", "/api/v1/email/reset-password", strings.NewReader(`{"token":"`+token+`","new_password":"a new password 22"}`))
+			req.Header.Set("Content-Type", "application/json")
+			if res, err := app.Test(req, -1); err != nil || res.StatusCode != 200 {
+				t.Fatalf("reset: %v %v", res, err)
+			}
+			after, _ = users.GetByID(u.ID)
+			if kept, _ = ways.InUse(u.ID); !after.EmailVerified || kept || !users.VerifyPassword(after, "a new password 22") {
+				t.Errorf("after the reset: verified %v, provider account kept %v", after.EmailVerified, kept)
+			}
+		})
+	}
+}
+
+// A sign-in link that is the first proof lets its reader in and leaves nobody
+// else a way in.
+func TestFirstProofByLink_LeavesNoEarlierWayIn(t *testing.T) {
+	db, u, users, _ := resetFixture(t)
+	link(t, db, u)
+	ways := user.NewAddressProofs(db)
+	after, removed, err := FirstProofByLink(loginEngine(t), ways, users, zap.NewNop())(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := ways.InUse(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !removed || !after.EmailVerified || after.PasswordHash != "" || kept {
+		t.Errorf("removed %v, verified %v, password %v, provider account %v", removed, after.EmailVerified, after.PasswordHash != "", kept)
+	}
+}
+
 // The mail goes to the account the flow led to and to no other: a flow that
 // waits for none sends nothing. An account with a password is mailed a reset,
 // since whoever set the password had not proved the address.

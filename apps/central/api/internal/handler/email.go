@@ -199,14 +199,15 @@ func (h *EmailHandler) SendVerificationEmail(c *fiber.Ctx) error {
 		return apierror.Invalid(c, err)
 	}
 
-	// No mail for an account that is verified already or suspended; the answer
+	// No mail for an account that is verified already or suspended, or that a
+	// program operates (its address is its administrator's word); the answer
 	// is the same either way, so it says nothing about the account.
 	usr, _, err := h.resolveUserByEmail(req.ClientID, req.Email)
 	if errors.Is(err, errUnknownClient) {
 		return refuseUnknownClient(c)
 	}
 	answer := h.mailAnswer(verificationRequested, req.ClientID)
-	if err != nil || usr.EmailVerified || !usr.Active {
+	if err != nil || usr.EmailVerified || !usr.Active || usr.IsAutomation() {
 		return c.JSON(answer)
 	}
 	if err := h.sendVerification(c, usr); err != nil {
@@ -271,22 +272,43 @@ func (h *EmailHandler) VerifyEmail(c *fiber.Ctx) error {
 		return apierror.Refuse(c, http.StatusBadRequest, "token_expired", "Verification token has expired")
 	}
 
-	// Mark verification as verified
-	if err := h.emailRepo.MarkVerificationAsVerified(verification.ID); err != nil {
-		h.logger.Error("Failed to mark verification as verified", zap.Error(err))
+	// Sent before the account was suspended, or before it was a program's, the
+	// link changes nothing.
+	account, err := h.userSvc.GetByID(verification.UserID)
+	if err != nil || !account.Active || account.IsAutomation() {
+		return apierror.Refuse(c, http.StatusNotFound, "invalid_token", "Invalid or expired verification token")
+	}
+	unfinished := func(what string, err error) error {
+		h.logger.Error("Failed to verify an address", zap.String("step", what), zap.String("user_id", account.ID.String()), zap.Error(err))
 		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to verify email")
 	}
 
-	// Update user email_verified status
-	if err := h.userSvc.UpdateEmailVerified(verification.UserID, true); err != nil {
-		h.logger.Error("Failed to update user email verified status", zap.Error(err))
-		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to update user status")
+	// The first proof of an address someone already signs in to the account
+	// with: they may not be the owner of the mailbox, so the owner chooses a
+	// password, and the reset that sets it proves the address and removes the
+	// rest. Nothing changes until then, and the link stays usable.
+	choose, err := h.ways.NeedsNewPassword(account)
+	if err != nil {
+		return unfinished("reading how the account signs in", err)
+	}
+	if choose {
+		reset, err := h.emailRepo.CreatePasswordReset(account.ID, "")
+		if err != nil {
+			return unfinished("preparing the choice of a password", err)
+		}
+		return apierror.RefuseWith(c, http.StatusConflict, "password_reset_required",
+			"This account was used before its address was confirmed. Choose a new password to confirm the address.",
+			fiber.Map{"reset_token": reset.Token})
 	}
 
-	if verifiedUser, err := h.userSvc.GetByID(verification.UserID); err == nil {
-		h.logUserAudit(c, verifiedUser, audit.ActionUserEmailVerified, nil)
-	} else {
-		h.logger.Warn("Failed to load user for email_verified audit", zap.Error(err))
+	if !account.EmailVerified {
+		if err := handOver(h.hydraClient, h.logger, account.ID, h.ways.ClaimByLink); err != nil {
+			return unfinished("handing the account to its mailbox", err)
+		}
+		h.logUserAudit(c, account, audit.ActionUserEmailVerified, nil)
+	}
+	if err := h.emailRepo.MarkVerificationAsVerified(verification.ID); err != nil {
+		h.logger.Error("Failed to mark verification as verified", zap.Error(err))
 	}
 
 	return c.JSON(fiber.Map{
@@ -485,14 +507,12 @@ func (h *EmailHandler) ResetPassword(c *fiber.Ctx) error {
 	// The reset link reached the account's address: using it proves the
 	// address as a verification mail would.
 	// It is also the first proof: what was added to the account before may be
-	// someone else's, so sessions end first and the other ways in go. If that
-	// fails the link stays unused and the person can repeat the reset.
-	if resetUser != nil && !resetUser.EmailVerified {
-		err := h.endSessions(reset.UserID)
-		if err == nil {
-			err = h.ways.ClaimByReset(reset.UserID)
-		}
-		if err != nil {
+	// someone else's, so sessions end and the other ways in go. If that fails
+	// the link stays unused and the person can repeat the reset.
+	// A program's account is not the mailbox's to take: the password signs no
+	// one in to it, and its tickets stay.
+	if resetUser != nil && !resetUser.EmailVerified && !resetUser.IsAutomation() {
+		if err := handOver(h.hydraClient, h.logger, reset.UserID, h.ways.ClaimByReset); err != nil {
 			h.logger.Error("Failed to hand the account to its mailbox after a password reset", zap.String("user_id", reset.UserID.String()), zap.Error(err))
 			return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "The reset could not be finished. Open the link again.")
 		}

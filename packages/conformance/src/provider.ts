@@ -68,6 +68,8 @@ export interface LoginAttempt {
   rememberConsent?: boolean
   /** Further parameters of the token request that exchanges the code. */
   tokenParams?: Record<string, string>
+  /** Runs while the browser holds an answer it has not acted on: to the sign-in, to the consent, or the code. */
+  holding?: { at: 'sign-in' | 'consent' | 'code'; meanwhile: () => Promise<void> }
 }
 
 /** The provider's answer to an authorization request that must not show the user anything (`prompt=none`). */
@@ -867,6 +869,7 @@ export class Provider {
 
   /** From the authorization server's answer to an accepted login to tokens: consent if asked, then the code exchange. */
   private async finishAuthorization(attempt: LoginAttempt, afterLogin: string, status: number): Promise<LoginOutcome> {
+    if (attempt.holding?.at === 'sign-in') await attempt.holding.meanwhile()
     // After login the authorization server either answers the client or opens the consent screen.
     return this.fromConsentOn(attempt, await this.afterLogin(attempt.browser, afterLogin), status)
   }
@@ -900,6 +903,7 @@ export class Provider {
         if (!consentRes.ok) throw new Error(`Consent failed: ${consentRes.status} ${consentBody}`)
         afterConsent = (JSON.parse(consentBody) as { redirect_to: string }).redirect_to
       }
+      if (attempt.holding?.at === 'consent') await attempt.holding.meanwhile()
       next = await this.followUntil(browser, afterConsent, (u) => u.searchParams.has('code') || u.searchParams.has('error'))
       // The provider may end the request at the consent step instead of answering it.
       if (next.searchParams.has('error')) return { kind: 'rejected', status, body: next.toString() }
@@ -907,6 +911,7 @@ export class Provider {
     const code = next.searchParams.get('code')
     if (!code) throw new Error(`Authorization did not return a code: ${next}`)
 
+    if (attempt.holding?.at === 'code') await attempt.holding.meanwhile()
     const tokens = await this.exchangeCode(client, pkce, code, attempt.tokenParams)
     const info = await this.userinfo(tokens.access_token)
     if (info.status !== 200) throw new Error(`userinfo rejected a fresh token: ${info.status}`)

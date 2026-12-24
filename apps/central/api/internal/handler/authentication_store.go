@@ -3,11 +3,13 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/user"
 )
 
 // authenticationTTL bounds how long a recorded authentication is kept. A
@@ -81,6 +83,40 @@ func (s *AuthenticationStore) Lookup(sessionID string) (Authentication, bool) {
 	return Authentication{At: time.Unix(stored.At, 0), Methods: stored.Methods}, true
 }
 
+// credentialsKey names what one user's sign-ins in a session rest on. By user
+// too: another person signing in on the same browser does not replace it.
+func (s *AuthenticationStore) credentialsKey(sessionID, userID string) string {
+	return "session_credentials:" + sessionID + ":" + userID
+}
+
+// RecordCredentials notes the credentials u signed in to the session with (or
+// keeps it with, having just replaced them), for Outdated.
+func (s *AuthenticationStore) RecordCredentials(sessionID string, u *user.User) error {
+	if s == nil || s.store == nil || sessionID == "" {
+		return nil
+	}
+	return s.store.SetValue(context.Background(), s.credentialsKey(sessionID, u.ID.String()), u.CredentialState(), authenticationTTL)
+}
+
+// Outdated reports whether u's password was replaced, or their address first
+// proved, since they signed in to the session.
+//
+// Both end the user's sessions. But the authorization server opens a session,
+// and issues a code, only when the browser follows the answer to the login or
+// the consent: an answer held back until after the sessions ended would open
+// one that nothing ends. So the steps after a sign-in ask again. A session
+// nothing is recorded of is not outdated.
+func (s *AuthenticationStore) Outdated(sessionID string, u *user.User) (bool, error) {
+	if s == nil || s.store == nil || sessionID == "" {
+		return false, nil
+	}
+	state, ok, err := s.store.Value(context.Background(), s.credentialsKey(sessionID, u.ID.String()))
+	if err != nil {
+		return false, fmt.Errorf("failed to read what a session rests on: %w", err)
+	}
+	return ok && outdated(state, u), nil
+}
+
 // acceptAuthenticatedLogin accepts a login request for a user who has just
 // authenticated — by password, second factor, emailed link or social
 // provider — and records when and how (body.AMR) against the browser session.
@@ -89,7 +125,7 @@ func (s *AuthenticationStore) Lookup(sessionID string) (Authentication, bool) {
 //
 // clientID is the client the flow was for, "" when the request could not be
 // read first.
-func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, body *hydra.AcceptLoginRequest) (resp *hydra.LoginResponse, clientID string, err error) {
+func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, u *user.User, body *hydra.AcceptLoginRequest) (resp *hydra.LoginResponse, clientID string, err error) {
 	// The request can no longer be read once it has been accepted.
 	sessionID := ""
 	if req, err := hc.GetLoginRequest(challenge); err == nil {
@@ -97,6 +133,9 @@ func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, chal
 		if req.Client != nil {
 			clientID = req.Client.ClientID
 		}
+	}
+	if err := store.RecordCredentials(sessionID, u); err != nil {
+		return nil, clientID, fmt.Errorf("failed to record what a session rests on: %w", err)
 	}
 	resp, err = hc.AcceptLoginRequest(challenge, body)
 	if err == nil {

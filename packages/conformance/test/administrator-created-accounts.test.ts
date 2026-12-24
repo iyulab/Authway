@@ -281,6 +281,71 @@ describe.skipIf(!(await provider.offers('administrator_created_accounts')))('acc
     expect(actions).toContain('user.passkey_revoked')
   })
 
+  // Someone used the account — a ticket's session, and a passkey enrolled from
+  // it — before anybody proved its address. They may not be the owner of the
+  // mailbox, who must not end up sharing the account with them.
+  const usedBeforeProof = async (app: TestClient) => {
+    const { user } = (await (await create(undefined)).json()) as { user: Account }
+    const outcome = await provider.continueWithTicket(await provider.startLogin(app), await ticket(user.id, app.clientId))
+    if (outcome.kind !== 'code') throw new Error(`Signing in by ticket failed: ${JSON.stringify(outcome)}`)
+    const tokens = await provider.reauthorize(outcome.browser, await provider.accountClient(app))
+    const origin = new URL(((await (await fetch(`${config.api}/.well-known/authway-config`)).json()) as { auth_ui: string }).auth_ui).origin
+    const device = new PasskeyDevice(origin)
+    const call = (path: string, body?: unknown) =>
+      fetch(`${config.api}/api/v1/users/passkeys/register/${path}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    const { ceremony_id, options } = (await (await call('begin')).json()) as { ceremony_id: string; options: Parameters<PasskeyDevice['register']>[0] }
+    expect((await call('finish', { ceremony_id, name: 'Earlier', credential: device.register(options) })).status).toBe(201)
+    const passkeySignsIn = async () => (await provider.continueWithPasskey(await provider.startLogin(app), device)).kind === 'code'
+    expect(await passkeySignsIn()).toBe(true)
+    return { user, browser: outcome.browser, passkeySignsIn }
+  }
+  const post = (path: string, body: unknown) =>
+    fetch(`${config.api}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+  it('has the owner of the mailbox choose a password before an address in use counts as proved', async (ctx) => {
+    if (!(await provider.offers('passkeys'))) ctx.skip()
+    const { user, browser, passkeySignsIn } = await usedBeforeProof(client)
+    expect((await post('/api/v1/email/send-verification', { email: user.email, client_id: client.clientId })).status).toBe(200)
+    const link = await waitForLink(config.mailApi, user.email, '/verify-email')
+    const asked = await fetch(`${config.api}/api/v1/email/verify?token=${encodeURIComponent(link.searchParams.get('token')!)}`)
+    await conform('GET', '/api/v1/email/verify', asked.clone())
+    expect(asked.status, await asked.clone().text()).toBe(409)
+    const { code, reset_token } = (await asked.json()) as { code: string; reset_token: string }
+    expect(code).toBe('password_reset_required')
+    // Opening the link alone changes nothing.
+    expect(await passkeySignsIn()).toBe(true)
+
+    const password = `Chosen-${randomToken(8)}`
+    const reset = await post('/api/v1/email/reset-password', { token: reset_token, new_password: password })
+    expect(reset.status, await reset.clone().text()).toBe(200)
+    expect(await passkeySignsIn()).toBe(false)
+    expect(await provider.isSignedIn(browser, other)).toBe(false)
+    const own = await provider.login(client, { email: user.email, password })
+    if (own.kind !== 'code') throw new Error(`The new password does not sign in: ${JSON.stringify(own)}`)
+    expect(own.sub).toBe(user.id)
+    expect(decodeJwt(own.tokens.id_token!).email_verified).toBe(true)
+  })
+
+  it('leaves no earlier way in once an emailed sign-in link proves the address', async (ctx) => {
+    if (!(await provider.offers('passkeys')) || !(await provider.offers('magic_link'))) ctx.skip()
+    const app = await provider.createPublicClient({ signInMethods: ['email', 'magic_link'] })
+    try {
+      const { user, browser, passkeySignsIn } = await usedBeforeProof(app)
+      const outcome = await provider.continueWithMagicLink(await provider.startLogin(app), user.email)
+      if (outcome.kind !== 'code') throw new Error(`The link did not sign in: ${JSON.stringify(outcome)}`)
+      expect(outcome.sub).toBe(user.id)
+      expect(await passkeySignsIn()).toBe(false)
+      expect(await provider.isSignedIn(browser, other)).toBe(false)
+      expect(await provider.isSignedIn(outcome.browser, other)).toBe(true)
+    } finally {
+      await provider.deleteClient(app)
+    }
+  })
+
   it('refuses an account for an address that has one, and one of an unknown kind', async () => {
     const email = `conformance-${randomToken(6)}@example.test`
     expect((await create('person', email)).status).toBe(201)

@@ -12,6 +12,7 @@ import (
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/passwordless"
 	"authway/apps/central/api/pkg/user"
 
 	"github.com/gofiber/fiber/v2"
@@ -82,9 +83,42 @@ func (h *EmailHandler) ProvesAddressesFor(store ephemeral.Store, ways *user.Addr
 // endSessions ends every session of the account. Applications that could not
 // be told are logged: the sessions ended all the same.
 func (h *EmailHandler) endSessions(account uuid.UUID) error {
-	err := h.hydraClient.RevokeUserSessions(account.String())
+	return endEverySession(h.hydraClient, h.logger, account)
+}
+
+// FirstProofByLink settles an account whose address an emailed sign-in link is
+// the first to prove: its sessions end, then every way in added before goes.
+func FirstProofByLink(hc *hydra.Client, ways *user.AddressProofs, users user.Service, logger *zap.Logger) passwordless.FirstProof {
+	return func(u *user.User) (*user.User, bool, error) {
+		had, err := ways.NeedsNewPassword(u)
+		if err != nil {
+			return nil, false, err
+		}
+		if err := handOver(hc, logger, u.ID, ways.ClaimByLink); err != nil {
+			return nil, false, err
+		}
+		after, err := users.GetByID(u.ID)
+		return after, had, err
+	}
+}
+
+// handOver has claim take away what an account's former user left, with no
+// session open around it: one open before could add a way in while claim runs,
+// and one opened by a way in that claim then removed would outlive it.
+func handOver(hc *hydra.Client, logger *zap.Logger, account uuid.UUID, claim func(uuid.UUID) error) error {
+	if err := endEverySession(hc, logger, account); err != nil {
+		return err
+	}
+	if err := claim(account); err != nil {
+		return err
+	}
+	return endEverySession(hc, logger, account)
+}
+
+func endEverySession(hc *hydra.Client, logger *zap.Logger, account uuid.UUID) error {
+	err := hc.RevokeUserSessions(account.String())
 	if errors.Is(err, hydra.ErrApplicationsNotNotified) {
-		h.logger.Warn("Ended an account's sessions, but not every application was told", zap.String("user_id", account.String()), zap.Error(err))
+		logger.Warn("Ended an account's sessions, but not every application was told", zap.String("user_id", account.String()), zap.Error(err))
 		return nil
 	}
 	return err

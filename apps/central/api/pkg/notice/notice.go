@@ -52,6 +52,7 @@ var changes = map[audit.AuditAction]email.SignInChange{
 	audit.ActionUserMFADisabled:       email.ChangeTwoStepOff,
 	audit.ActionUserConnectionAdded:   email.ChangeConnectionAdded,
 	audit.ActionUserConnectionRemoved: email.ChangeConnectionRemoved,
+	audit.ActionUserEmailVerified:     email.ChangeEarlierWaysRemoved,
 }
 
 // FromAudit returns a function that sends the notice, if any, for an audit
@@ -72,6 +73,9 @@ func FromAudit(mailer Mailer, accounts Accounts, organization func(uuid.UUID) st
 			return
 		}
 		details := detailsOf(entry)
+		if change == email.ChangeEarlierWaysRemoved && details[audit.DetailEarlierWaysRemoved] != true {
+			return // the address was proved, and nothing else changed
+		}
 		if change == email.ChangePasswordChanged && details["first_password"] == true {
 			change = email.ChangePasswordAdded
 		}

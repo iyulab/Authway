@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/internal/hydra"
+	"authway/apps/central/api/pkg/user"
 )
 
 // GetLoginFlow tells the sign-in screen what to do with a login flow:
@@ -84,12 +85,62 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 // a flow already under way is ended here, at the login or the consent step.
 const clientTurnedOff = "This application is turned off."
 
+const signInAgain = "Sign in again."
+
+// endOutdated ends a session that rests on credentials its user no longer has,
+// and answers where its browser goes: the same request started again as one
+// that asks for a sign-in, or what reject answers where that cannot be.
+func (h *AuthHandler) endOutdated(sessionID string, u *user.User, requestURL string, reject func() (*hydra.LoginResponse, error)) (string, error) {
+	h.logger.Warn("Ending a session opened with credentials its user no longer has", zap.String("user_id", u.ID.String()))
+	if err := h.hydraClient.EndSession(sessionID); err != nil {
+		return "", err
+	}
+	if !asksForNoPrompt(requestURL) {
+		if restart, ok := askingForSignIn(requestURL); ok {
+			return restart, nil
+		}
+	}
+	resp, err := reject()
+	if err != nil {
+		return "", err
+	}
+	return resp.RedirectTo, nil
+}
+
+// consentOutdated ends a consent flow whose user is suspended, or replaced the
+// credentials they signed in to it with, since.
+func (h *AuthHandler) consentOutdated(challenge string, consentReq *hydra.ConsentRequest) (redirectTo string, ended bool, err error) {
+	id, err := uuid.Parse(consentReq.Subject)
+	if err != nil {
+		return "", false, nil // the steps that follow answer it
+	}
+	u, err := h.userService.GetByID(id)
+	if err != nil {
+		return "", false, nil
+	}
+	stale, err := h.authentications.Outdated(consentReq.LoginSessionID, u)
+	if err != nil {
+		return "", false, err
+	}
+	if !stale && u.Active {
+		return "", false, nil
+	}
+	redirectTo, err = h.endOutdated(consentReq.LoginSessionID, u, consentReq.RequestURL, func() (*hydra.LoginResponse, error) {
+		return h.hydraClient.RejectConsentRequest(challenge, "login_required", signInAgain)
+	})
+	return redirectTo, err == nil, err
+}
+
 // consentRefused ends a consent flow that is not to be granted, answering the
-// address the browser goes to: its client is turned off, or the request names
-// a resource server the client may not have. The login step refuses both
+// address the browser goes to: its user must sign in again (consentOutdated),
+// its client is turned off, or the request names a resource server the client
+// may not have. The login step refuses both
 // already; a flow that reached consent without the screen asking it is
 // refused here. ended=false when the consent may go on.
 func (h *AuthHandler) consentRefused(challenge string, consentReq *hydra.ConsentRequest) (redirectTo string, ended bool, err error) {
+	if redirectTo, ended, err := h.consentOutdated(challenge, consentReq); err != nil || ended {
+		return redirectTo, ended, err
+	}
 	if consentReq.Client == nil {
 		return "", false, nil
 	}
@@ -244,6 +295,17 @@ func (h *AuthHandler) skipLoginForm(ctx context.Context, flow string, loginReq *
 	// is given no session, and one it has anyway is not reused.
 	if sessionUser.IsAutomation() {
 		return clearSession("an automation account has no session")
+	}
+	if stale, err := h.authentications.Outdated(loginReq.SessionID, sessionUser); err != nil {
+		return nil, false, err
+	} else if stale {
+		redirectTo, err := h.endOutdated(loginReq.SessionID, sessionUser, loginReq.RequestURL, func() (*hydra.LoginResponse, error) {
+			return h.hydraClient.RejectLoginRequest(flow, "login_required", signInAgain)
+		})
+		if err != nil {
+			return nil, false, err
+		}
+		return fiber.Map{"next": nextRedirect, "redirect_to": redirectTo, "session_cleared": true}, true, nil
 	}
 	if sessionUser.TenantID != clientTenantID {
 		h.logger.Info("Session belongs to another tenant — showing the sign-in form",

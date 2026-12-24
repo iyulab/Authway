@@ -18,8 +18,10 @@ import (
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/delegation"
+	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/serviceclient"
+	"authway/apps/central/api/pkg/user"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -629,6 +631,19 @@ type TokenHook struct {
 	exchange *delegation.Exchanger
 	clients  ClientRegistrations
 	logger   *zap.Logger
+	// users and authentications refuse the first token of a sign-in that is
+	// outdated by then (RefusesOutdatedSignIns); nil refuses none.
+	users           user.Service
+	authentications *AuthenticationStore
+}
+
+// RefusesOutdatedSignIns has the hook refuse to exchange a code whose user was
+// suspended, or replaced the credentials they signed in with, before the
+// exchange (AuthenticationStore.Outdated). Refreshing needs no such check: the
+// refresh token ended with the session.
+func (h *TokenHook) RefusesOutdatedSignIns(users user.Service, store ephemeral.Store) *TokenHook {
+	h.users, h.authentications = users, NewAuthenticationStore(store)
+	return h
 }
 
 // NewTokenHook accepts calls that present one of keys in TokenHookHeader.
@@ -649,6 +664,13 @@ func NewTokenHook(keys []string, exchange *delegation.Exchanger, clients ClientR
 // tokenHookRequest is the part of the authorization server's hook call read
 // here.
 type tokenHookRequest struct {
+	Session struct {
+		IDToken struct {
+			Subject string `json:"subject"`
+		} `json:"id_token"`
+		// Extra is what Authway put into the access token (withSession).
+		Extra map[string]any `json:"extra"`
+	} `json:"session"`
 	Request struct {
 		ClientID   string                     `json:"client_id"`
 		GrantTypes []string                   `json:"grant_types"`
@@ -675,6 +697,9 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		h.logger.Warn("Token hook refused a token: the client's metadata document no longer vouches for it", zap.String("client_id", call.Request.ClientID))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
+	if h.outdatedSignIn(call) {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
 	if !slices.Contains(call.Request.GrantTypes, hydra.JWTBearerGrant) {
 		return c.SendStatus(fiber.StatusNoContent)
 	}
@@ -687,6 +712,34 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusForbidden)
 	}
 	return c.JSON(fiber.Map{"session": fiber.Map{"access_token": answer.Claims}})
+}
+
+// outdatedSignIn reports whether the call exchanges the code of a sign-in that
+// no longer counts (RefusesOutdatedSignIns).
+func (h *TokenHook) outdatedSignIn(call tokenHookRequest) bool {
+	if h.users == nil || slices.Contains(call.Request.GrantTypes, "refresh_token") {
+		return false
+	}
+	sessionID, _ := call.Session.Extra[sessionClaim].(string)
+	id, err := uuid.Parse(call.Session.IDToken.Subject)
+	if sessionID == "" || err != nil {
+		return false
+	}
+	u, err := h.users.GetByID(id)
+	if err != nil {
+		h.logger.Warn("Token hook refused a code: its user cannot be read", zap.String("user_id", id.String()), zap.Error(err))
+		return true
+	}
+	stale, err := h.authentications.Outdated(sessionID, u)
+	if err != nil {
+		h.logger.Error("Token hook refused a code", zap.Error(err))
+		return true
+	}
+	if stale || !u.Active {
+		h.logger.Warn("Token hook refused a code: the sign-in is outdated", zap.String("user_id", id.String()), zap.Bool("active", u.Active))
+		return true
+	}
+	return false
 }
 
 // clientToken adds the client's tenant to its own token. A token without it

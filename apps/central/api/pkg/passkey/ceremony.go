@@ -185,7 +185,8 @@ func (c *Ceremonies) BeginRegistration(ctx context.Context, u *user.User, displa
 
 // FinishRegistration checks the browser's answer — the credential as the
 // browser's toJSON() writes it — and stores the passkey under name. The answer
-// must be for a ceremony begun for u.
+// must be for a ceremony begun for u, whose password and proof of address are
+// still those u was read with.
 func (c *Ceremonies) FinishRegistration(ctx context.Context, u *user.User, ceremonyID string, answer []byte, name string) (*user.Passkey, error) {
 	session, err := c.recall(ctx, kindRegister, binding{UserID: u.ID, TenantID: u.TenantID, RP: c.rp}, ceremonyID)
 	if err != nil {
@@ -216,8 +217,11 @@ func (c *Ceremonies) FinishRegistration(ctx context.Context, u *user.User, cerem
 		Name:         cleanName(name),
 		RPID:         c.rp,
 		CreatedAt:    time.Now(),
+		AddedIn:      u.CredentialState(),
 	}
-	if err := c.passkeys.Add(p); err != nil {
+	if err := c.passkeys.Add(p); errors.Is(err, user.ErrCredentialsChanged) {
+		return nil, ErrCeremonyNotFound
+	} else if err != nil {
 		return nil, err
 	}
 	return p, nil

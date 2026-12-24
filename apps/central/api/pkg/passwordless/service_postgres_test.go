@@ -117,7 +117,14 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(db, userService, invService, sender, zap.NewNop(), "http://localhost:3001", cipher, tenantService.Name)
+	svc := NewService(db, userService, invService, sender, zap.NewNop(), "http://localhost:3001", cipher, tenantService.Name,
+		func(u *user.User) (*user.User, bool, error) {
+			if err := user.NewAddressProofs(db).ClaimByLink(u.ID); err != nil {
+				return nil, false, err
+			}
+			after, err := userService.GetByID(u.ID)
+			return after, u.PasswordHash != "", err
+		})
 	return &fixture{db: db, svc: svc, invitation: invService, tenant: tn, sender: sender}
 }
 
@@ -378,7 +385,7 @@ func TestVerifyMagicLink_IsSingleUse(t *testing.T) {
 func TestMayProvision_FailsClosed(t *testing.T) {
 	f := newFixture(t)
 	userService := user.NewService(f.db, zap.NewNop())
-	ungated := NewService(f.db, userService, nil, nil, zap.NewNop(), "http://localhost:3001", nil, nil).(*service)
+	ungated := NewService(f.db, userService, nil, nil, zap.NewNop(), "http://localhost:3001", nil, nil, nil).(*service)
 
 	if ungated.mayProvision(f.tenant.ID, "anyone@example.com") {
 		t.Error("a missing invitation gate must deny provisioning, not allow it")
@@ -403,11 +410,45 @@ func TestSendMagicLink_IsWrittenInTheLocaleOfTheRequest(t *testing.T) {
 	}
 }
 
-// failingVerification is a user service whose record of a proved address fails.
-type failingVerification struct{ user.Service }
-
-func (failingVerification) UpdateEmailVerified(uuid.UUID, bool) error {
-	return fmt.Errorf("database unavailable")
+// A link sent before the account was suspended, or to the address an
+// administrator gave a program's account, signs no one in: following it leaves
+// the account as it was, and a program's account is sent none.
+func TestVerifyMagicLink_LeavesAnAccountItCannotSignInTo(t *testing.T) {
+	f := newFixture(t)
+	users := user.NewService(f.db, zap.NewNop())
+	for name, change := range map[string]string{
+		"suspended": `UPDATE users SET active = false WHERE id = ?`,
+		"a program": `UPDATE users SET account_kind = 'automation' WHERE id = ?`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			email := fmt.Sprintf("kept-%s@example.com", uuid.New().String()[:8])
+			u, err := users.Create(f.tenant.ID, &user.CreateUserRequest{Email: email, Name: "Kept"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.db.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
+			if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+				t.Fatal(err)
+			}
+			token := f.lastToken(t)
+			if err := f.db.Exec(change, u.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := f.svc.VerifyMagicLink(token); err != nil {
+				t.Fatal(err)
+			}
+			if after, err := users.GetByID(u.ID); err != nil || after.EmailVerified {
+				t.Errorf("err %v, the address counts as proved: %v", err, err == nil && after.EmailVerified)
+			}
+			f.sender.lastLinkURL = ""
+			if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+				t.Fatal(err)
+			}
+			if f.sender.lastLinkURL != "" {
+				t.Error("another link was sent")
+			}
+		})
+	}
 }
 
 // A proved address is what makes an account the person's (an administrator's
@@ -431,7 +472,8 @@ func TestVerifyMagicLink_FailsWhenTheProvedAddressCannotBeRecorded(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(f.db, failingVerification{users}, f.invitation, f.sender, zap.NewNop(), "http://localhost:3001", cipher, func(uuid.UUID) string { return "" })
+	svc := NewService(f.db, users, f.invitation, f.sender, zap.NewNop(), "http://localhost:3001", cipher, func(uuid.UUID) string { return "" },
+		func(*user.User) (*user.User, bool, error) { return nil, false, errors.New("database unavailable") })
 	if _, err := svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}

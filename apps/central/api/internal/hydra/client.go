@@ -710,6 +710,11 @@ func (c *Client) RevokeUserSessions(subject string) error {
 	return nil
 }
 
+// EndSession ends one login session, telling the applications signed in on it.
+func (c *Client) EndSession(sessionID string) error {
+	return c.deleteSessions("login?sid=" + url.QueryEscape(sessionID))
+}
+
 // RevokeOtherSessions ends every session of a user except the one named, and
 // tells the applications that were signed in on the others. With keep empty
 // it is RevokeUserSessions: there is no session to tell apart.

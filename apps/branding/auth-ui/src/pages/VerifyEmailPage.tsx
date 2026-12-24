@@ -1,6 +1,6 @@
 import { problemMessage } from '../utils/problem'
 import { useEffect, useState } from 'react';
-import { useSearchParams, Link } from 'react-router';
+import { useNavigate, useSearchParams, Link } from 'react-router';
 import { CheckCircle2, XCircle, Loader2, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { contract } from '../utils/contract'
@@ -8,6 +8,7 @@ import { contract } from '../utils/contract'
 export default function VerifyEmailPage() {
   const { t } = useTranslation(['auth', 'common']);
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('');
   const token = searchParams.get('token');
@@ -28,6 +29,10 @@ export default function VerifyEmailPage() {
         if (response.ok) {
           setStatus('success');
           setMessage(t('auth:verifyEmail.success.message'));
+        } else if (data?.code === 'password_reset_required' && 'reset_token' in data) {
+          // The account was used before anyone proved its address: choosing a
+          // new password proves it and removes what was added before.
+          navigate(`/reset-password?${new URLSearchParams({ token: data.reset_token, first_proof: '1' })}`, { replace: true });
         } else {
           setStatus('error');
           setMessage(problemMessage(data, t('auth:verifyEmail.error.failed')));
@@ -39,7 +44,7 @@ export default function VerifyEmailPage() {
     };
 
     verifyEmail();
-  }, [token, t]);
+  }, [token, t, navigate]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-blue-50 to-indigo-100 p-4">

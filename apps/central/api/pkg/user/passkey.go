@@ -34,8 +34,11 @@ type Passkey struct {
 	Name string `gorm:"not null"`
 	// RPID is the login domain the passkey was made for, or "" for the
 	// deployment's own login screen. A passkey works only there.
-	RPID       string     `gorm:"column:rp_id;not null;default:''"`
-	CreatedAt  time.Time  `gorm:"not null"`
+	RPID      string    `gorm:"column:rp_id;not null;default:''"`
+	CreatedAt time.Time `gorm:"not null"`
+	// AddedIn, set on a passkey being added, is the account's CredentialState
+	// the person was let in to add it with: Add refuses it when that changed.
+	AddedIn    string     `gorm:"-"`
 	LastUsedAt *time.Time `gorm:"column:last_used_at"`
 }
 
@@ -64,12 +67,17 @@ var ErrPasskeyNotFound = errors.New("the account has no such passkey")
 // passkey in the tenant.
 var ErrPasskeyTaken = errors.New("this passkey is already registered")
 
+// ErrCredentialsChanged refuses a passkey added by someone who was let in with
+// credentials the account no longer has.
+var ErrCredentialsChanged = errors.New("the account's credentials changed")
+
 // PasskeyService keeps the passkeys of accounts.
 type PasskeyService interface {
 	// List returns the account's passkeys, oldest first.
 	List(userID uuid.UUID) ([]Passkey, error)
 	// Add stores a new passkey. ErrPasskeyTaken when the tenant already has a
-	// passkey with the credential id.
+	// passkey with the credential id, ErrCredentialsChanged when AddedIn is no
+	// longer the account's state.
 	Add(p *Passkey) error
 	// Remove deletes one of the account's passkeys. ErrPasskeyNotFound when the
 	// account has no such passkey; ErrLastSignInMethod when it would leave the
@@ -118,10 +126,26 @@ func (s *passkeyService) Add(p *Passkey) error {
 	if p.AAGUID == nil {
 		p.AAGUID = []byte{}
 	}
-	err := s.db.Create(p).Error
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if p.AddedIn != "" {
+			// Held until the passkey is stored: whoever takes the account over
+			// removes its passkeys, and must not miss this one.
+			var u User
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", p.UserID).First(&u).Error; err != nil {
+				return err
+			}
+			if u.CredentialState() != p.AddedIn {
+				return ErrCredentialsChanged
+			}
+		}
+		return tx.Create(p).Error
+	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return ErrPasskeyTaken
+	}
+	if errors.Is(err, ErrCredentialsChanged) {
+		return err
 	}
 	if err != nil {
 		return fmt.Errorf("failed to store passkey: %w", err)

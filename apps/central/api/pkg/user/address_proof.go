@@ -2,6 +2,7 @@ package user
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -33,6 +34,20 @@ func (p *AddressProofs) InUse(account uuid.UUID) (bool, error) {
 	return false, nil
 }
 
+// NeedsNewPassword reports whether a link that only proves the address must
+// lead to a new password first: nobody proved the address before, and the
+// account already has a way in that whoever used it until now knows or holds.
+// Proving the address alone would leave them that way in.
+func (p *AddressProofs) NeedsNewPassword(u *User) (bool, error) {
+	if u.EmailVerified {
+		return false, nil
+	}
+	if u.PasswordHash != "" {
+		return true, nil
+	}
+	return p.InUse(u.ID)
+}
+
 // handedOut ends, for one account, what lets someone act in it or for it
 // without its password: the ways in added to it, unused sign-in tickets, and
 // what its former user let applications do.
@@ -50,11 +65,25 @@ var handedOut = []string{
 // only that user could answer. The caller has replaced the password and ended
 // the account's sessions. An address already proved keeps everything.
 func (p *AddressProofs) ClaimByReset(account uuid.UUID) error {
+	return p.claim(account, nil)
+}
+
+// ClaimByLink does what ClaimByReset does for a mailed link that chooses no
+// password: a password set before the proof goes too. The person signs in with
+// a mailed link, or sets a password by a reset. The caller has ended the
+// account's sessions.
+func (p *AddressProofs) ClaimByLink(account uuid.UUID) error {
+	return p.claim(account, map[string]any{"password_hash": ""})
+}
+
+func (p *AddressProofs) claim(account uuid.UUID, also map[string]any) error {
+	changes := map[string]any{
+		"email_verified": true,
+		"totp_enabled":   false, "totp_secret": nil, "totp_verified_at": nil, "totp_last_step": nil, "recovery_codes": nil,
+	}
+	maps.Copy(changes, also)
 	return p.db.Transaction(func(tx *gorm.DB) error {
-		first := tx.Model(&User{}).Where("id = ? AND NOT email_verified", account).Updates(map[string]any{
-			"email_verified": true,
-			"totp_enabled":   false, "totp_secret": nil, "totp_verified_at": nil, "totp_last_step": nil, "recovery_codes": nil,
-		})
+		first := tx.Model(&User{}).Where("id = ? AND NOT email_verified", account).Updates(changes)
 		if first.Error != nil {
 			return fmt.Errorf("failed to mark the address proved: %w", first.Error)
 		}

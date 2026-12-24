@@ -7,8 +7,10 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/pkg/apierror"
+	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passwordless"
+	"authway/apps/central/api/pkg/user"
 	"authway/packages/mail"
 )
 
@@ -107,7 +109,16 @@ func (h *MagicLinkFlowHandler) Redeem(c *fiber.Ctx) error {
 		// Issued before links were tied to a login flow; there is nothing to sign in to.
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_link", "This sign-in link is no longer valid. Start again from the application.")
 	}
+	h.recordProof(c, link, u)
 	return h.auth.firstFactorPassed(c, link.LoginFlow, u, byEmailedLink, false)
+}
+
+// recordProof records a sign-in that was also the first proof of the account's
+// address and removed ways in added before it; the owner is told from there.
+func (h *MagicLinkFlowHandler) recordProof(c *fiber.Ctx, link *passwordless.MagicLink, u *user.User) {
+	if link.RemovedEarlierWays {
+		h.auth.logUserAudit(c, u, audit.ActionUserEmailVerified, map[string]any{audit.DetailEarlierWaysRemoved: true})
+	}
 }
 
 type magicLinkCodeRequest struct {
@@ -130,5 +141,6 @@ func (h *MagicLinkFlowHandler) RedeemCode(c *fiber.Ctx) error {
 		h.auth.logger.Warn("Sign-in code not redeemed", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_code", apierror.Message(err, "This code is not valid."))
 	}
+	h.recordProof(c, link, u)
 	return h.auth.firstFactorPassed(c, link.LoginFlow, u, byEmailedLink, false)
 }

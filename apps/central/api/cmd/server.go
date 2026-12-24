@@ -349,7 +349,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// early so the audit.Service is available to wire into write-path handlers
 	// below. Route registration still happens later once jwtAuth/adminAuth are
 	// constructed.
-	newFeatureServices := InitNewFeatureServices(db, zapLogger, userService, tenantService, mailer, auditService, cfg.App.FrontendURL, cfg.Security.AllowPrivateTargets, totpCipher, signInState)
+	addressProofs := user.NewAddressProofs(db)
+	newFeatureServices := InitNewFeatureServices(db, zapLogger, userService, tenantService, mailer, auditService, cfg.App.FrontendURL, cfg.Security.AllowPrivateTargets, totpCipher, signInState, handler.FirstProofByLink(hydraClient, addressProofs, userService, zapLogger))
 
 	serviceClientService := serviceclient.NewService(db, zapLogger, hydraClient)
 	serviceClientHandler := handler.NewServiceClientHandler(serviceClientService, zapLogger, newFeatureServices.AuditService)
@@ -418,7 +419,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler.RevokesSessionsWith(hydraClient)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
-	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).OpensScreensAt(loginDomains, mailLinks).ProvesAddressesFor(signInState, user.NewAddressProofs(db))
+	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).OpensScreensAt(loginDomains, mailLinks).ProvesAddressesFor(signInState, addressProofs)
 	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
 	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService)
 	mfaHandler := handler.NewMFAHandler(mfaService, userService, zapLogger, newFeatureServices.AuditService, hydraClient)
@@ -505,7 +506,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// The authorization server calls this before it issues a token. Served
 	// only when the deployment set the key the authorization server presents.
 	if len(cfg.Hydra.TokenHookKeys) > 0 {
-		app.Post("/internal/token-hook", handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).Hook)
+		app.Post("/internal/token-hook", handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).Hook)
 	}
 
 	// API routes

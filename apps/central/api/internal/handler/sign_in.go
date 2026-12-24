@@ -49,7 +49,7 @@ func newSignIn(hc *hydra.Client, users user.Service, logger *zap.Logger, store e
 		terms:           policy.Terms,
 		authentications: NewAuthenticationStore(store),
 		accepted:        NewAcceptedFlowStore(store),
-		pending:        NewMFAChallengeStore(store),
+		pending:         NewMFAChallengeStore(store),
 		owing:           NewTermsChallengeStore(store),
 	}
 }
@@ -121,9 +121,17 @@ func (s *signIn) afterFirstFactor(flow string, u *user.User, first signInMethod,
 		First:          first.audit,
 		Provider:       first.provider,
 		KeepSignedIn:   keepSignedIn,
+		Credentials:    u.CredentialState(),
 		CreatedAt:      time.Now(),
 	})
 	return signInStep{MFAChallenge: challenge}, nil
+}
+
+// outdated reports whether u's password changed, or its address was first
+// proved, since a sign-in was parked in state: whoever began it may no longer
+// have a way in. A sign-in parked before states were kept has none.
+func outdated(state string, u *user.User) bool {
+	return state != "" && state != u.CredentialState()
 }
 
 // replay answers a submit of a flow that was already accepted, for owner and
@@ -167,7 +175,19 @@ func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSign
 		// The other submit did not get the flow accepted; this one tries.
 	}
 	defer s.accepted.End(flow)
-	resp, clientID, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, &hydra.AcceptLoginRequest{
+	// What u proved themselves with may have been replaced, or the account
+	// suspended, while this sign-in was on its way.
+	now, err := s.users.GetByID(u.ID)
+	if err != nil {
+		return "", false, err
+	}
+	if err := admits(now, method); err != nil {
+		return "", false, err
+	}
+	if outdated(u.CredentialState(), now) {
+		return "", false, fmt.Errorf("%w: the account's credentials changed during the sign-in", hydra.ErrFlowExpired)
+	}
+	resp, clientID, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, now, &hydra.AcceptLoginRequest{
 		Subject:     u.ID.String(),
 		Remember:    !u.IsAutomation(),
 		RememberFor: int(s.sessions.lifetime(u.TenantID, keepSignedIn).Seconds()),

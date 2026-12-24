@@ -183,7 +183,7 @@ export default function ResetPasswordPage() {
               <Lock className="w-8 h-8 text-red-600" />
             </div>
             <h1 className="text-2xl font-bold text-gray-900 mb-2">{t('password:reset.title')}</h1>
-            <p className="text-gray-600">{t('password:reset.subtitle')}</p>
+            <p className="text-gray-600">{t(searchParams.has('first_proof') ? 'password:reset.firstProof' : 'password:reset.subtitle')}</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">

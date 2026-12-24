@@ -38,6 +38,8 @@ type passkeyOffer struct {
 	TenantID   uuid.UUID
 	Host       string
 	RedirectTo string
+	// Credentials is the account's CredentialState when the sign-in was accepted.
+	Credentials string
 }
 
 // PasskeyOfferStore keeps offers under a hash of the value handed to the
@@ -57,7 +59,7 @@ func (s *PasskeyOfferStore) key(offer string) string {
 func (s *PasskeyOfferStore) put(ctx context.Context, offer string, o passkeyOffer) error {
 	return s.store.Put(ctx, s.key(offer), map[string]string{
 		"flow": o.Flow, "user_id": o.UserID.String(), "tenant_id": o.TenantID.String(),
-		"host": o.Host, "redirect_to": o.RedirectTo,
+		"host": o.Host, "redirect_to": o.RedirectTo, "credentials": o.Credentials,
 	}, passkeyOfferTTL)
 }
 
@@ -83,7 +85,7 @@ func (s *PasskeyOfferStore) read(ctx context.Context, offer, flow string, take b
 	if err1 != nil || err2 != nil || fields["host"] == "" {
 		return nil, false
 	}
-	return &passkeyOffer{Flow: flow, UserID: userID, TenantID: tenantID, Host: fields["host"], RedirectTo: fields["redirect_to"]}, true
+	return &passkeyOffer{Flow: flow, UserID: userID, TenantID: tenantID, Host: fields["host"], RedirectTo: fields["redirect_to"], Credentials: fields["credentials"]}, true
 }
 
 // OffersHostPasskeys lets a sign-in at a login domain offer to make a passkey
@@ -133,7 +135,7 @@ func (h *AuthHandler) hostPasskeyOffer(c *fiber.Ctx, flow string, u *user.User, 
 	if err != nil {
 		return ""
 	}
-	if err := h.offers.put(c.UserContext(), offer, passkeyOffer{Flow: flow, UserID: u.ID, TenantID: u.TenantID, Host: host, RedirectTo: redirectTo}); err != nil {
+	if err := h.offers.put(c.UserContext(), offer, passkeyOffer{Flow: flow, UserID: u.ID, TenantID: u.TenantID, Host: host, RedirectTo: redirectTo, Credentials: u.CredentialState()}); err != nil {
 		h.logger.Warn("Could not keep a passkey offer", zap.Error(err))
 		return ""
 	}
@@ -157,7 +159,7 @@ func (h *AuthHandler) takeUpOffer(c *fiber.Ctx, offerValue string, take bool) (*
 		return nil, nil, nil
 	}
 	u, err := h.userService.GetByID(offer.UserID)
-	if err != nil || u.TenantID != offer.TenantID || !u.Active {
+	if err != nil || u.TenantID != offer.TenantID || !u.Active || outdated(offer.Credentials, u) {
 		refuse()
 		return nil, nil, nil
 	}

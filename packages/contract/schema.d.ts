@@ -1281,6 +1281,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Proves the account's address with an emailed verification link. When nobody had proved the address before and the account already has a way to sign in (a password, a passkey, a provider account), whoever added it may not be the owner of the mailbox: the answer is 409 with a reset token, nothing changes, and the address is proved by choosing a new password (resetPassword), which also removes the earlier ways in. */
         get: operations["verifyEmail"];
         put?: never;
         post?: never;
@@ -5685,6 +5686,18 @@ export interface operations {
             200: components["responses"]["Message"];
             400: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            /** @description A new password has to be chosen first (code `password_reset_required`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"] & {
+                        /** @description A password reset token of this account, as the emailed reset link carries. */
+                        reset_token: string;
+                    };
+                };
+            };
         };
     };
     forgotPassword: {

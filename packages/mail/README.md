@@ -37,7 +37,7 @@ locales/
 | `reset` | `link`, `organization` |
 | `invitation` | `link`, `inviterName`, `tenantName`, `message` |
 | `magiclink` | `link`, `organization`, `code`, `newUser` (boolean) |
-| `signinchange` | `organization`, `at` (UTC time, optional), `provider` (optional) and one boolean naming what changed: `passwordChanged`, `passwordAdded`, `passwordReset`, `passkeyAdded`, `passkeyRemoved`, `twoStepOn`, `twoStepOff`, `connectionAdded`, `connectionRemoved` |
+| `signinchange` | `organization`, `at` (UTC time, optional), `provider` (optional) and one boolean naming what changed: `passwordChanged`, `passwordAdded`, `passwordReset`, `passkeyAdded`, `passkeyRemoved`, `twoStepOn`, `twoStepOff`, `connectionAdded`, `connectionRemoved`, `earlierWaysRemoved` |
 
 `organization` names the tenant whose account a message is about, when the
 address may have accounts in several.

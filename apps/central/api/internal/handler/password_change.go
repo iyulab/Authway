@@ -72,6 +72,12 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 	if keep == "" {
 		ended = "all"
 	}
+	// The session kept goes on with the new password.
+	if changed, err := h.userService.GetByID(userID); err != nil {
+		h.logger.Warn("Password changed, but the session may have to sign in again", zap.Error(err))
+	} else if err := h.authentications.RecordCredentials(keep, changed); err != nil {
+		h.logger.Warn("Password changed, but the session may have to sign in again", zap.Error(err))
+	}
 	if h.hydraClient != nil {
 		if err := h.hydraClient.RevokeOtherSessions(userID.String(), keep); err != nil && !errors.Is(err, hydra.ErrApplicationsNotNotified) {
 			// The password is changed either way; say what did not happen.

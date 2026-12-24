@@ -25,7 +25,9 @@ type pendingMFALogin struct {
 	Provider       string // identity provider, when the first factor was one
 	KeepSignedIn   bool   // the user's choice at the first factor (SessionPolicy)
 	Attempts       int
-	CreatedAt      time.Time
+	// Credentials is the account's CredentialState when the first factor passed.
+	Credentials string
+	CreatedAt   time.Time
 }
 
 // maxMFAAttempts caps consecutive failed TOTP/recovery-code guesses against a
@@ -63,6 +65,7 @@ func (s *MFAChallengeStore) Set(challenge string, data *pendingMFALogin) {
 		"provider":        data.Provider,
 		"keep_signed_in":  flag(data.KeepSignedIn),
 		"attempts":        strconv.Itoa(data.Attempts),
+		"credentials":     data.Credentials,
 	}, mfaChallengeTTL)
 }
 
@@ -85,6 +88,7 @@ func (s *MFAChallengeStore) Get(challenge string) (*pendingMFALogin, bool) {
 		Provider:       vals["provider"],
 		KeepSignedIn:   vals["keep_signed_in"] == "1",
 		Attempts:       attempts,
+		Credentials:    vals["credentials"],
 	}, true
 }
 

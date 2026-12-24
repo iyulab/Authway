@@ -29,6 +29,27 @@
   address stayed after the reset, and with them whoever had added them. They
   are removed now, with unused sign-in tickets, delegations and the second
   factor; a reset for an address already proved removes nothing.
+- **An emailed link that first proves an address hands the account over too** —
+  a verification link and a sign-in link marked the address proved and left the
+  password, passkeys and provider accounts someone had added before. A
+  verification link of such an account now answers `409` with
+  `password_reset_required` and a `reset_token`: its reader chooses a new
+  password, which proves the address and removes the rest, and nothing changes
+  until they do. A sign-in link removes the earlier ways in, ends the account's
+  sessions and tells the owner by mail. Accounts nobody had used, and addresses
+  already proved, are unaffected. A login screen of your own has to follow the
+  `409` to its password reset page.
+- **A sign-in waiting for its second factor or the terms ends when the password
+  changes** — or when the account's address is first proved. It was begun with
+  what no longer signs in, and could be finished for ten more minutes.
+- **An answer held back does not outlive the password it rests on**: the
+  authorization server opens the session when the browser follows the answer to
+  a sign-in, so one followed only after the account's sessions had ended opened
+  another. The consent, a reuse of the session and the exchange of the code now
+  ask whether the password was replaced, the address first proved or the account
+  suspended since.
+- A mailed link leaves an account a program operates as it is: no verification
+  mail is sent for it, and a password reset does not end its tickets.
 - **An outage of the authorization server is not a refused token** — when a
   bearer token could not be checked, the administration API and the account API
   answered `401 unauthorized`, which tells a caller to throw the credential

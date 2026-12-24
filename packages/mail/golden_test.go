@@ -65,6 +65,7 @@ func goldenCases() []goldenCase {
 			goldenCase{"signinchange-two-step-off", "signinchange", locale, map[string]any{"organization": "Acme", "twoStepOff": true}},
 			goldenCase{"signinchange-connection", "signinchange", locale, map[string]any{"organization": "Acme", "at": "2026-11-18 10:32 UTC", "connectionAdded": true, "provider": "google"}},
 			goldenCase{"signinchange-connection-no-provider", "signinchange", locale, map[string]any{"connectionRemoved": true}},
+			goldenCase{"signinchange-earlier-ways", "signinchange", locale, map[string]any{"organization": "Acme", "earlierWaysRemoved": true}},
 			goldenCase{"signinchange-tricky", "signinchange", locale, map[string]any{"organization": tricky, "connectionAdded": true, "provider": tricky}},
 		)
 	}

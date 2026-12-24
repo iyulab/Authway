@@ -10,23 +10,25 @@ import (
 type AuditAction string
 
 const (
-	ActionUserCreated                   AuditAction = "user.created"
-	ActionUserUpdated                   AuditAction = "user.updated"
-	ActionUserDeleted                   AuditAction = "user.deleted"
-	ActionUserLogin                     AuditAction = "user.login"
-	ActionUserLoginFailed               AuditAction = "user.login_failed"
-	ActionUserLogout                    AuditAction = "user.logout"
-	ActionUserPasswordReset             AuditAction = "user.password_reset"
-	ActionUserPasswordChanged           AuditAction = "user.password_changed"
-	ActionUserConnectionAdded           AuditAction = "user.connection_added"
-	ActionUserConnectionRemoved         AuditAction = "user.connection_removed"
-	ActionUserPasskeyAdded              AuditAction = "user.passkey_added"
-	ActionUserSignInTicketIssued        AuditAction = "user.sign_in_ticket_issued"
-	ActionUserPasskeyRemoved            AuditAction = "user.passkey_removed"
-	ActionUserPasskeyRevoked            AuditAction = "user.passkey_revoked"
-	ActionUserMFAEnabled                AuditAction = "user.mfa_enabled"
-	ActionUserMFADisabled               AuditAction = "user.mfa_disabled"
-	ActionUserMFAFailed                 AuditAction = "user.mfa_failed"
+	ActionUserCreated            AuditAction = "user.created"
+	ActionUserUpdated            AuditAction = "user.updated"
+	ActionUserDeleted            AuditAction = "user.deleted"
+	ActionUserLogin              AuditAction = "user.login"
+	ActionUserLoginFailed        AuditAction = "user.login_failed"
+	ActionUserLogout             AuditAction = "user.logout"
+	ActionUserPasswordReset      AuditAction = "user.password_reset"
+	ActionUserPasswordChanged    AuditAction = "user.password_changed"
+	ActionUserConnectionAdded    AuditAction = "user.connection_added"
+	ActionUserConnectionRemoved  AuditAction = "user.connection_removed"
+	ActionUserPasskeyAdded       AuditAction = "user.passkey_added"
+	ActionUserSignInTicketIssued AuditAction = "user.sign_in_ticket_issued"
+	ActionUserPasskeyRemoved     AuditAction = "user.passkey_removed"
+	ActionUserPasskeyRevoked     AuditAction = "user.passkey_revoked"
+	ActionUserMFAEnabled         AuditAction = "user.mfa_enabled"
+	ActionUserMFADisabled        AuditAction = "user.mfa_disabled"
+	ActionUserMFAFailed          AuditAction = "user.mfa_failed"
+	// ActionUserEmailVerified is an account's address proved. Its details have
+	// DetailEarlierWaysRemoved when that removed ways in added before.
 	ActionUserEmailVerified             AuditAction = "user.email_verified"
 	ActionUserClaimsUpdated             AuditAction = "user.claims_updated"
 	ActionUserTermsAccepted             AuditAction = "user.terms_accepted"
@@ -72,6 +74,9 @@ const (
 	ActionSupportAccessStarted          AuditAction = "support_access.started"
 	ActionSupportAccessEnded            AuditAction = "support_access.ended"
 )
+
+// DetailEarlierWaysRemoved: see ActionUserEmailVerified.
+const DetailEarlierWaysRemoved = "earlier_ways_removed"
 
 // AuditSeverity represents the severity level of the audit event
 type AuditSeverity string

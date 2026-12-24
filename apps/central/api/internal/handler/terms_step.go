@@ -42,6 +42,8 @@ type pendingTerms struct {
 	// Reused marks a sign-in that reuses the browser's session: accepting it
 	// neither opens nor lengthens a session.
 	Reused bool
+	// Credentials is the account's CredentialState when the sign-in was parked.
+	Credentials string
 }
 
 func (p *pendingTerms) method() signInMethod {
@@ -73,6 +75,7 @@ func (s *TermsChallengeStore) Set(challenge string, p *pendingTerms) error {
 		"provider":        p.Provider,
 		"keep_signed_in":  flag(p.KeepSignedIn),
 		"reused":          flag(p.Reused),
+		"credentials":     p.Credentials,
 	}, termsChallengeTTL)
 }
 
@@ -97,6 +100,7 @@ func (s *TermsChallengeStore) Get(challenge, flow string) (*pendingTerms, bool) 
 		Provider:       vals["provider"],
 		KeepSignedIn:   vals["keep_signed_in"] == "1",
 		Reused:         vals["reused"] == "1",
+		Credentials:    vals["credentials"],
 	}, true
 }
 
@@ -139,7 +143,7 @@ func (s *signIn) proved(flow string, u *user.User, method signInMethod, keepSign
 	if len(due) > 0 {
 		return s.park(&pendingTerms{
 			HydraChallenge: flow, UserID: u.ID, Audit: method.audit, AMR: method.amr,
-			Provider: method.provider, KeepSignedIn: keepSignedIn,
+			Provider: method.provider, KeepSignedIn: keepSignedIn, Credentials: u.CredentialState(),
 		}, due)
 	}
 	redirectTo, replayed, err := s.accept(flow, u, method, keepSignedIn)
@@ -245,6 +249,10 @@ func (h *AuthHandler) AcceptTerms(c *fiber.Ctx) error {
 	if err != nil || u == nil {
 		return respondInvalidTermsChallenge(c)
 	}
+	if outdated(pending.Credentials, u) {
+		h.flows.owing.Delete(req.TermsChallenge)
+		return respondInvalidTermsChallenge(c)
+	}
 	loginReq, err := h.hydraClient.GetLoginRequest(flow)
 	if err != nil {
 		return respondFlowLookupError(c, err)
@@ -323,7 +331,7 @@ func (h *AuthHandler) sessionOwesTerms(flow string, loginReq *hydra.LoginRequest
 		}
 		return fiber.Map{"next": nextRedirect, "redirect_to": resp.RedirectTo}, true, nil
 	}
-	step, err := h.flows.park(&pendingTerms{HydraChallenge: flow, UserID: sessionUser.ID, AMR: amr, Reused: true}, due)
+	step, err := h.flows.park(&pendingTerms{HydraChallenge: flow, UserID: sessionUser.ID, AMR: amr, Reused: true, Credentials: sessionUser.CredentialState()}, due)
 	if err != nil {
 		return nil, false, err
 	}

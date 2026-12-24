@@ -86,6 +86,7 @@ func TestEveryChangeInHowAnAccountSignsInIsToldToItsOwner(t *testing.T) {
 		{audit.ActionUserMFADisabled, `{}`, email.ChangeTwoStepOff, ""},
 		{audit.ActionUserConnectionAdded, `{"provider":"google"}`, email.ChangeConnectionAdded, "google"},
 		{audit.ActionUserConnectionRemoved, `{"provider":"google"}`, email.ChangeConnectionRemoved, "google"},
+		{audit.ActionUserEmailVerified, `{"earlier_ways_removed":true}`, email.ChangeEarlierWaysRemoved, ""},
 	}
 	for _, c := range cases {
 		t.Run(string(c.action)+c.details, func(t *testing.T) {
@@ -116,6 +117,7 @@ func TestNothingIsToldForWhatIsNotAChangeOrDidNotHappen(t *testing.T) {
 
 	for name, entry := range map[string]audit.AuditLog{
 		"another action":    entryFor(u, audit.ActionUserLogin, `{}`),
+		"a proof alone":     entryFor(u, audit.ActionUserEmailVerified, `{}`),
 		"a failed attempt":  failed,
 		"no tenant":         noTenant,
 		"no account named":  notAnID,

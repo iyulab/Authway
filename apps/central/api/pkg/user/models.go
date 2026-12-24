@@ -1,6 +1,9 @@
 package user
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,6 +67,15 @@ func (u *User) IsAutomation() bool { return u.Kind == KindAutomation }
 // says how many it has.
 func (u *User) HasAWayIn(passkeys int) bool {
 	return u.PasswordHash != "" || passkeys > 0 || len(u.Identities) > 0 || u.EmailVerified
+}
+
+// CredentialState changes when the account's password does and when its
+// address is first proved, and is no other account's: a sign-in that waited
+// meanwhile for another step was begun with what no longer signs in. It is a
+// digest, to be compared only.
+func (u *User) CredentialState() string {
+	sum := sha256.Sum256([]byte(u.ID.String() + "\n" + strconv.FormatBool(u.EmailVerified) + "\n" + u.PasswordHash))
+	return hex.EncodeToString(sum[:])
 }
 
 // BeforeCreate sets UUID if not provided
@@ -142,11 +154,11 @@ type CreateUserRequest struct {
 // SignInTicket is a single-use, short-lived secret that signs one account in
 // to one client (see the sign-in ticket service). Only its hash is stored.
 type SignInTicket struct {
-	ID        uuid.UUID  `gorm:"type:uuid;primaryKey"`
-	UserID    uuid.UUID  `gorm:"type:uuid;not null"`
-	ClientID  string     `gorm:"not null"`
-	TokenHash string     `gorm:"not null"`
-	ExpiresAt time.Time  `gorm:"not null"`
+	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
+	UserID    uuid.UUID `gorm:"type:uuid;not null"`
+	ClientID  string    `gorm:"not null"`
+	TokenHash string    `gorm:"not null"`
+	ExpiresAt time.Time `gorm:"not null"`
 	UsedAt    *time.Time
 	CreatedAt time.Time
 }

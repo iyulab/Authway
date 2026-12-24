@@ -41,6 +41,7 @@ func InitNewFeatureServices(
 	webhookAllowPrivateTargets bool,
 	atRest crypto.Cipher,
 	counters ephemeral.Store,
+	firstProof passwordless.FirstProof,
 ) *NewFeatureServices {
 	auditHandler := audit.NewHandler(auditService, logger, tenant.DefaultAuditRetentionDays)
 
@@ -68,7 +69,7 @@ func InitNewFeatureServices(
 	}
 	// invitationService doubles as the passwordless invitation gate — magic-link
 	// provisioning is allowed only for an invited address (invitation-only).
-	passwordlessService := passwordless.NewService(db, userService, invitationService, passwordlessEmailAdapter, logger, frontendURL, atRest, tenantService.Name)
+	passwordlessService := passwordless.NewService(db, userService, invitationService, passwordlessEmailAdapter, logger, frontendURL, atRest, tenantService.Name, firstProof)
 
 	return &NewFeatureServices{
 		AuditService:        auditService,

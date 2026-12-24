@@ -236,7 +236,11 @@ email the account's address a link (a verification link, or a password reset
 when the account already has a password, since whoever set it had not proved the
 address), and the person then continues the same sign-in, which links the
 provider. An existing account whose address was never proved meets this once.
-To count the accounts it can concern:
+The same holds for every mailed link: the first one to prove an address leaves
+no way in that was added before it. A reset replaces the password, a
+verification link of an account in use leads to choosing one, and a sign-in
+link removes what there was; passkeys, provider accounts and open sessions go
+with it. To count the accounts it can concern:
 
 ```sql
 SELECT count(*) FROM users u

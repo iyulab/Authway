@@ -38,4 +38,7 @@ const (
 	ChangeTwoStepOff        SignInChange = "twoStepOff"
 	ChangeConnectionAdded   SignInChange = "connectionAdded"
 	ChangeConnectionRemoved SignInChange = "connectionRemoved"
+	// The mailbox proved an address nobody had proved: ways in added before
+	// were removed.
+	ChangeEarlierWaysRemoved SignInChange = "earlierWaysRemoved"
 )
