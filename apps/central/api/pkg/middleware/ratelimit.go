@@ -298,6 +298,34 @@ func MailRequestRateLimit(store ephemeral.Store) fiber.Handler {
 // ask to have issued in an hour.
 const DefaultM2MIssuePerHour = 60
 
+// AgentAccessRateLimit bounds how many requests for an agent's access one
+// address makes: each is a row, and a screen someone may be sent to.
+func AgentAccessRateLimit(store ephemeral.Store) fiber.Handler {
+	return RateLimit(RateLimitConfig{
+		Store:             store,
+		MaxAttempts:       20,
+		WindowDuration:    time.Hour,
+		BlockDuration:     time.Hour,
+		KeyPrefix:         "ratelimit:agent-access:",
+		SkipOnError:       true,
+		CountEveryRequest: true,
+	})
+}
+
+// AgentCollectRateLimit bounds how often one address asks how its requests
+// stand: several agents behind one address, each at the interval it was told.
+func AgentCollectRateLimit(store ephemeral.Store) fiber.Handler {
+	return RateLimit(RateLimitConfig{
+		Store:             store,
+		MaxAttempts:       120,
+		WindowDuration:    time.Minute,
+		BlockDuration:     time.Minute,
+		KeyPrefix:         "ratelimit:agent-collect:",
+		SkipOnError:       true,
+		CountEveryRequest: true,
+	})
+}
+
 // M2MIssueRateLimit bounds the requests one authenticated caller makes to issue
 // a machine-to-machine client. A tenant's backend issues them on a person's
 // action, far below the ceiling; each one is a client created in the

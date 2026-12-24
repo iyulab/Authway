@@ -17,6 +17,7 @@ import (
 	"authway/apps/central/api/internal/service/social"
 	"authway/apps/central/api/internal/telemetry"
 	"authway/apps/central/api/pkg/admin"
+	"authway/apps/central/api/pkg/agentaccess"
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
@@ -178,6 +179,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	userOptions := []user.Option{
 		user.PasswordMinLength(tenantService.PasswordMinLength),
 		user.OnCreated(func(u *user.User) {
+			if u.Recorded {
+				return
+			}
 			auditService.LogAsync(&audit.AuditEntry{
 				TenantID:     u.TenantID,
 				Action:       audit.ActionUserCreated,
@@ -367,6 +371,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	newFeatureServices := InitNewFeatureServices(db, zapLogger, userService, tenantService, mailer, auditService, cfg.App.FrontendURL, consoleURL, cfg.Security.AllowPrivateTargets, totpCipher, signInState, handler.FirstProofByLink(hydraClient, addressProofs, userService, zapLogger))
 
 	serviceClientService := serviceclient.NewService(db, zapLogger, hydraClient)
+	operated := serviceclient.NewOperated(db)
 	serviceClientHandler := handler.NewServiceClientHandler(serviceClientService, zapLogger, newFeatureServices.AuditService)
 
 	// Admin handler depends on audit.Service so auth failures surface in
@@ -437,7 +442,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	newFeatureServices.InvitationService.OpensLinksAt(loginDomains)
 	newFeatureServices.InvitationHandler.ChecksLinksWith(mailLinks)
 	authHandler.OffersHostPasskeys(handler.NewPasskeyOfferStore(signInState), passkeyService.List)
-	createdAccounts := handler.NewCreatedAccounts(userService, signInTickets, clientService, tenantService.GetTenantByID, passkeyCount, newFeatureServices.AuditService, zapLogger)
+	createdAccounts := handler.NewCreatedAccounts(userService, signInTickets, clientService, tenantService.GetTenantByID, passkeyCount, newFeatureServices.AuditService, zapLogger).KeepsOperators(operated, hydraClient)
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler.RevokesSessionsWith(hydraClient)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
@@ -533,7 +538,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// The authorization server calls this before it issues a token. Served
 	// only when the deployment set the key the authorization server presents.
 	if len(cfg.Hydra.TokenHookKeys) > 0 {
-		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState)
+		// A ticket is used up by the hook, so without one none is exchanged.
+		if exchanger != nil {
+			exchanger.ExchangesTickets(handler.NewTicketExchange(authHandler, signInTickets, clientService, zapLogger))
+		}
+		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesEndedAgents(operated)
 		if !cfg.TestAccounts.Enabled {
 			hook.RefusesTestAccounts(testAccounts.Has)
 		}
@@ -557,6 +566,14 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	}
 	if exchanger != nil {
 		capabilities.ExchangesDelegations()
+	}
+	agentScreen := ""
+	if urls := cfg.App.ConsoleURLs(); len(urls) > 0 {
+		agentScreen = urls[0]
+		capabilities.GivesAgentsAccess()
+	}
+	if exchanger.OffersTickets() {
+		capabilities.ExchangesTickets()
 	}
 	if exchanger.OffersApprovals() {
 		capabilities.TakesApprovalRequests()
@@ -669,18 +686,28 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Accepts either full admin auth or a scoped service_client credential —
 	// see admin.Handler.GetClientAuth and ClientHandler.createScoped.
-	clientCreateAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.clients:write")
+	clientCreateAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.clients:write", serviceclient.AgentClients)
+	// An agent changes the applications it registered, or with a permission of
+	// its own any of them (agentMayTouch); no other service credential does.
+	clientChangeAuth := adminHandler.GetAgentAuth(hydraClient, serviceClientService, serviceclient.AgentClients, serviceclient.AgentAllClients)
+	// Of accounts, an agent reaches those a program operates.
+	agentAccountsAuth := func(param string) fiber.Handler {
+		return serviceclient.AgentsReachOnly(param, func(id uuid.UUID) bool {
+			u, err := userService.GetByID(id)
+			return err == nil && u.IsAutomation()
+		})
+	}
 
 	// Client management routes (admin-only — config changes affect OAuth security posture)
 	v1.Post("/clients", clientCreateAuth, clientHandler.Create)
 	// Which clients the authorization server holds differently from Authway —
 	// read only; registered before /clients/:id so the name is not an id.
 	v1.Get("/clients/engine-drift", adminAuth, tenantscope.RequirePlatform(), clientHandler.EngineDrift)
-	v1.Get("/clients/:id", adminAuth, clientHandler.Get)
-	v1.Put("/clients/:id", adminAuth, clientHandler.Update)
-	v1.Delete("/clients/:id", adminAuth, clientHandler.Delete)
-	v1.Get("/clients", adminAuth, clientHandler.List)
-	v1.Post("/clients/:id/regenerate-secret", adminAuth, clientHandler.RegenerateSecret)
+	v1.Get("/clients/:id", clientChangeAuth, clientHandler.Get)
+	v1.Put("/clients/:id", clientChangeAuth, clientHandler.Update)
+	v1.Delete("/clients/:id", clientChangeAuth, clientHandler.Delete)
+	v1.Get("/clients", clientChangeAuth, clientHandler.List)
+	v1.Post("/clients/:id/regenerate-secret", clientChangeAuth, clientHandler.RegenerateSecret)
 
 	// Client Google OAuth configuration routes (admin-only)
 
@@ -691,9 +718,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// trusted party writes them: the admin API, or a tenant's service
 	// credential granted admin.claims:write (scoped to that tenant's users).
 	claimsHandler := claims.NewHandler(claimsService, userService, auditService, zapLogger)
-	claimsAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.claims:write")
-	v1.Get("/users/:id/claims", claimsAuth, claimsHandler.List)
-	v1.Patch("/users/:id/claims", claimsAuth, claimsHandler.Patch)
+	claimsAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.claims:write", serviceclient.AgentAccounts)
+	v1.Get("/users/:id/claims", claimsAuth, agentAccountsAuth("id"), claimsHandler.List)
+	v1.Patch("/users/:id/claims", claimsAuth, agentAccountsAuth("id"), claimsHandler.Patch)
 
 	// The documents a tenant's users accept at sign-in: the tenant's own
 	// business, so its service credential may keep them (admin.terms:write),
@@ -721,34 +748,38 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// product's own support console needs; deleting an account stays with the
 	// admin API.
 	usersReadAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.users:read")
-	usersWriteAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.users:write")
+	accountsReadAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.users:read", serviceclient.AgentAccounts)
+	usersWriteAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.users:write", serviceclient.AgentAccounts)
 	v1.Get("/delegations", adminAuth, delegationHandler.List)
 	v1.Delete("/delegations/:id", adminAuth, delegationHandler.Revoke)
-	v1.Get("/users", usersReadAuth, userHandler.List)
+	v1.Get("/users", accountsReadAuth, userHandler.List)
 	v1.Post("/users", usersWriteAuth, createdAccounts.Create)
-	v1.Post("/users/:id/sign-in-tickets", usersWriteAuth, createdAccounts.IssueTicket)
+	v1.Post("/users/:id/sign-in-tickets", usersWriteAuth, agentAccountsAuth("id"), createdAccounts.IssueTicket)
 	// An account's passkeys, for recovering from a lost device. Removing one
 	// can reopen the account to a sign-in ticket, so it is the admin API's
 	// alone, as deleting the account is.
 	v1.Get("/users/:id/passkeys", usersReadAuth, passkeyHandler.ListForAccount)
 	v1.Delete("/users/:id/passkeys/:passkey", adminAuth, passkeyHandler.RemoveForAccount)
 	v1.Post("/users/search", usersReadAuth, userHandler.Search)
-	v1.Get("/users/:id", usersReadAuth, userHandler.Get)
-	v1.Put("/users/:id", usersWriteAuth, userHandler.Update)
-	v1.Delete("/users/:id", adminAuth, userHandler.Delete)
+	v1.Get("/users/:id", accountsReadAuth, agentAccountsAuth("id"), userHandler.Get)
+	v1.Put("/users/:id", usersWriteAuth, agentAccountsAuth("id"), userHandler.Update)
+	v1.Delete("/users/:id", adminHandler.GetAgentAuth(hydraClient, serviceClientService, serviceclient.AgentAccounts), agentAccountsAuth("id"), userHandler.Delete)
 
 	// Groups of a tenant's people, told to its applications (dev-docs/groups.md).
 	groupsReadAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:read")
 	groupsWriteAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:write")
-	v1.Get("/groups", groupsReadAuth, groupHandler.List)
+	// An agent reads what groups there are and puts its accounts in them.
+	groupsNamedAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:read", serviceclient.AgentAccounts)
+	groupMemberAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:write", serviceclient.AgentAccounts)
+	v1.Get("/groups", groupsNamedAuth, groupHandler.List)
 	v1.Post("/groups", groupsWriteAuth, groupHandler.Create)
 	v1.Get("/groups/:id", groupsReadAuth, groupHandler.Get)
 	v1.Put("/groups/:id", groupsWriteAuth, groupHandler.Update)
 	v1.Delete("/groups/:id", groupsWriteAuth, groupHandler.Delete)
 	v1.Get("/groups/:id/members", groupsReadAuth, groupHandler.Members)
-	v1.Put("/groups/:id/members/:user", groupsWriteAuth, groupHandler.AddMember)
-	v1.Delete("/groups/:id/members/:user", groupsWriteAuth, groupHandler.RemoveMember)
-	v1.Get("/users/:id/groups", groupsReadAuth, groupHandler.OfUser)
+	v1.Put("/groups/:id/members/:user", groupMemberAuth, agentAccountsAuth("user"), groupHandler.AddMember)
+	v1.Delete("/groups/:id/members/:user", groupMemberAuth, agentAccountsAuth("user"), groupHandler.RemoveMember)
+	v1.Get("/users/:id/groups", groupsNamedAuth, agentAccountsAuth("id"), groupHandler.OfUser)
 
 	// Accounts for trying applications; nothing is there where they are off.
 	if cfg.TestAccounts.Enabled {
@@ -770,6 +801,23 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Post("/tenants/:id/service-clients", adminAuth, tenantscope.RequireOwnerOf("id"), serviceClientHandler.Create)
 	v1.Get("/tenants/:id/service-clients", adminAuth, tenantscope.RequireOwnerOf("id"), serviceClientHandler.List)
 	v1.Delete("/tenants/:id/service-clients/:service_client_id", adminAuth, tenantscope.RequireOwnerOf("id"), serviceClientHandler.Revoke)
+
+	// An agent asks for access to a tenant, and an owner decides on the console
+	// (dev-docs/agent-access.md). Without a console there is no such screen.
+	if agentScreen != "" {
+		agentAccessHandler := agentaccess.NewHandler(agentaccess.NewStore(db), serviceClientService, tenantService, func(id uuid.UUID) string {
+			u, err := userService.GetByID(id)
+			if err != nil {
+				return ""
+			}
+			return u.Email
+		}, auditService, agentScreen, zapLogger)
+		v1.Post("/agent-access-requests", ratelimitmw.AgentAccessRateLimit(signInState), agentAccessHandler.Ask)
+		v1.Post("/agent-access-requests/collect", ratelimitmw.AgentCollectRateLimit(signInState), agentAccessHandler.Collect)
+		v1.Get("/agent-access-requests/:id", adminAuth, agentAccessHandler.Get)
+		v1.Post("/agent-access-requests/:id/approve", adminAuth, agentAccessHandler.Approve)
+		v1.Post("/agent-access-requests/:id/refuse", adminAuth, agentAccessHandler.Refuse)
+	}
 
 	// What the tenant allows its service credential to issue as machine-to-machine
 	// clients — the APIs it may name, the scopes on each, and the limits. Only an

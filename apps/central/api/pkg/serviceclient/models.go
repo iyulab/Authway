@@ -22,8 +22,34 @@ type ServiceClient struct {
 	Name          string         `json:"name" gorm:"not null"`
 	GrantedScopes pq.StringArray `json:"granted_scopes" gorm:"type:text[];column:granted_scopes;not null;default:'{}'"`
 	RevokedAt     *time.Time     `json:"revoked_at" gorm:"column:revoked_at"`
-	CreatedAt     time.Time      `json:"created_at"`
+	// Kind is KindService, or KindAgent for one an owner of the tenant approved
+	// for an agent: that one has an end and ApprovedBy.
+	Kind       string     `json:"kind" gorm:"not null;default:service"`
+	ExpiresAt  *time.Time `json:"expires_at" gorm:"column:expires_at"`
+	ApprovedBy string     `json:"approved_by" gorm:"column:approved_by;not null;default:''"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
+
+const (
+	KindService = "service"
+	KindAgent   = "agent"
+)
+
+// What an agent may be allowed (dev-docs/agent-access.md). Apart from the
+// admin.* scopes: a route admits an agent only by naming one of these, and
+// then narrows what it reaches.
+const (
+	// AgentAccounts: accounts of the kind automation, and nothing about a
+	// person's.
+	AgentAccounts = "agent.accounts"
+	// AgentClients: register applications, and change those it registered.
+	AgentClients = "agent.clients"
+	// AgentAllClients: change any of the tenant's applications.
+	AgentAllClients = "agent.clients:all"
+)
+
+// AgentPermissions are all of them.
+var AgentPermissions = []string{AgentAccounts, AgentClients, AgentAllClients}
 
 // TableName pins the table name explicitly — GORM's pluralization of
 // "ServiceClient" already produces "service_clients", but every other model
@@ -42,6 +68,12 @@ func (sc *ServiceClient) BeforeCreate(tx *gorm.DB) error {
 // IsRevoked reports whether this credential has been revoked.
 func (sc *ServiceClient) IsRevoked() bool {
 	return sc.RevokedAt != nil
+}
+
+// Usable reports whether the credential is good at now: not revoked and not
+// past its end.
+func (sc *ServiceClient) Usable(now time.Time) bool {
+	return !sc.IsRevoked() && (sc.ExpiresAt == nil || now.Before(*sc.ExpiresAt))
 }
 
 // HasScope reports whether this credential was granted scope.

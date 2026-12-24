@@ -13,6 +13,7 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/middleware"
+	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/user"
@@ -30,6 +31,40 @@ type CreatedAccounts struct {
 	passkeys func(uuid.UUID) (int, error)
 	audit    audit.Service
 	logger   *zap.Logger
+	// operators keeps which agent operates an account; sessions ends what the
+	// one before signed in (KeepsOperators).
+	operators *serviceclient.Operated
+	sessions  sessionRevoker
+}
+
+// KeepsOperators has an account follow the agent that made it or last asked for
+// its ticket.
+func (h *CreatedAccounts) KeepsOperators(operators *serviceclient.Operated, sessions sessionRevoker) *CreatedAccounts {
+	h.operators, h.sessions = operators, sessions
+	return h
+}
+
+// operatedBy hands the account to who asks now: the agent of the request, or
+// uuid.Nil for an administrator. The sign-ins of the agent before end with it,
+// or they would last as long as the access of the next.
+func (h *CreatedAccounts) operatedBy(c *fiber.Ctx, u *user.User) error {
+	if h.operators == nil || !u.IsAutomation() {
+		return nil
+	}
+	by := uuid.Nil
+	if serviceclient.IsAgent(c) {
+		by, _ = c.Locals("service_client_id").(uuid.UUID)
+	}
+	another, err := h.operators.Another(c.UserContext(), u.ID, by)
+	if err != nil {
+		return err
+	}
+	if another {
+		if err := h.sessions.RevokeUserSessions(u.ID.String()); err != nil {
+			return err
+		}
+	}
+	return h.operators.By(c.UserContext(), u.ID, by)
 }
 
 func NewCreatedAccounts(users user.Service, tickets *user.Tickets, clients client.Service, tenants func(uuid.UUID) (*tenant.Tenant, error), passkeys func(uuid.UUID) (int, error), auditService audit.Service, logger *zap.Logger) *CreatedAccounts {
@@ -71,6 +106,10 @@ func (h *CreatedAccounts) Create(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_account_kind", "account_kind is person or automation")
 	}
 
+	if kind != user.KindAutomation && serviceclient.IsAgent(c) {
+		return apierror.Refuse(c, fiber.StatusForbidden, "insufficient_scope", "An agent creates accounts of the kind automation only")
+	}
+
 	t, err := h.tenants(tenantID)
 	if err != nil {
 		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "Tenant not found")
@@ -90,13 +129,21 @@ func (h *CreatedAccounts) Create(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusConflict, "user_exists", "An account with this address exists in the tenant")
 	}
 
-	created, err := h.users.Create(tenantID, &user.CreateUserRequest{Email: req.Email, Name: req.Name, Kind: kind})
+	created, err := h.users.Create(tenantID, &user.CreateUserRequest{Email: req.Email, Name: req.Name, Kind: kind, Recorded: h.audit != nil})
 	if err != nil {
 		if strings.Contains(err.Error(), "already exists") {
 			return apierror.Refuse(c, fiber.StatusConflict, "user_exists", "An account with this address exists in the tenant")
 		}
 		h.logger.Error("Failed to create an account", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "Failed to create the account")
+	}
+	if h.audit != nil {
+		entry := audit.EntryFromFiber(c, tenantID, audit.ActionUserCreated, "user", created.ID.String())
+		entry.Details["account_kind"] = created.Kind
+		h.audit.LogAsync(entry)
+	}
+	if err := h.operatedBy(c, created); err != nil {
+		h.logger.Error("Failed to keep which agent made an account", zap.String("user_id", created.ID.String()), zap.Error(err))
 	}
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"user": created.ToPublic()})
 }
@@ -146,6 +193,10 @@ func (h *CreatedAccounts) IssueTicket(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_client", "The client is turned off")
 	}
 
+	if err := h.operatedBy(c, u); err != nil {
+		h.logger.Error("Failed to hand an account to who asks for its ticket", zap.String("user_id", u.ID.String()), zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "Failed to issue the ticket")
+	}
 	ticket, expiresAt, err := h.tickets.Issue(u.ID, cl.ClientID)
 	if err != nil {
 		h.logger.Error("Failed to issue a sign-in ticket", zap.Error(err))

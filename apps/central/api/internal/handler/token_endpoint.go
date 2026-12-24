@@ -291,8 +291,33 @@ func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx, body []byte) []byte
 func (h *TokenEndpoint) exchange(c *fiber.Ctx) error {
 	form, _ := url.ParseQuery(string(c.Body()))
 	clientID := delegation.ClientFromRequest(c.Get(fiber.HeaderAuthorization), form)
+	if form.Get("subject_token_type") == delegation.TicketTokenType && h.exchanger.OffersTickets() {
+		return h.exchangeTicket(c, form, clientID)
+	}
 	prepared, refused := h.exchanger.Prepare(c.UserContext(), form, clientID)
-	return h.issue(c, prepared, refused, clientID, audit.ActionDelegationExchanged)
+	return h.issue(c, prepared, refused, clientID, h.recordsDelegation(c, prepared, clientID, audit.ActionDelegationExchanged))
+}
+
+// exchangeTicket answers the exchange of a sign-in ticket for an access token
+// of the account a program operates. A ticket is
+// 256 random bits, once and for two minutes: there is nothing to guess.
+func (h *TokenEndpoint) exchangeTicket(c *fiber.Ctx, form url.Values, clientID string) error {
+	prepared, ticket, refused := h.exchanger.PrepareTicket(c.UserContext(), form, clientID)
+	return h.issue(c, prepared, refused, clientID, func(refusal string) {
+		if h.audit == nil || ticket == nil {
+			return
+		}
+		entry := audit.EntryFromFiber(c, ticket.TenantID, audit.ActionUserTicketExchanged, "user", ticket.UserID.String())
+		entry.ActorType = "client"
+		entry.ActorID = nil
+		entry.ActorEmail = ""
+		entry.Details["client_id"] = clientID
+		if refusal != "" {
+			entry.Success = false
+			entry.ErrorMsg = refusal
+		}
+		h.audit.LogAsync(entry)
+	})
 }
 
 // approved answers a poll of an approval request (delegation.ApprovalGrant):
@@ -306,18 +331,15 @@ func (h *TokenEndpoint) approved(c *fiber.Ctx) error {
 	if refused != nil && (refused.Code == "authorization_pending" || refused.Code == "slow_down") {
 		return tokenError(c, refused.Status, refused.Code, refused.Description)
 	}
-	return h.issue(c, prepared, refused, clientID, audit.ActionApprovalExchanged)
+	return h.issue(c, prepared, refused, clientID, h.recordsDelegation(c, prepared, clientID, audit.ActionApprovalExchanged))
 }
 
 // issue sends a prepared assertion grant request to the authorization server
-// and answers in the shape of RFC 8693 section 2.2, recording action.
-func (h *TokenEndpoint) issue(c *fiber.Ctx, prepared *delegation.Exchanged, refused *delegation.OAuthError, clientID string, action audit.AuditAction) error {
+// and answers in the shape of RFC 8693 section 2.2. record is told how it
+// ended: "" when the token was issued, otherwise the refusal's code.
+func (h *TokenEndpoint) issue(c *fiber.Ctx, prepared *delegation.Exchanged, refused *delegation.OAuthError, clientID string, record func(refusal string)) error {
 	if refused != nil {
-		// A refusal of a delegation that exists is recorded against it;
-		// a handle that names none has nothing to record against.
-		if prepared != nil {
-			h.logExchange(c, action, prepared.Delegation, clientID, refused.Code)
-		}
+		record(refused.Code)
 		return tokenError(c, refused.Status, refused.Code, refused.Description)
 	}
 	status, headers, body, err := h.send(c, []byte(prepared.Form.Encode()))
@@ -334,7 +356,14 @@ func (h *TokenEndpoint) issue(c *fiber.Ctx, prepared *delegation.Exchanged, refu
 		if engineErr.Error == "invalid_grant" || engineErr.Error == "invalid_scope" {
 			h.exchanger.Forget(clientID)
 		}
-		h.logExchange(c, action, prepared.Delegation, clientID, engineErr.Error)
+		// The token hook refused: what stood when the request was read does not
+		// any more — revoked, or used by another request — and that is the
+		// grant's fault, not the client's.
+		if engineErr.Error == "access_denied" {
+			record("invalid_grant")
+			return tokenError(c, fiber.StatusBadRequest, "invalid_grant", "What is exchanged is no longer valid.")
+		}
+		record(engineErr.Error)
 		return h.relay(c, status, headers, body)
 	}
 	var issued map[string]any
@@ -343,10 +372,20 @@ func (h *TokenEndpoint) issue(c *fiber.Ctx, prepared *delegation.Exchanged, refu
 	}
 	issued["issued_token_type"] = delegation.AccessTokenType
 	delete(issued, "refresh_token")
-	h.logExchange(c, action, prepared.Delegation, clientID, "")
+	record("")
 	c.Set(fiber.HeaderCacheControl, "no-store")
 	c.Set(fiber.HeaderPragma, "no-cache")
 	return c.Status(fiber.StatusOK).JSON(issued)
+}
+
+// recordsDelegation records the exchange of a delegation as action. A handle
+// that names none has nothing to record against.
+func (h *TokenEndpoint) recordsDelegation(c *fiber.Ctx, prepared *delegation.Exchanged, clientID string, action audit.AuditAction) func(string) {
+	return func(refusal string) {
+		if prepared != nil {
+			h.logExchange(c, action, prepared.Delegation, clientID, refusal)
+		}
+	}
 }
 
 // logExchange records an exchange as action, failed when refused is the
@@ -638,6 +677,24 @@ type TokenHook struct {
 	// isTestAccount refuses test accounts' tokens (RefusesTestAccounts); nil
 	// refuses none.
 	isTestAccount func(ctx context.Context, id uuid.UUID) (bool, error)
+	// agents refuses what an agent holds once its access ended
+	// (RefusesEndedAgents); nil refuses none.
+	agents EndedAgents
+}
+
+// EndedAgents tells whether the access behind a token ended
+// (serviceclient.Operated).
+type EndedAgents interface {
+	ClientEnded(ctx context.Context, clientID string) (bool, error)
+	AccountEnded(ctx context.Context, userID uuid.UUID) (bool, error)
+}
+
+// RefusesEndedAgents has the hook issue nothing to an agent whose access was
+// ended or ran out, nor to the accounts it operates, a refreshed token
+// included: what it signed in must not outlive what it was allowed.
+func (h *TokenHook) RefusesEndedAgents(agents EndedAgents) *TokenHook {
+	h.agents = agents
+	return h
 }
 
 // RefusesTestAccounts has the hook issue nothing for a test account, a
@@ -698,6 +755,20 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 	var call tokenHookRequest
 	if err := json.Unmarshal(c.Body(), &call); err != nil {
 		return c.SendStatus(fiber.StatusBadRequest)
+	}
+	if h.agents != nil {
+		over, err := h.agents.ClientEnded(c.UserContext(), call.Request.ClientID)
+		if id, parsed := uuid.Parse(call.Session.IDToken.Subject); err == nil && !over && parsed == nil {
+			over, err = h.agents.AccountEnded(c.UserContext(), id)
+		}
+		if err != nil {
+			h.logger.Error("Token hook could not tell whether an agent's access ended", zap.Error(err))
+			return c.SendStatus(fiber.StatusInternalServerError)
+		}
+		if over {
+			h.logger.Warn("Token hook refused a token: the agent's access ended", zap.String("client_id", call.Request.ClientID), zap.String("subject", call.Session.IDToken.Subject))
+			return c.SendStatus(fiber.StatusForbidden)
+		}
 	}
 	if slices.Contains(call.Request.GrantTypes, grantTypeClientCredentials) && h.clients != nil {
 		return h.clientToken(c, call.Request.ClientID)

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenantscope"
 	"errors"
 	"strconv"
@@ -94,7 +95,11 @@ func (h *UserHandler) List(c *fiber.Ctx) error {
 
 	// If tenant_id is provided, filter by tenant
 	if named {
-		users, total, err = h.services.UserService.GetByTenant(tenantID, limit, offset)
+		list := h.services.UserService.GetByTenant
+		if serviceclient.IsAgent(c) {
+			list = h.services.UserService.AutomationByTenant
+		}
+		users, total, err = list(tenantID, limit, offset)
 		if err != nil {
 			h.logger.Error("Failed to list users by tenant", zap.Error(err), zap.String("tenant_id", tenantID.String()))
 			return fiber.NewError(fiber.StatusInternalServerError, "Failed to retrieve users")

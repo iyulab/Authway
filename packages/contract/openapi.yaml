@@ -2505,6 +2505,182 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
 
+  /api/v1/agent-access-requests:
+    post:
+      tags: [admin]
+      operationId: askAgentAccess
+      summary: An agent asks for access to a tenant
+      description: |
+        A program that builds or tests an application asks for a credential of
+        its own, and a person who owns the tenant approves it once, at
+        `approve_url`, after comparing `user_code` with what the agent shows.
+        The request names no tenant — the person picks one of theirs — and
+        gives nothing by itself. It waits ten minutes.
+
+        The permissions: `agent.accounts`, the tenant's accounts of the kind
+        `automation` and nobody else's (create, change, suspend and delete
+        them, their claims, their place in groups, sign-in tickets);
+        `agent.clients`, registering applications and changing and removing
+        those it registered; `agent.clients:all`, changing any application
+        of the tenant but Authway's own — of one it did not register, the
+        name, the description, scopes, audience, and addresses on localhost. Of an application an agent says its
+        name and description, addresses, grants, scopes, and an audience the
+        tenant's applications already name.
+
+        Offered when capabilities.agent_access is true.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, permissions]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80, description: 'Who asks, as the person reads it.' }
+                permissions: { type: array, minItems: 1, items: { $ref: '#/components/schemas/AgentPermission' } }
+                days: { type: integer, minimum: 1, maximum: 365, default: 90, description: How long the credential is good for. }
+      responses:
+        '201':
+          description: Asked — `request_secret` is shown this once
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_secret, user_code, approve_url, expires_in, interval]
+                properties:
+                  request_secret: { type: string, description: 'What the credential is collected with. Keep it; do not show it.' }
+                  user_code: { type: string, description: For the person to compare with what the screen shows. }
+                  approve_url: { type: string, format: uri }
+                  expires_in: { type: integer }
+                  interval: { type: integer, description: The least seconds between two asks how it stands. }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/v1/agent-access-requests/collect:
+    post:
+      tags: [admin]
+      operationId: collectAgentAccess
+      summary: How an agent's request stands, and its credential once approved
+      description: |
+        `waiting` until the person decides, then `refused`, or `approved` with
+        the credential — once: asked again it is `collected`. An approved
+        request is collected within ten minutes. The credential gets tokens
+        with the client_credentials grant and calls the administration API in
+        its tenant. A request that never was, or is past its end, is 404.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_secret]
+              properties:
+                request_secret: { type: string }
+      responses:
+        '200':
+          description: How it stands
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [waiting, approved, refused, collected] }
+                  credential:
+                    description: Only with `approved`.
+                    type: object
+                    required: [id, tenant_id, client_id, client_secret, permissions, expires_at]
+                    properties:
+                      id: { type: string }
+                      tenant_id: { type: string }
+                      client_id: { type: string }
+                      client_secret: { type: string }
+                      permissions: { type: array, items: { $ref: '#/components/schemas/AgentPermission' } }
+                      expires_at: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/v1/agent-access-requests/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getAgentAccessRequest
+      summary: What an agent asks for, for the person who decides
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentAccessRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/agent-access-requests/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      operationId: approveAgentAccess
+      summary: Give an agent access to a tenant
+      description: |
+        By an owner of the tenant. `permissions` and `days` are at most what
+        was asked. Approving `agent.accounts` turns the tenant's
+        `automation_accounts` setting on. A request decided before is
+        `409 already_decided`.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, permissions, days]
+              properties:
+                tenant_id: { type: string }
+                permissions: { type: array, minItems: 1, items: { $ref: '#/components/schemas/AgentPermission' } }
+                days: { type: integer, minimum: 1, maximum: 365 }
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentAccessRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/agent-access-requests/{id}/refuse:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      operationId: refuseAgentAccess
+      summary: Give an agent nothing
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: Refused
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentAccessRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
   /api/v1/groups:
     get:
       tags: [admin]
@@ -5109,7 +5285,20 @@ paths:
         its tenant allows such accounts; a `person` account only until it
         has a way in of its own: a password, a passkey, a provider account or
         a proved address (403 ticket_not_allowed). A suspended account
-        gets none (403 account_suspended). A provider may also accept a
+        gets none (403 account_suspended).
+
+        Where capabilities.ticket_exchange is true, the client may instead
+        exchange an `automation` account's ticket for an access token, with no
+        browser: at the token endpoint, `grant_type`
+        `urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token` the
+        ticket, `subject_token_type`
+        `urn:authway:params:oauth:token-type:sign-in-ticket`, the client's own
+        authentication (a public client its `client_id`) and optionally `scope`
+        and `audience` within what the client is registered for. The token is
+        good for at most five minutes, says `account_kind` `automation`, and
+        comes with no refresh token and no ID token.
+
+        A provider may also accept a
         credential scoped to the tenant (scope admin.users:write). Offered
         when capabilities.administrator_created_accounts is true.
       security: [{ adminKey: [] }]
@@ -6487,6 +6676,21 @@ components:
           type: object
           additionalProperties: true
 
+    AgentPermission:
+      type: string
+      enum: [agent.accounts, agent.clients, 'agent.clients:all']
+    AgentAccessRequest:
+      type: object
+      required: [id, name, user_code, permissions, days, status, created_at, expires_at]
+      properties:
+        id: { type: string }
+        name: { type: string, description: 'What the agent calls itself: a claim, not a proof.' }
+        user_code: { type: string }
+        permissions: { type: array, items: { $ref: '#/components/schemas/AgentPermission' } }
+        days: { type: integer }
+        status: { type: string, enum: [waiting, approved, refused, collected] }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
     ServiceClient:
       type: object
       required: [id, tenant_id, hydra_client_id, name, granted_scopes, created_at]
@@ -6496,6 +6700,9 @@ components:
         hydra_client_id: { type: string, description: The client_id the credential gets tokens with. }
         name: { type: string }
         granted_scopes: { type: array, items: { type: string } }
+        kind: { type: string, enum: [service, agent], description: '`agent` for one a person approved for an agent (/api/v1/agent-access-requests). Absent means service.' }
+        expires_at: { type: ['null', string], description: An agent's credential ends then. }
+        approved_by: { type: string, description: 'Who approved it, for an agent''s; empty otherwise.' }
         revoked_at: { type: ['null', string] }
         created_at: { type: string }
 
@@ -7089,6 +7296,17 @@ components:
             Where a person may sign up by themselves, they can do it with a
             password, by a link they ask for
             (POST /api/v1/login-flows/{flow}/sign-up). Absent means false.
+          type: boolean
+        agent_access:
+          description: |
+            An agent can ask for access to a tenant, and an owner approves it
+            on the console (/api/v1/agent-access-requests). Absent means false.
+          type: boolean
+        ticket_exchange:
+          description: |
+            A sign-in ticket of an account of the kind `automation` can be
+            exchanged for an access token at the token endpoint (see
+            issueSignInTicket). Absent means false.
           type: boolean
         test_accounts:
           description: |

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -122,6 +123,8 @@ type Exchanger struct {
 	approvals  *Approvals
 	verifier   ClientVerifier
 	approveURL string // the approval screen; ?request=<id> is added
+
+	tickets TicketAccounts // nil: sign-in tickets are not exchanged
 }
 
 // HandlesApprovals has the exchanger take approval requests (a client asks
@@ -248,24 +251,31 @@ func (x *Exchanger) Prepare(ctx context.Context, form url.Values, clientID strin
 // signs (naming the approval, when the token is bound to one), the scopes and
 // audiences, and the client's own authentication as it sent it.
 func (x *Exchanger) engineForm(d *Standing, clientID string, clientScopes, scopes, audiences []string, form url.Values, approvalID string) (url.Values, *OAuthError) {
+	about := map[string]any{"delegation_id": d.ID.String()}
+	if approvalID != "" {
+		about["approval_id"] = approvalID
+	}
+	return x.assertionForm(d.UserID, clientID, clientScopes, scopes, audiences, form, about)
+}
+
+// assertionForm builds the assertion grant request for a token of userID:
+// about is what the assertion says the token is issued on.
+func (x *Exchanger) assertionForm(userID uuid.UUID, clientID string, clientScopes, scopes, audiences []string, form url.Values, about map[string]any) (url.Values, *OAuthError) {
 	issuer := x.issuerBase + "/" + clientID
 	if err := x.ensureTrusted(issuer, clientID, clientScopes); err != nil {
 		return nil, refuse(503, "temporarily_unavailable", "The authorization server could not be prepared for the exchange.")
 	}
 	now := time.Now()
 	claims := jwt.MapClaims{
-		"iss":           issuer,
-		"sub":           d.UserID.String(),
-		"aud":           x.audience,
-		"azp":           clientID,
-		"delegation_id": d.ID.String(),
-		"jti":           uuid.NewString(),
-		"iat":           now.Unix(),
-		"exp":           now.Add(time.Minute).Unix(),
+		"iss": issuer,
+		"sub": userID.String(),
+		"aud": x.audience,
+		"azp": clientID,
+		"jti": uuid.NewString(),
+		"iat": now.Unix(),
+		"exp": now.Add(time.Minute).Unix(),
 	}
-	if approvalID != "" {
-		claims["approval_id"] = approvalID
-	}
+	maps.Copy(claims, about)
 	assertion, err := x.signer.Sign(claims)
 	if err != nil {
 		return nil, refuse(500, "server_error", "The exchange could not be signed.")
@@ -390,6 +400,9 @@ func (x *Exchanger) Judge(ctx context.Context, assertion, clientID string) HookA
 	iss, _ := claims["iss"].(string)
 	if azp == "" || azp != clientID || iss != x.issuerBase+"/"+clientID {
 		return HookAnswer{Refuse: "the assertion is not for this client"}
+	}
+	if _, ok := claims["ticket_id"]; ok {
+		return x.judgeTicket(ctx, claims, clientID)
 	}
 	id, err := uuid.Parse(fmt.Sprint(claims["delegation_id"]))
 	if err != nil {

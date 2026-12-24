@@ -14,6 +14,10 @@ type CapabilitiesHandler struct {
 	social *SocialHandler
 	// exchanges is whether a client can exchange a delegation (RFC 8693).
 	exchanges bool
+	// agents is whether an agent can ask for access to a tenant.
+	agents bool
+	// tickets is whether a sign-in ticket can be exchanged for an access token.
+	tickets bool
 	// approvals is whether a client can ask a user to approve an action.
 	approvals bool
 	// passkeys is whether users can sign in with, and register, passkeys.
@@ -52,6 +56,18 @@ func (h *CapabilitiesHandler) TakesApprovalRequests() *CapabilitiesHandler {
 // ExchangesDelegations reports token_exchange as offered.
 func (h *CapabilitiesHandler) ExchangesDelegations() *CapabilitiesHandler {
 	h.exchanges = true
+	return h
+}
+
+// GivesAgentsAccess reports agent_access as offered.
+func (h *CapabilitiesHandler) GivesAgentsAccess() *CapabilitiesHandler {
+	h.agents = true
+	return h
+}
+
+// ExchangesTickets reports ticket_exchange as offered.
+func (h *CapabilitiesHandler) ExchangesTickets() *CapabilitiesHandler {
+	h.tickets = true
 	return h
 }
 
@@ -104,6 +120,12 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //   - token_exchange: a client a user granted a delegation exchanges it at
 //     the token endpoint for an access token whose subject is the user and
 //     whose actor (act) is the client (RFC 8693)
+//   - agent_access: a program asks for access to a tenant and an owner
+//     approves it once on the console, for a time
+//     (/api/v1/agent-access-requests)
+//   - ticket_exchange: a sign-in ticket of an account a program operates is
+//     exchanged at the token endpoint for an access token, without a browser
+//     (RFC 8693)
 //   - approval_requests: a client acting for a user asks them to approve one
 //     action while they are away (POST /oauth2/approval-requests); the user
 //     answers on the approval screen, and the client polls the token endpoint
@@ -142,6 +164,8 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"login_domains":                  true,
 		"test_accounts":                  h.testAccounts,
 		"token_exchange":                 h.exchanges,
+		"agent_access":                   h.agents,
+		"ticket_exchange":                h.tickets,
 		"approval_requests":              h.approvals,
 		"passkeys":                       h.passkeys,
 		"breached_password_check":        h.breachedPasswords,

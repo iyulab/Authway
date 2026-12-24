@@ -32,6 +32,9 @@ type Client struct {
 	// tenant (see EnsureAccountClient, EnsureConsoleClient). The
 	// administration API refuses to change or delete it.
 	System bool `json:"-" gorm:"column:is_system;not null;default:false"`
+	// RegisteredBy is the service credential that registered the client, when
+	// one did: an agent may change those it registered.
+	RegisteredBy *uuid.UUID `json:"-" gorm:"column:registered_by;type:uuid"`
 	// EngineRemovalPending marks a deleted client whose removal did not reach
 	// the authorization server; reconciliation removes it there and clears it.
 	EngineRemovalPending bool `json:"-" gorm:"column:engine_removal_pending;not null;default:false"`
@@ -322,8 +325,11 @@ func (c *Client) ToPublic() PublicClient {
 type CreateClientRequest struct {
 	// System and SystemKind are set only by Authway itself (the Ensure…Client
 	// functions); a request body cannot carry them.
-	System     bool   `json:"-"`
-	SystemKind string `json:"-"`
+	System bool `json:"-"`
+	// RegisteredBy: see Client. Set by the handler from the caller's
+	// credential, never read from a request.
+	RegisteredBy *uuid.UUID `json:"-"`
+	SystemKind   string     `json:"-"`
 	// FromMetadataDocument is set only by pkg/clientdoc: the client_id is the
 	// address of the client's metadata document, a form no request body may
 	// choose.
@@ -456,6 +462,41 @@ type ScopedCreateClientRequest struct {
 	BackChannelLogoutURI string   `json:"backchannel_logout_uri"`
 	InitiateLoginURI     string   `json:"initiate_login_uri"`
 	ClientURI            string   `json:"client_uri"`
+}
+
+// AgentCreateClientRequest is what an agent registers an application with
+// (dev-docs/agent-access.md): what any service credential may say, and which
+// of the APIs the tenant's applications already name it is for.
+type AgentCreateClientRequest struct {
+	ScopedCreateClientRequest
+	PostLogoutRedirectURIs []string `json:"post_logout_redirect_uris" validate:"omitempty,dive,url"`
+	Audience               []string `json:"audience"`
+}
+
+// AgentUpdateClientRequest is what an agent may change of one: no provider
+// credentials, no keys, not whether the client is public or on, and not
+// whether people are asked for their consent.
+type AgentUpdateClientRequest struct {
+	Name                   string   `json:"name"`
+	Description            *string  `json:"description"`
+	RedirectURIs           []string `json:"redirect_uris" validate:"omitempty,min=1"`
+	PostLogoutRedirectURIs []string `json:"post_logout_redirect_uris" validate:"omitempty,dive,url"`
+	AllowedOrigins         []string `json:"allowed_origins" validate:"omitempty,dive,url"`
+	GrantTypes             []string `json:"grant_types" validate:"omitempty,min=1,dive,oneof=authorization_code refresh_token urn:ietf:params:oauth:grant-type:device_code"`
+	Scopes                 []string `json:"scopes" validate:"omitempty,min=1"`
+	Audience               []string `json:"audience"`
+	BackChannelLogoutURI   *string  `json:"backchannel_logout_uri"`
+	InitiateLoginURI       *string  `json:"initiate_login_uri"`
+	ClientURI              *string  `json:"client_uri"`
+}
+
+// ToUpdateClientRequest is the change as the service takes it.
+func (r *AgentUpdateClientRequest) ToUpdateClientRequest() *UpdateClientRequest {
+	return &UpdateClientRequest{
+		Name: r.Name, Description: r.Description, RedirectURIs: r.RedirectURIs, PostLogoutRedirectURIs: r.PostLogoutRedirectURIs,
+		AllowedOrigins: r.AllowedOrigins, GrantTypes: r.GrantTypes, Scopes: r.Scopes, Audience: r.Audience,
+		BackChannelLogoutURI: r.BackChannelLogoutURI, InitiateLoginURI: r.InitiateLoginURI, ClientURI: r.ClientURI,
+	}
 }
 
 // ToCreateClientRequest maps the whitelisted fields into the full request

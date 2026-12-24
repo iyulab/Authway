@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -77,6 +79,9 @@ type Service interface {
 	// tenant + scope mapping. ClientCredentials.ClientSecret is returned
 	// exactly once — it is never stored by this service.
 	Create(tenantID uuid.UUID, req *CreateServiceClientRequest) (*ServiceClient, *ClientCredentials, error)
+	// CreateAgent issues the credential an owner of the tenant approved for an
+	// agent, good until ends.
+	CreateAgent(tenantID uuid.UUID, name string, permissions []string, ends time.Time, approvedBy string) (*ServiceClient, *ClientCredentials, error)
 	// GetByHydraClientID looks up the tenant/scope mapping for a Hydra
 	// client_id extracted from a validated introspection response. Used by
 	// the scoped-service-auth middleware path.
@@ -121,7 +126,24 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateServiceClientRequest) (*
 			return nil, nil, fmt.Errorf("%w: %q", ErrScopeNotAllowed, scope)
 		}
 	}
+	return s.issue(&ServiceClient{TenantID: tenantID, Name: req.Name, GrantedScopes: req.Scopes, Kind: KindService})
+}
 
+func (s *service) CreateAgent(tenantID uuid.UUID, name string, permissions []string, ends time.Time, approvedBy string) (*ServiceClient, *ClientCredentials, error) {
+	if len(permissions) == 0 {
+		return nil, nil, ErrScopeNotAllowed
+	}
+	for _, p := range permissions {
+		if !slices.Contains(AgentPermissions, p) {
+			return nil, nil, fmt.Errorf("%w: %q", ErrScopeNotAllowed, p)
+		}
+	}
+	return s.issue(&ServiceClient{TenantID: tenantID, Name: name, GrantedScopes: permissions, Kind: KindAgent, ExpiresAt: &ends, ApprovedBy: approvedBy})
+}
+
+// issue registers sc with new credentials and stores it.
+func (s *service) issue(sc *ServiceClient) (*ServiceClient, *ClientCredentials, error) {
+	tenantID := sc.TenantID
 	var tenantExists bool
 	if err := s.db.Raw("SELECT EXISTS(SELECT 1 FROM tenants WHERE id = ? AND active = true)", tenantID).Scan(&tenantExists).Error; err != nil {
 		return nil, nil, fmt.Errorf("failed to verify tenant: %w", err)
@@ -139,12 +161,7 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateServiceClientRequest) (*
 		return nil, nil, err
 	}
 
-	sc := &ServiceClient{
-		TenantID:      tenantID,
-		HydraClientID: clientID,
-		Name:          req.Name,
-		GrantedScopes: req.Scopes,
-	}
+	sc.HydraClientID = clientID
 	if err := s.db.Create(sc).Error; err != nil {
 		return nil, nil, fmt.Errorf("failed to create service client: %w", err)
 	}
@@ -152,10 +169,10 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateServiceClientRequest) (*
 	_, err = s.hydraClient.CreateOAuth2Client(&hydra.OAuth2Client{
 		ClientID:                clientID,
 		ClientSecret:            clientSecret,
-		ClientName:              req.Name,
+		ClientName:              sc.Name,
 		GrantTypes:              []string{"client_credentials"},
 		ResponseTypes:           []string{},
-		Scope:                   strings.Join(req.Scopes, " "),
+		Scope:                   strings.Join(sc.GrantedScopes, " "),
 		TokenEndpointAuthMethod: "client_secret_post",
 	})
 	if err != nil {

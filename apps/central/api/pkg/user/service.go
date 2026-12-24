@@ -55,6 +55,9 @@ type Service interface {
 	// ErrLastSignInMethod as for UnlinkProvider.
 	UnlinkIdentity(userID, identityID uuid.UUID) error
 	GetByTenant(tenantID uuid.UUID, limit, offset int) ([]*User, int64, error)
+	// AutomationByTenant is one page of the tenant's accounts a program
+	// operates.
+	AutomationByTenant(tenantID uuid.UUID, limit, offset int) ([]*User, int64, error)
 	Update(id uuid.UUID, req *UpdateUserRequest) (*User, error)
 	Delete(id uuid.UUID) error
 	List(limit, offset int) ([]*User, int64, error)
@@ -175,6 +178,7 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateUserRequest) (*User, err
 	}
 
 	s.logger.Info("User created successfully", zap.String("id", user.ID.String()), zap.String("email", user.Email), zap.String("tenant_id", tenantID.String()))
+	user.Recorded = req.Recorded
 	for _, fn := range s.onCreated {
 		fn(user)
 	}
@@ -569,16 +573,26 @@ func (s *service) unlink(u *User, identity LinkedIdentity) error {
 
 // GetByTenant retrieves all users for a specific tenant with pagination
 func (s *service) GetByTenant(tenantID uuid.UUID, limit, offset int) ([]*User, int64, error) {
+	return s.page(s.db.Where("tenant_id = ?", tenantID), limit, offset)
+}
+
+func (s *service) AutomationByTenant(tenantID uuid.UUID, limit, offset int) ([]*User, int64, error) {
+	return s.page(s.db.Where("tenant_id = ? AND account_kind = ?", tenantID, KindAutomation), limit, offset)
+}
+
+// page is one page of the accounts which selects, newest first, and how many
+// there are.
+func (s *service) page(which *gorm.DB, limit, offset int) ([]*User, int64, error) {
 	var users []*User
 	var total int64
+	which = which.Session(&gorm.Session{})
 
-	// Get total count for this tenant
-	if err := s.db.Model(&User{}).Where("tenant_id = ?", tenantID).Count(&total).Error; err != nil {
+	if err := which.Model(&User{}).Count(&total).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to count users: %w", err)
 	}
 
 	// Get users with pagination
-	if err := s.db.Where("tenant_id = ?", tenantID).Order("created_at DESC, id").Limit(limit).Offset(offset).Find(&users).Error; err != nil {
+	if err := which.Order("created_at DESC, id").Limit(limit).Offset(offset).Find(&users).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to list users: %w", err)
 	}
 	if err := s.withIdentities(users...); err != nil {

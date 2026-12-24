@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +30,11 @@ type Service interface {
 	// it belongs to this deployment.
 	AllowsOrigin(origin string) (bool, error)
 	GetByTenant(tenantID uuid.UUID, limit, offset int) ([]*Client, int64, error)
+	// RegisteredBy is one page of the tenant's clients a service credential
+	// registered.
+	RegisteredBy(tenantID, credential uuid.UUID, limit, offset int) ([]*Client, int64, error)
+	// AudiencesOf are the audiences the tenant's applications name.
+	AudiencesOf(tenantID uuid.UUID) ([]string, error)
 	// Update writes the patch to Authway's DB and propagates to Hydra.
 	// SyncStatus reflects the upstream outcome — DB success with sync failure
 	// is the common case the API caller previously couldn't observe.
@@ -327,6 +333,7 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 		Public:       req.Public,
 		Active:       true,
 		System:       req.System,
+		RegisteredBy: req.RegisteredBy,
 		SystemKind:   req.SystemKind,
 	}
 	if req.FromMetadataDocument {
@@ -1023,6 +1030,28 @@ func (s *service) GetByTenant(tenantID uuid.UUID, limit, offset int) ([]*Client,
 	return clients, total, nil
 }
 
+func (s *service) RegisteredBy(tenantID, credential uuid.UUID, limit, offset int) ([]*Client, int64, error) {
+	var clients []*Client
+	var total int64
+	mine := s.db.Model(&Client{}).Where("tenant_id = ? AND registered_by = ?", tenantID, credential)
+	if err := mine.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count clients: %w", err)
+	}
+	if err := mine.Session(&gorm.Session{}).Order("created_at DESC, id").Limit(limit).Offset(offset).Find(&clients).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to list clients: %w", err)
+	}
+	return clients, total, nil
+}
+
+func (s *service) AudiencesOf(tenantID uuid.UUID) ([]string, error) {
+	var audiences []string
+	if err := s.db.Raw(`SELECT DISTINCT unnest(audience) FROM clients WHERE tenant_id = ? AND deleted_at IS NULL AND NOT is_system`, tenantID).
+		Scan(&audiences).Error; err != nil {
+		return nil, fmt.Errorf("failed to read the tenant's audiences: %w", err)
+	}
+	return audiences, nil
+}
+
 // nonNilURIs guarantees a JSON `[]` rather than `null` on the wire to Hydra.
 // Machine-to-machine clients legitimately have no redirect_uris (see
 // validateRedirectURIRequirement), and a nil pq.StringArray would otherwise
@@ -1189,7 +1218,19 @@ func (c *Client) grantsInForce() []string {
 		}
 		grants = append(grants, g)
 	}
+	if c.takesTickets() && !slices.Contains(grants, hydra.JWTBearerGrant) {
+		grants = append(grants, hydra.JWTBearerGrant)
+	}
 	return grants
+}
+
+// takesTickets reports whether accounts sign in to the client, so that a
+// sign-in ticket for it can be exchanged for an access token
+// (dev-docs/agent-access.md). The engine issues that token by the same
+// assertion grant, public clients included: the assertion is Authway's own
+// and names the client, and the token hook refuses any other.
+func (c *Client) takesTickets() bool {
+	return !c.System && containsAny([]string(c.GrantTypes), "authorization_code", deviceCodeGrant)
 }
 
 // ExchangedTokenLifetime is how long an access token a client exchanges a
@@ -1198,10 +1239,10 @@ func (c *Client) grantsInForce() []string {
 const ExchangedTokenLifetime = 5 * time.Minute
 
 // exchangedTokenLifespan is ExchangedTokenLifetime for the engine's
-// registration of a client that exchanges, and "" (the engine's default) for
-// any other.
+// registration of a client that exchanges a delegation or a sign-in ticket,
+// and "" (the engine's default) for any other.
 func (c *Client) exchangedTokenLifespan() string {
-	if !containsAny([]string(c.GrantTypes), TokenExchangeGrant) {
+	if !c.takesTickets() && !containsAny([]string(c.GrantTypes), TokenExchangeGrant) {
 		return ""
 	}
 	return ExchangedTokenLifetime.String()

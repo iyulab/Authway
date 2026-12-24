@@ -47,9 +47,19 @@ func TestGrantsInForceGiveTheEngineTheAssertionGrantForTokenExchange(t *testing.
 	if got := c.exchangedTokenLifespan(); got != "5m0s" {
 		t.Fatalf("lifespan = %q, want 5m0s", got)
 	}
-	if got := (&Client{GrantTypes: []string{"authorization_code"}}).exchangedTokenLifespan(); got != "" {
+	// A sign-in ticket is exchanged at any client accounts sign in to, the same way.
+	c = &Client{Active: true, GrantTypes: []string{"authorization_code"}}
+	if got := c.grantsInForce(); !slices.Equal(got, []string{"authorization_code", hydra.JWTBearerGrant}) || c.exchangedTokenLifespan() != "5m0s" {
+		t.Fatalf("a client accounts sign in to has grants %v for %q", got, c.exchangedTokenLifespan())
+	}
+	c = &Client{Active: true, GrantTypes: []string{"client_credentials"}}
+	if got := c.grantsInForce(); !slices.Equal(got, []string{"client_credentials"}) {
+		t.Fatalf("a client no account signs in to has grants %v", got)
+	}
+	if got := c.exchangedTokenLifespan(); got != "" {
 		t.Fatalf("a client that does not exchange keeps the engine's lifespan, got %q", got)
 	}
+	c = &Client{Active: true, GrantTypes: []string{"authorization_code", TokenExchangeGrant}}
 	if !c.MayActForUsers() {
 		t.Fatal("an active client with the exchange grant may act for users")
 	}

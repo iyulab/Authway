@@ -135,6 +135,9 @@ func (f *fakeUserService) FindByEmail(tenantID uuid.UUID, email string) ([]*user
 func (f *fakeUserService) Search(uuid.UUID, string, int, int) ([]*user.User, int64, error) {
 	return nil, 0, nil
 }
+func (f *fakeUserService) AutomationByTenant(uuid.UUID, int, int) ([]*user.User, int64, error) {
+	return nil, 0, nil
+}
 func (f *fakeUserService) GetByTenant(uuid.UUID, int, int) ([]*user.User, int64, error) {
 	return nil, 0, fmt.Errorf("not implemented")
 }
@@ -235,6 +238,10 @@ func (f *fakeClientService) Enabled(c *client.Client) bool { return c.Active }
 func (f *fakeClientService) TenantTurned(uuid.UUID, bool) error {
 	return fmt.Errorf("not implemented")
 }
+func (f *fakeClientService) RegisteredBy(uuid.UUID, uuid.UUID, int, int) ([]*client.Client, int64, error) {
+	return nil, 0, nil
+}
+func (f *fakeClientService) AudiencesOf(uuid.UUID) ([]string, error) { return nil, nil }
 func (f *fakeClientService) GetByTenant(uuid.UUID, int, int) ([]*client.Client, int64, error) {
 	return nil, 0, fmt.Errorf("not implemented")
 }

@@ -2,8 +2,11 @@ package client
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
+
+	"authway/apps/central/api/internal/hydra"
 )
 
 // A client turned off is registered with the authorization server with no
@@ -20,7 +23,7 @@ func TestRegistration_OfAClientTurnedOffHasNoGrants(t *testing.T) {
 	}
 
 	c.Active = true
-	if got := c.hydraRegistration("").GrantTypes; len(got) != 2 {
+	if got := c.hydraRegistration("").GrantTypes; !slices.Equal(got, []string{"authorization_code", "refresh_token", hydra.JWTBearerGrant}) {
 		t.Fatalf("registration of a client turned on has grants %v", got)
 	}
 }

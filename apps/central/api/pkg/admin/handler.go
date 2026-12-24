@@ -5,6 +5,7 @@ import (
 	"authway/apps/central/api/pkg/tenantscope"
 	"crypto/subtle"
 	"strings"
+	"time"
 
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/audit"
@@ -327,7 +328,11 @@ func (h *Handler) setTenantIDLocal(c *fiber.Ctx) {
 // Auth is attempted cheap-to-expensive: constant-time API-key compare,
 // then admin session lookup, then (only if both miss) a Hydra introspection
 // call — so the common admin-caller path costs nothing extra.
-func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Service, requiredScope string) fiber.Handler {
+//
+// An agent's credential (dev-docs/agent-access.md) is let in only where
+// agentPermissions names one it has; the handler, or a middleware after this
+// one, then holds it to what that permission reaches (AgentPermission).
+func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Service, requiredScope string, agentPermissions ...string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		if h.apiKey == "" {
 			h.logger.Warn("GetClientAuth: refusing request — admin API key not configured",
@@ -365,11 +370,26 @@ func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Ser
 		}
 
 		sc, err := svc.GetByHydraClientID(introspectResp.ClientID)
-		if err != nil || sc.IsRevoked() {
-			h.logAuthFailure(c, "unknown_or_revoked_service_client", "hydra_client_id not found in service_clients, or revoked")
+		if err != nil || !sc.Usable(time.Now()) {
+			h.logAuthFailure(c, "unknown_or_revoked_service_client", "hydra_client_id not found in service_clients, revoked, or past its end")
 			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid or expired session")
 		}
-		if !sc.HasScope(requiredScope) {
+		if sc.Kind == serviceclient.KindAgent {
+			var has []string
+			for _, p := range agentPermissions {
+				if sc.HasScope(p) {
+					has = append(has, p)
+				}
+			}
+			if len(has) == 0 {
+				return apierror.Refuse(c, fiber.StatusForbidden, "insufficient_scope", "This is outside what was approved for the agent")
+			}
+			c.Locals(serviceclient.AgentLocal, has)
+		} else if requiredScope == noServiceScope {
+			// As on a route for administrators alone.
+			h.logAuthFailure(c, "invalid_credential", "a service credential on a route no service credential reaches")
+			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid or expired session")
+		} else if !sc.HasScope(requiredScope) {
 			return apierror.Refuse(c, fiber.StatusForbidden, "insufficient_scope", "Insufficient scope")
 		}
 
@@ -395,6 +415,15 @@ func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Ser
 		return c.Next()
 	}
 }
+
+// GetAgentAuth is GetClientAuth for a route no service credential is let in to
+// but an agent's with one of permissions.
+func (h *Handler) GetAgentAuth(hydraClient *hydra.Client, svc serviceclient.Service, permissions ...string) fiber.Handler {
+	return h.GetClientAuth(hydraClient, svc, noServiceScope, permissions...)
+}
+
+// noServiceScope is a scope no service credential is granted.
+const noServiceScope = "-"
 
 // extractToken extracts bearer token from Authorization header
 func (h *Handler) extractToken(c *fiber.Ctx) string {

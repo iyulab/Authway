@@ -246,6 +246,9 @@ page before a tenant turns the setting on.
 
 ### `POST /api/v1/login-flows/{flow}/ticket`
 
+A program that needs an access token and no login screen exchanges the ticket
+instead: [Access for an agent](agent-access.md#3-an-access-token-of-an-account).
+
 Body `{ "ticket": "…" }`. Signs in the account an administrator created without
 mail (`POST /api/v1/users`) with a ticket it asked for
 (`POST /api/v1/users/{id}/sign-in-tickets` with `{ "client_id": … }`, admin key

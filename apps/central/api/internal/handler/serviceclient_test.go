@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -28,6 +29,10 @@ func (f *fakeServiceClientService) Create(tenantID uuid.UUID, req *serviceclient
 func (f *fakeServiceClientService) GetByHydraClientID(string) (*serviceclient.ServiceClient, error) {
 	return nil, nil
 }
+func (f *fakeServiceClientService) CreateAgent(uuid.UUID, string, []string, time.Time, string) (*serviceclient.ServiceClient, *serviceclient.ClientCredentials, error) {
+	return nil, nil, nil
+}
+
 func (f *fakeServiceClientService) ListByTenant(tenantID uuid.UUID, limit, offset int) ([]*serviceclient.ServiceClient, int64, error) {
 	if f.listByTenantFn == nil {
 		return nil, 0, nil

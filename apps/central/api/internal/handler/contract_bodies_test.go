@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"authway/apps/central/api/pkg/agentaccess"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,6 +76,9 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"POST /api/v1/tenants", tenant.CreateTenantRequest{}},
 		{"PUT /api/v1/tenants/{id}", tenant.UpdateTenantRequest{}},
 		{"POST /api/v1/tenants/{id}/service-clients", serviceclient.CreateServiceClientRequest{}},
+		{"POST /api/v1/agent-access-requests", agentaccess.AskRequest{}},
+		{"POST /api/v1/agent-access-requests/collect", agentaccess.CollectRequest{}},
+		{"POST /api/v1/agent-access-requests/{id}/approve", agentaccess.ApproveRequest{}},
 		{"PUT /api/v1/tenants/{id}/terms/{kind}", terms.PublishRequest{}},
 		{"PUT /api/v1/tenants/{id}/m2m-policy", m2m.Document{}},
 		{"PUT /api/v1/tenants/{id}/client-metadata-policy", clientdoc.Policy{}},

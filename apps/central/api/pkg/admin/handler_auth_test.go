@@ -287,6 +287,10 @@ func (f *fakeServiceClientService) Revoke(tenantID, id uuid.UUID) error {
 	return fmt.Errorf("not implemented")
 }
 
+func (f *fakeServiceClientService) CreateAgent(uuid.UUID, string, []string, time.Time, string) (*serviceclient.ServiceClient, *serviceclient.ClientCredentials, error) {
+	return nil, nil, nil
+}
+
 func (f *fakeServiceClientService) ListByTenant(tenantID uuid.UUID, limit, offset int) ([]*serviceclient.ServiceClient, int64, error) {
 	return nil, 0, fmt.Errorf("not implemented")
 }

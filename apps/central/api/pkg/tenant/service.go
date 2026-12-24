@@ -137,6 +137,20 @@ func (s *Service) AutomationAccounts(id uuid.UUID) bool {
 	return err == nil && t.Settings.AutomationAccounts
 }
 
+// AllowAutomationAccounts turns the tenant's automation_accounts setting on
+// and leaves the others as they are, also those someone changes meanwhile.
+func (s *Service) AllowAutomationAccounts(id uuid.UUID) error {
+	res := s.db.Exec(`UPDATE tenants SET settings = jsonb_set(settings::jsonb, '{automation_accounts}', 'true'), updated_at = now()
+		WHERE id = ? AND deleted_at IS NULL`, id)
+	if res.Error != nil {
+		return fmt.Errorf("failed to update tenant: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // SessionTimeout is how long a sign-in session of the tenant's users lasts
 // (its session_timeout setting), or zero when the tenant has none or cannot
 // be read — the caller then applies its default.

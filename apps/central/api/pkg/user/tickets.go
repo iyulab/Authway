@@ -51,6 +51,36 @@ func (t *Tickets) Issue(userID uuid.UUID, clientID string) (string, time.Time, e
 	return secret, row.ExpiresAt, nil
 }
 
+// Find returns a ticket that can still be used, without using it.
+func (t *Tickets) Find(ticket string) (*SignInTicket, error) {
+	if ticket == "" {
+		return nil, ErrTicketNotValid
+	}
+	var found []SignInTicket
+	if err := t.db.Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", tokenhash.Hash(ticket), t.now()).
+		Limit(1).Find(&found).Error; err != nil {
+		return nil, fmt.Errorf("failed to read a sign-in ticket: %w", err)
+	}
+	if len(found) == 0 {
+		return nil, ErrTicketNotValid
+	}
+	return &found[0], nil
+}
+
+// Use uses up the ticket Find returned: of two uses one wins.
+func (t *Tickets) Use(id, userID uuid.UUID, clientID string) error {
+	now := t.now()
+	res := t.db.Exec(`UPDATE sign_in_tickets SET used_at = ?
+		WHERE id = ? AND user_id = ? AND client_id = ? AND used_at IS NULL AND expires_at > ?`, now, id, userID, clientID, now)
+	if res.Error != nil {
+		return fmt.Errorf("failed to use a sign-in ticket: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrTicketNotValid
+	}
+	return nil
+}
+
 // Redeem uses ticket at clientID and returns the account it signs in. It is
 // used in the statement that checks it, so of two presentations one wins. A
 // ticket presented at another client is refused and not used up.

@@ -32,6 +32,9 @@ type User struct {
 	// other people (see People, the only writer: a save of the whole account
 	// leaves it alone).
 	PeopleManager bool `json:"people_manager" gorm:"<-:false;column:people_manager"`
+	// OperatedBy is the agent that last made or signed in an automation account
+	// (serviceclient.Operated, the only writer).
+	OperatedBy *uuid.UUID `json:"-" gorm:"<-:false;type:uuid;column:operated_by"`
 
 	// Identities are the provider accounts the account signs in with, filled
 	// in by the user service whenever it returns an account. Within a tenant a
@@ -51,6 +54,10 @@ type User struct {
 	LastLoginAt *time.Time `json:"last_login_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+
+	// Recorded says that whoever created the account records it, with who did
+	// (CreateUserRequest.Recorded).
+	Recorded bool `json:"-" gorm:"-"`
 }
 
 // The kinds of account. Every account an invitation or a sign-in creates is a
@@ -165,6 +172,9 @@ type CreateUserRequest struct {
 	Name     string `json:"name" validate:"required"`
 	// Kind is KindPerson when left empty.
 	Kind string `json:"account_kind"`
+	// Recorded says that the caller records the creation itself, with who did
+	// it, which the service does not know.
+	Recorded bool `json:"-"`
 }
 
 // SignInTicket is a single-use, short-lived secret that signs one account in

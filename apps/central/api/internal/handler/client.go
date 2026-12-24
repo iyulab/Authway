@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/tenantscope"
 	"errors"
 	"strconv"
@@ -83,8 +84,14 @@ func (h *ClientHandler) List(c *fiber.Ctx) error {
 	var clients []*client.Client
 	var total int64
 
-	// If tenant_id is provided, filter by tenant
-	if named {
+	if by := agentsOwn(c); by != nil {
+		clients, total, err = h.services.ClientService.RegisteredBy(tenantID, *by, limit, offset)
+		if err != nil {
+			h.logger.Error("Failed to list an agent's clients", zap.Error(err))
+			return fiber.NewError(fiber.StatusInternalServerError, "Failed to retrieve clients")
+		}
+	} else if named {
+		// If tenant_id is provided, filter by tenant
 
 		clients, total, err = h.services.ClientService.GetByTenant(tenantID, limit, offset)
 		if err != nil {
@@ -122,6 +129,9 @@ func (h *ClientHandler) List(c *fiber.Ctx) error {
 // full-request behavior unchanged.
 func (h *ClientHandler) Create(c *fiber.Ctx) error {
 	if actorType, _ := c.Locals("actor_type").(string); actorType == "service_client" {
+		if serviceclient.IsAgent(c) {
+			return h.createForAgent(c)
+		}
 		return h.createScoped(c)
 	}
 
@@ -199,15 +209,23 @@ func (h *ClientHandler) createScoped(c *fiber.Ctx) error {
 	}
 
 	tenantID, _ := c.Locals("tenant_id").(string)
-	req := scoped.ToCreateClientRequest(tenantID)
+	return h.createWithCredential(c, scoped.ToCreateClientRequest(tenantID))
+}
 
+// createWithCredential registers a client for a tenant's service credential,
+// or for an agent's, and keeps which one it was.
+func (h *ClientHandler) createWithCredential(c *fiber.Ctx, req *client.CreateClientRequest) error {
+	tenantID := req.TenantID
+	if id, ok := c.Locals("service_client_id").(uuid.UUID); ok {
+		req.RegisteredBy = &id
+	}
 	newClient, credentials, err := h.services.ClientService.Create(req)
 	if err != nil {
 		var refusal *apierror.Refusal
 		if errors.As(err, &refusal) {
 			return apierror.Write(c, refusal)
 		}
-		h.logger.Error("Failed to create client (scoped)", zap.Error(err), zap.String("name", scoped.Name), zap.String("tenant_id", tenantID))
+		h.logger.Error("Failed to create client (scoped)", zap.Error(err), zap.String("name", req.Name), zap.String("tenant_id", tenantID))
 		return fiber.NewError(fiber.StatusInternalServerError, apierror.Message(err, "failed to create client"))
 	}
 
@@ -236,7 +254,10 @@ func (h *ClientHandler) admit(c *fiber.Ctx, id uuid.UUID) error {
 	if err != nil {
 		return nil
 	}
-	return tenantscope.Admit(c, found.TenantID, "Client not found")
+	if err := tenantscope.Admit(c, found.TenantID, "Client not found"); err != nil {
+		return err
+	}
+	return agentMayTouch(c, found)
 }
 
 // Get handles getting a specific OAuth client by ID
@@ -273,12 +294,19 @@ func (h *ClientHandler) Update(c *fiber.Ctx) error {
 	}
 
 	var req client.UpdateClientRequest
-	if err := c.BodyParser(&req); err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
-	}
-
-	if err := h.validator.Struct(&req); err != nil {
-		return apierror.Invalid(c, err)
+	if serviceclient.IsAgent(c) {
+		asked, err := h.agentsChange(c, id)
+		if err != nil {
+			return err
+		}
+		req = *asked
+	} else {
+		if err := c.BodyParser(&req); err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "Invalid request body")
+		}
+		if err := h.validator.Struct(&req); err != nil {
+			return apierror.Invalid(c, err)
+		}
 	}
 
 	// Capture before-state for audit diff. Missing record surfaces as the

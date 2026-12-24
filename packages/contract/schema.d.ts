@@ -1920,6 +1920,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An agent asks for access to a tenant
+         * @description A program that builds or tests an application asks for a credential of
+         *     its own, and a person who owns the tenant approves it once, at
+         *     `approve_url`, after comparing `user_code` with what the agent shows.
+         *     The request names no tenant — the person picks one of theirs — and
+         *     gives nothing by itself. It waits ten minutes.
+         *
+         *     The permissions: `agent.accounts`, the tenant's accounts of the kind
+         *     `automation` and nobody else's (create, change, suspend and delete
+         *     them, their claims, their place in groups, sign-in tickets);
+         *     `agent.clients`, registering applications and changing and removing
+         *     those it registered; `agent.clients:all`, changing any application
+         *     of the tenant but Authway's own — of one it did not register, the
+         *     name, the description, scopes, audience, and addresses on localhost. Of an application an agent says its
+         *     name and description, addresses, grants, scopes, and an audience the
+         *     tenant's applications already name.
+         *
+         *     Offered when capabilities.agent_access is true.
+         */
+        post: operations["askAgentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-access-requests/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * How an agent's request stands, and its credential once approved
+         * @description `waiting` until the person decides, then `refused`, or `approved` with
+         *     the credential — once: asked again it is `collected`. An approved
+         *     request is collected within ten minutes. The credential gets tokens
+         *     with the client_credentials grant and calls the administration API in
+         *     its tenant. A request that never was, or is past its end, is 404.
+         */
+        post: operations["collectAgentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-access-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** What an agent asks for, for the person who decides */
+        get: operations["getAgentAccessRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-access-requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an agent access to a tenant
+         * @description By an owner of the tenant. `permissions` and `days` are at most what
+         *     was asked. Approving `agent.accounts` turns the tenant's
+         *     `automation_accounts` setting on. A request decided before is
+         *     `409 already_decided`.
+         */
+        post: operations["approveAgentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-access-requests/{id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give an agent nothing */
+        post: operations["refuseAgentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups": {
         parameters: {
             query?: never;
@@ -3195,7 +3318,20 @@ export interface paths {
          *     its tenant allows such accounts; a `person` account only until it
          *     has a way in of its own: a password, a passkey, a provider account or
          *     a proved address (403 ticket_not_allowed). A suspended account
-         *     gets none (403 account_suspended). A provider may also accept a
+         *     gets none (403 account_suspended).
+         *
+         *     Where capabilities.ticket_exchange is true, the client may instead
+         *     exchange an `automation` account's ticket for an access token, with no
+         *     browser: at the token endpoint, `grant_type`
+         *     `urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token` the
+         *     ticket, `subject_token_type`
+         *     `urn:authway:params:oauth:token-type:sign-in-ticket`, the client's own
+         *     authentication (a public client its `client_id`) and optionally `scope`
+         *     and `audience` within what the client is registered for. The token is
+         *     good for at most five minutes, says `account_kind` `automation`, and
+         *     comes with no refresh token and no ID token.
+         *
+         *     A provider may also accept a
          *     credential scoped to the tenant (scope admin.users:write). Offered
          *     when capabilities.administrator_created_accounts is true.
          */
@@ -4176,6 +4312,22 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @enum {string} */
+        AgentPermission: "agent.accounts" | "agent.clients" | "agent.clients:all";
+        AgentAccessRequest: {
+            id: string;
+            /** @description What the agent calls itself: a claim, not a proof. */
+            name: string;
+            user_code: string;
+            permissions: components["schemas"]["AgentPermission"][];
+            days: number;
+            /** @enum {string} */
+            status: "waiting" | "approved" | "refused" | "collected";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
         ServiceClient: {
             id: string;
             tenant_id: string;
@@ -4183,6 +4335,15 @@ export interface components {
             hydra_client_id: string;
             name: string;
             granted_scopes: string[];
+            /**
+             * @description `agent` for one a person approved for an agent (/api/v1/agent-access-requests). Absent means service.
+             * @enum {string}
+             */
+            kind?: "service" | "agent";
+            /** @description An agent's credential ends then. */
+            expires_at?: null | string;
+            /** @description Who approved it, for an agent's; empty otherwise. */
+            approved_by?: string;
             revoked_at?: null | string;
             created_at: string;
         };
@@ -4728,6 +4889,17 @@ export interface components {
              *     (POST /api/v1/login-flows/{flow}/sign-up). Absent means false.
              */
             signup_link?: boolean;
+            /**
+             * @description An agent can ask for access to a tenant, and an owner approves it
+             *     on the console (/api/v1/agent-access-requests). Absent means false.
+             */
+            agent_access?: boolean;
+            /**
+             * @description A sign-in ticket of an account of the kind `automation` can be
+             *     exchanged for an access token at the token endpoint (see
+             *     issueSignInTicket). Absent means false.
+             */
+            ticket_exchange?: boolean;
             /**
              * @description Anyone at the login screen may sign in as an account an
              *     administrator made for trying applications
@@ -7659,6 +7831,182 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    askAgentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Who asks, as the person reads it. */
+                    name: string;
+                    permissions: components["schemas"]["AgentPermission"][];
+                    /**
+                     * @description How long the credential is good for.
+                     * @default 90
+                     */
+                    days?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Asked — `request_secret` is shown this once */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What the credential is collected with. Keep it; do not show it. */
+                        request_secret: string;
+                        /** @description For the person to compare with what the screen shows. */
+                        user_code: string;
+                        /** Format: uri */
+                        approve_url: string;
+                        expires_in: number;
+                        /** @description The least seconds between two asks how it stands. */
+                        interval: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    collectAgentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    request_secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description How it stands */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "waiting" | "approved" | "refused" | "collected";
+                        /** @description Only with `approved`. */
+                        credential?: {
+                            id: string;
+                            tenant_id: string;
+                            client_id: string;
+                            client_secret: string;
+                            permissions: components["schemas"]["AgentPermission"][];
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getAgentAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    approveAgentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tenant_id: string;
+                    permissions: components["schemas"]["AgentPermission"][];
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Approved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccessRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    refuseAgentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listGroups: {

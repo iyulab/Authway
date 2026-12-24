@@ -2,6 +2,25 @@
 
 ### Added
 
+- **Access for an agent, approved once** — a coding agent or a pipeline that
+  builds an application needed a person at every step, or the administration
+  key. It can now ask for access of its own (`POST
+  /api/v1/agent-access-requests`): an owner of the tenant compares a code on the
+  console, chooses what it may do and for how many days (90 unless they say
+  otherwise), and the agent collects a credential. With it the agent creates
+  automation accounts, gives them groups and claims, signs in as them, and
+  registers applications — in that tenant, never as or about a person, and with
+  every act in the audit log. The console's settings list a tenant's agents and
+  end one at once. `packages/cli` does it from a command line.
+  `capabilities.agent_access`. See `docs/api/agent-access.md`.
+
+- **An access token for a sign-in ticket, with no browser** — the token endpoint
+  takes an automation account's ticket as the subject of a token exchange and
+  answers an access token of the account, good for five minutes, with no refresh
+  token. `capabilities.ticket_exchange`. Applications registered before the upgrade
+  need their registration at the authorization server brought up to date:
+  `POST /api/v1/clients/sync-hydra`.
+
 - **Approving who signs up** — a tenant could let people sign up or not, and
   one that wanted to look at each person first had to invite them all. With
   `signup_approval: admin` a person who may sign up proves their address and

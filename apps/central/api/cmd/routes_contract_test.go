@@ -53,7 +53,7 @@ var servedElsewhere = map[string]string{
 }
 
 // The server as configured here registers every optional route: the token
-// hook (a hook key), test accounts (the option) and token exchange with approvals (a signing key, which
+// hook (a hook key), test accounts (the option), agent access (a console) and token exchange with approvals (a signing key, which
 // the server creates in the database when there is none).
 func TestRoutesMatchTheContract(t *testing.T) {
 	dsn := os.Getenv("MIGRATE_SMOKE_DSN")
@@ -75,6 +75,7 @@ func TestRoutesMatchTheContract(t *testing.T) {
 	t.Setenv("AUTHWAY_HYDRA_TOKEN_HOOK_KEY", "route-table-test")
 	t.Setenv("AUTHWAY_APP_ENVIRONMENT", "development")
 	t.Setenv("AUTHWAY_TEST_ACCOUNTS_ENABLED", "true")
+	t.Setenv("AUTHWAY_APP_CONSOLE_URL", "http://localhost:3000")
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatalf("config: %v", err)

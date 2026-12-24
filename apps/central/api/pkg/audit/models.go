@@ -29,6 +29,7 @@ const (
 	ActionUserConnectionRemoved    AuditAction = "user.connection_removed"
 	ActionUserPasskeyAdded         AuditAction = "user.passkey_added"
 	ActionUserSignInTicketIssued   AuditAction = "user.sign_in_ticket_issued"
+	ActionUserTicketExchanged      AuditAction = "user.sign_in_ticket_exchanged"
 	ActionUserTestAccountDescribed AuditAction = "user.test_account_described"
 	ActionUserPasskeyRemoved       AuditAction = "user.passkey_removed"
 	ActionUserPeopleManagerNamed   AuditAction = "user.people_manager_named"
@@ -82,6 +83,7 @@ const (
 	ActionWebhookUpdated                AuditAction = "webhook.updated"
 	ActionWebhookDeleted                AuditAction = "webhook.deleted"
 	ActionServiceClientCreated          AuditAction = "service_client.created"
+	ActionAgentAccessApproved           AuditAction = "agent_access.approved"
 	ActionServiceClientRevoked          AuditAction = "service_client.revoked"
 	ActionAdminLoginSuccess             AuditAction = "admin.login_success"
 	ActionAdminLogout                   AuditAction = "admin.logout"
@@ -124,6 +126,7 @@ var Actions = []struct {
 	{ActionUserConnectionRemoved, "Sign-in provider unlinked by its owner"},
 	{ActionUserPasskeyAdded, "Passkey registered by its owner"},
 	{ActionUserSignInTicketIssued, "Sign-in ticket issued by an administrator"},
+	{ActionUserTicketExchanged, "Sign-in ticket exchanged for an access token"},
 	{ActionUserTestAccountDescribed, "Test account created or described by an administrator"},
 	{ActionUserPasskeyRemoved, "Passkey removed by its owner"},
 	{ActionUserPasskeyRevoked, "Passkey removed by an administrator"},
@@ -175,6 +178,7 @@ var Actions = []struct {
 	{ActionWebhookUpdated, "Webhook updated"},
 	{ActionWebhookDeleted, "Webhook deleted"},
 	{ActionServiceClientCreated, "Service client created"},
+	{ActionAgentAccessApproved, "Access for an agent approved"},
 	{ActionServiceClientRevoked, "Service client revoked"},
 	{ActionAdminLoginSuccess, "Admin console sign-in"},
 	{ActionAdminLogout, "Admin console sign-out"},

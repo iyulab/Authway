@@ -30,6 +30,9 @@ tenant.
 | `admin.groups:read` | Reading its tenant's groups, the ids of who is in them, and the groups an account is in — see [groups.md](groups.md). |
 | `admin.groups:write` | Creating, renaming and deleting its tenant's groups, and adding and removing their members. `admin.users:write` does not reach groups, nor the reverse. |
 
+A credential an owner approved for an [agent](agent-access.md) is a service client
+as well, of `kind` `agent`: it has an end (`expires_at`), and none of these scopes.
+
 The scopes that count are the ones granted when the service client was
 provisioned (section 1). A valid credential calling an endpoint whose scope
 it was not granted is answered `403` with code `insufficient_scope`.

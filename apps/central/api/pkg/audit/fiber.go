@@ -33,6 +33,10 @@ func ActorFromFiber(c *fiber.Ctx) (actorType string, actorID *uuid.UUID, actorEm
 		details["auth_method"] = v
 	}
 
+	if v, ok := c.Locals("service_client_id").(uuid.UUID); ok && v != uuid.Nil {
+		details["service_client_id"] = v.String()
+	}
+
 	return actorType, actorID, actorEmail, details
 }
 

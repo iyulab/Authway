@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"authway/apps/central/api/pkg/agentaccess"
 	"context"
 	"fmt"
 	"os"
@@ -284,6 +285,7 @@ func TestNoModelMapsToAMissingTable(t *testing.T) {
 // the migrated schema to exactly this set.
 func mappedModels() []any {
 	return []any{
+		&agentaccess.Request{},
 		&admin.AdminSession{}, &audit.AuditLog{}, &client.Client{},
 		&email.EmailVerification{}, &email.PasswordReset{},
 		&invitation.Invitation{}, &invitation.SignupRequest{},
