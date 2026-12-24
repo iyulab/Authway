@@ -386,6 +386,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	authHandler := handler.NewAuthHandler(userService, clientService, claimsService, mfaService, hydraClient, zapLogger, newFeatureServices.AuditService, signInState, socialHandler, signInPolicy)
 	authHandler.GrantsDelegations(delegationService)
 	authHandler.AnnouncesSignupMode(tenantService.SignupMode)
+	authHandler.AnnouncesSignupDomains(tenantService.SignupDomains)
 	// Passkeys are scoped to the login UI's host. Where that cannot be a
 	// relying party id (an IP address, an id the host is not within) they are
 	// off, and the endpoints say so; nothing else depends on them.

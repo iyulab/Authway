@@ -12,6 +12,8 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/internal/hydra"
+	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -65,19 +67,31 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 	if h.offersPasskey(requestedClient) {
 		methods = append(methods, "passkey")
 	}
-	return c.JSON(fiber.Map{
+	signupMode := h.signupModeOf(requestedClient.TenantID)
+	if requestedClient.SystemKind == client.SystemKindConsole {
+		// Whoever may sign up in the tenant may not administer it: access to
+		// the console is given.
+		signupMode = tenant.SignupModeInviteOnly
+	}
+	form := fiber.Map{
 		"next":            nextForm,
 		"flow":            flow,
 		"client_name":     loginReq.Client.ClientName,
 		"client_logo_uri": loginReq.Client.LogoURI,
 		"requested_scope": loginReq.RequestedScope,
-		"signup_mode":     h.signupModeOf(requestedClient.TenantID),
+		"signup_mode":     signupMode,
 		"client": fiber.Map{
 			"client_id":       requestedClient.ClientID,
 			"sign_in_methods": methods,
 		},
 		"hints": requestHints(loginReq, methods),
-	})
+	}
+	if h.signupDomains != nil && signupMode == tenant.SignupModeOpen {
+		if domains := h.signupDomains(requestedClient.TenantID); len(domains) > 0 {
+			form["signup_domains"] = domains
+		}
+	}
+	return c.JSON(form)
 }
 
 // clientTurnedOff is what an application is told when a sign-in to it is

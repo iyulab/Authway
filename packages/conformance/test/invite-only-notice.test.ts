@@ -5,6 +5,7 @@ import { randomToken } from '../src/pkce.js'
 import { Provider, type TestClient, type TestUser } from '../src/provider.js'
 
 const provider = new Provider(loadConfig())
+const manyTenants = await provider.offers('multi_tenant')
 
 // A person who cannot sign in to a service that is for invited people only has
 // no way to learn it from "the email or the password is wrong". The sign-in
@@ -30,6 +31,29 @@ describe('telling who can sign in', () => {
     const form = (await res.json()) as { next: string; signup_mode?: string }
     expect(form.next).toBe('form')
     expect(form.signup_mode).toBe('invite_only')
+    expect(form).not.toHaveProperty('signup_domains')
+  })
+
+  it.skipIf(!manyTenants)('names the email domains a person may sign up from, where the tenant is open to only some', async () => {
+    const created = await provider.admin('/api/v1/tenants', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Conformance open', slug: `conf-open-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`, settings: { signup_mode: 'open', allowed_domains: ['example.test'] } }),
+    })
+    expect(created.status, await created.clone().text()).toBe(201)
+    const tenant = (await created.json()) as { id: string }
+    const open = new Provider({ ...provider.config, tenantId: tenant.id })
+    const app = await open.createPublicClient()
+    try {
+      const attempt = await open.startLogin(app)
+      const res = await fetch(open.loginFlowUrl(attempt.flow))
+      await conform('GET', '/api/v1/login-flows/{flow}', res.clone())
+      const form = (await res.json()) as { signup_mode?: string; signup_domains?: string[] }
+      expect(form.signup_mode).toBe('open')
+      expect(form.signup_domains).toEqual(['example.test'])
+    } finally {
+      await open.deleteClient(app)
+      await provider.admin(`/api/v1/tenants/${tenant.id}`, { method: 'DELETE' })
+    }
   })
 
   it('answers a password reset that names the application the same for an address with an account and one without, with the same fact', async () => {

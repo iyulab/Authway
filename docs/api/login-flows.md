@@ -88,6 +88,11 @@ and the `message` answers of `POST /api/v1/email/forgot-password` and
 `POST /api/v1/email/send-verification` when the request names an application
 (`client_id`).
 
+`signup_domains` lists the domains an account can be created for, when the mode
+is `open` and the tenant names any (`allowed_domains`); a screen can tell a
+person before they ask for the mail. Left out, any address may sign up. The
+console's flows always say `invite_only`: access to it is given.
+
 `hints` is what the application's authorization request asked of the screen,
 which otherwise only has the flow id: `sign_in_method` (the request's
 `connection` — the way of signing in to start with, present only when it is

@@ -3282,6 +3282,12 @@ export interface components {
             };
             signup_mode: components["schemas"]["SignupMode"];
             /**
+             * @description Where the tenant takes people in by themselves (`signup_mode:
+             *     open`) but only from some email domains: those domains, for the
+             *     screen to say who may sign up. Left out otherwise.
+             */
+            signup_domains?: string[];
+            /**
              * @description What the application's authorization request asked of the sign-in
              *     screen, which only has the flow id. Every field is optional, and
              *     none decides anything: they are for the screen's convenience.

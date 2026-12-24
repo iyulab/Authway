@@ -47,6 +47,7 @@ function App() {
         <Route path="/confirm-address" element={<ConfirmAddressPage />} />
         <Route path="/passkey-offer" element={<PasskeyOfferPage />} />
         <Route path="/magic-link" element={<MagicLinkPage />} />
+        <Route path="/sign-up" element={<MagicLinkPage signUp />} />
         <Route path="/device" element={<DevicePage />} />
         <Route path="/device/done" element={<DeviceDonePage />} />
         <Route path="/account" element={<AccountPage />} />

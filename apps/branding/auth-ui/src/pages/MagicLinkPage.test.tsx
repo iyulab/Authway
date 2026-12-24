@@ -44,6 +44,34 @@ describe('MagicLinkPage', () => {
     expect(window.localStorage.setItem).toHaveBeenCalledWith('authway.magicLinkFlows', JSON.stringify(['flow-1=']))
   })
 
+  it('signs up only addresses of the domains the tenant takes, and says which', async () => {
+    mockSearchParams.set('flow', 'flow-1=')
+    const sent: unknown[] = []
+    server.use(
+      http.get('http://localhost:8080/api/v1/login-flows/:flow', () =>
+        HttpResponse.json({ next: 'form', signup_mode: 'open', signup_domains: ['example.com'] })
+      ),
+      http.post('http://localhost:8080/api/v1/login-flows/:flow/magic-link', async ({ request }) => {
+        sent.push(await request.json())
+        return HttpResponse.json({ next: 'email_sent', signup_mode: 'open' })
+      })
+    )
+
+    render(<MagicLinkPage signUp />)
+    expect(await screen.findByTestId('signup-domains')).toHaveTextContent('@example.com 주소로 가입할 수 있습니다.')
+
+    await user.type(screen.getByRole('textbox'), 'user@elsewhere.example')
+    await user.click(screen.getByRole('button', { name: '가입 메일 받기' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('@example.com 주소만 가입할 수 있습니다.')
+    expect(sent).toEqual([])
+
+    await user.clear(screen.getByRole('textbox'))
+    await user.type(screen.getByRole('textbox'), 'user@Example.com')
+    await user.click(screen.getByRole('button', { name: '가입 메일 받기' }))
+    await screen.findByText('user@Example.com')
+    expect(sent).toEqual([{ email: 'user@Example.com' }])
+  })
+
   it('does not use the link up until the user continues, then completes the login', async () => {
     mockSearchParams.set('token', 'tok-1')
     const calls: string[] = []

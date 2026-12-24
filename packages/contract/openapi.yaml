@@ -5329,6 +5329,13 @@ components:
               items: { type: string }
         signup_mode:
           $ref: '#/components/schemas/SignupMode'
+        signup_domains:
+          description: |
+            Where the tenant takes people in by themselves (`signup_mode:
+            open`) but only from some email domains: those domains, for the
+            screen to say who may sign up. Left out otherwise.
+          type: array
+          items: { type: string }
         hints:
           description: |
             What the application's authorization request asked of the sign-in

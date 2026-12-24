@@ -41,6 +41,17 @@
   when the proof ends, and shows the tenant its `CNAME` target and how it stands
   (`hosting`). At most 95 hosts, 10 of one tenant, unless configured otherwise;
   past that, `409 login_domains_full`. Off without a token.
+- **A way to sign up on the login screen** — a tenant with `signup_mode: open`
+  created an account at the first emailed sign-in, but nothing on the screen
+  said so. The screen now links to `/sign-up`, which names the domains an
+  address may be in (`signup_domains` in the login form's answer, from the
+  tenant's `allowed_domains`). A login screen of your own needs nothing: the
+  field is an addition.
+- **The console at more than one address** — `AUTHWAY_APP_CONSOLE_URL` takes
+  several addresses, separated by commas, and a sign-in returns to the one it
+  began at. At a login domain the system tenant has proved, it opens on that
+  domain's screen. `deploy/cloudflare/console/` serves the console under
+  `/console` of another host.
 
 ### Changed
 

@@ -114,6 +114,17 @@ func (s *Service) SignupMode(id uuid.UUID) string {
 	return SignupModeOpen
 }
 
+// SignupDomains are the email domains a person may sign themselves up from in
+// the tenant: its allowed_domains, or nil where sign-up is by invitation or
+// any address may.
+func (s *Service) SignupDomains(id uuid.UUID) []string {
+	t, err := s.GetTenantByID(id)
+	if err != nil || t.Settings.SignupMode != SignupModeOpen {
+		return nil
+	}
+	return t.Settings.AllowedDomains
+}
+
 // AutomationAccounts reports whether the tenant allows accounts a program
 // operates (its automation_accounts setting); false when it cannot be read.
 func (s *Service) AutomationAccounts(id uuid.UUID) bool {

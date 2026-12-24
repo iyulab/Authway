@@ -170,6 +170,26 @@ describe('LoginPage', () => {
       render(<LoginPage />)
       await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull())
       expect(screen.queryByTestId('invite-only-note')).toBeNull()
+      // Nor a way to sign up that the application does not offer.
+      expect(screen.queryByRole('link', { name: '가입하기' })).toBeNull()
+    })
+
+    it('offers to sign up where the tenant is open and an emailed link signs in', async () => {
+      server.use(
+        http.get('http://localhost:8080/api/v1/login-flows/:flow', () =>
+          HttpResponse.json({
+            next: 'form',
+            flow: 'test-challenge',
+            client_name: 'Test App',
+            requested_scope: ['openid'],
+            signup_mode: 'open',
+            signup_domains: ['example.com'],
+            client: { client_id: 'test-client-id', sign_in_methods: ['email', 'magic_link'] },
+          })
+        )
+      )
+      render(<LoginPage />)
+      expect(await screen.findByRole('link', { name: '가입하기' })).toHaveAttribute('href', '/sign-up?flow=test-challenge')
     })
 
     it('renders login form with client info', async () => {

@@ -64,9 +64,12 @@ const ERROR_ICON = 'M6 18L18 6M6 6l12 12'
  *  - `?token=` — the link's landing page: confirm, then complete the login.
  *    Only the browser that started the sign-in can; anywhere else the page
  *    shows the link's code to type there.
+ *  - `signUp` — the first half, for someone without an account: the tenant
+ *    takes them in once the link proves their address. It says which email
+ *    domains may, and asks for no link for another.
  * The landing page never redeems on load: mail scanners open links too.
  */
-const MagicLinkPage: React.FC = () => {
+const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
   const { t } = useTranslation(['auth', 'common'])
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -81,6 +84,22 @@ const MagicLinkPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null)
   const [linkInfo, setLinkInfo] = useState<LinkInfo | null>(null)
   const [code, setCode] = useState('')
+  const [domains, setDomains] = useState<string[]>([])
+
+  useLoad(
+    useCallback(
+      async (signal: AbortSignal) => {
+        if (!signUp || !flow) return
+        const res = await fetch(`${getConfig().apiUrl}/api/v1/login-flows/${encodeURIComponent(flow)}`, { signal })
+        const form = (await res.json()) as { signup_domains?: string[] }
+        if (!signal.aborted) setDomains(form.signup_domains ?? [])
+      },
+      [signUp, flow],
+    ),
+    // Unknown domains only leave the hint out; the server decides.
+    () => setDomains([]),
+  )
+  const allowedDomains = domains.map((d) => `@${d}`).join(', ')
 
   const post = async (path: string, body: unknown, signal?: AbortSignal) => {
     const res = await fetch(`${getConfig().apiUrl}/api/v1${path}`, {
@@ -108,6 +127,11 @@ const MagicLinkPage: React.FC = () => {
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!flow || !email) return
+    const domain = email.trim().split('@').pop()?.toLowerCase() ?? ''
+    if (domains.length > 0 && !domains.some((d) => d.toLowerCase() === domain)) {
+      setError(t('auth:signUp.domainNotAllowed', { domains: allowedDomains }))
+      return
+    }
     setIsBusy(true)
     setError(null)
     try {
@@ -234,7 +258,7 @@ const MagicLinkPage: React.FC = () => {
       <div className="text-center">
         {cardIcon('green', MAIL_ICON)}
         <h2 className="mt-6 text-3xl font-extrabold text-gray-900">{t('auth:magicLink.checkEmail')}</h2>
-        <p className="mt-2 text-sm text-gray-600">{t('auth:magicLink.sentTo')}</p>
+        <p className="mt-2 text-sm text-gray-600">{t(signUp ? 'auth:signUp.sentTo' : 'auth:magicLink.sentTo')}</p>
         <p className="font-medium text-gray-900">{email}</p>
         {inviteOnly && (
           <p data-testid="invite-only-note" className="mt-4 text-sm text-gray-600">
@@ -270,12 +294,17 @@ const MagicLinkPage: React.FC = () => {
     <>
       <div className="text-center">
         {cardIcon('indigo', LINK_ICON)}
-        <h2 className="mt-6 text-3xl font-extrabold text-gray-900">{t('auth:magicLink.title')}</h2>
-        <p className="mt-2 text-sm text-gray-600">{t('auth:magicLink.description')}</p>
+        <h2 className="mt-6 text-3xl font-extrabold text-gray-900">{t(signUp ? 'auth:signUp.title' : 'auth:magicLink.title')}</h2>
+        <p className="mt-2 text-sm text-gray-600">{t(signUp ? 'auth:signUp.description' : 'auth:magicLink.description')}</p>
+        {allowedDomains && (
+          <p className="mt-2 text-sm font-medium text-gray-900" data-testid="signup-domains">
+            {t('auth:signUp.domains', { domains: allowedDomains })}
+          </p>
+        )}
       </div>
       <form onSubmit={handleSend} className="mt-8 space-y-6">
         {error && (
-          <div className="rounded-md bg-red-50 p-4">
+          <div className="rounded-md bg-red-50 p-4" role="alert">
             <div className="text-sm text-red-700">{error}</div>
           </div>
         )}
@@ -299,7 +328,7 @@ const MagicLinkPage: React.FC = () => {
           disabled={isBusy || !email}
           className="w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {t('auth:magicLink.sendLink')}
+          {t(signUp ? 'auth:signUp.submit' : 'auth:magicLink.sendLink')}
         </button>
         <div className="text-center">
           <button

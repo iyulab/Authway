@@ -482,6 +482,15 @@ const LoginPage: React.FC = () => {
               {t('auth:login.inviteOnly')}
             </p>
           )}
+          {/* Where the tenant takes people in by themselves, an emailed link makes the account. */}
+          {loginInfo?.signup_mode === 'open' && isProviderEnabled('magic_link') && (
+            <p className="text-center text-sm text-gray-600">
+              {t('auth:signUp.prompt')}{' '}
+              <Link to={`/sign-up?flow=${encodeURIComponent(flow)}`} className="font-medium text-indigo-600 hover:underline">
+                {t('auth:signUp.link')}
+              </Link>
+            </p>
+          )}
         </form>
 
         <details className="text-sm text-gray-600" data-testid="ticket-sign-in">
