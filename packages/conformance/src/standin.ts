@@ -38,7 +38,11 @@ export class StandInProvider {
   }
 
   async start(): Promise<void> {
-    const server = createServer((req, res) => void this.answer(req, res))
+    const server = createServer((req, res) => {
+      // One request a connection: an idle one closed just as the implementation reuses it fails its token request.
+      res.setHeader('Connection', 'close')
+      void this.answer(req, res)
+    })
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
       server.listen(Number(this.url.port), resolve)
@@ -128,7 +132,10 @@ export class RangeStandIn {
   }
 
   async start(): Promise<void> {
-    const server = createServer((req, res) => this.answer(req, res))
+    const server = createServer((req, res) => {
+      res.setHeader('Connection', 'close')
+      this.answer(req, res)
+    })
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
       server.listen(Number(this.url.port), resolve)
