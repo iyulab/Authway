@@ -1,0 +1,31 @@
+{
+  "name": "@authway/cli",
+  "version": "0.1.0",
+  "description": "Accounts, access tokens and sign-ins for an agent or a pipeline that builds an application on Authway",
+  "type": "module",
+  "bin": {
+    "authway": "./authway.mjs"
+  },
+  "files": [
+    "authway.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": ["authway", "oauth", "oidc", "cli", "agent", "testing"],
+  "author": "Authway Team",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iyulab/authway.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/iyulab/authway#readme",
+  "bugs": {
+    "url": "https://github.com/iyulab/authway/issues"
+  }
+}

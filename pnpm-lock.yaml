@@ -6,6 +6,8 @@ settings:
 
 importers:
 
+  packages/cli: {}
+
   packages/client:
     devDependencies:
       '@arethetypeswrong/cli':

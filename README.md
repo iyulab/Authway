@@ -192,7 +192,8 @@ authway/
 │
 ├── packages/
 │   ├── client/               # @authway/client (TypeScript)
-│   └── react/                # @authway/react
+│   ├── react/                # @authway/react
+│   └── cli/                  # @authway/cli — accounts, tokens and sign-ins for an agent
 │
 ├── samples/
 │   ├── asp-sample/           # Server-side application (ASP.NET Core)

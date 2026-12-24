@@ -560,6 +560,9 @@ jobs:
       - name: Test @authway/react
         run: pnpm --filter @authway/react exec vitest run
 
+      - name: Test @authway/cli
+        run: pnpm --filter @authway/cli test
+
       # The browser sample is built against the packages in this repository,
       # so a change to their API that the sample does not follow fails here.
       - name: Build the React sample
