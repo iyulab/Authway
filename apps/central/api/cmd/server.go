@@ -757,7 +757,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	adminHandler.UseConsoleAccounts(hydraClient, consoleService)
 	// Public: which client the console signs console accounts in with.
 	// Registered before the authenticated /console routes.
-	v1.Get("/console/entry", handler.NewConsoleEntryHandler(clientService, consoleService, cfg.App.ConsoleURL, zapLogger).Get)
+	v1.Get("/console/entry", handler.NewConsoleEntryHandler(clientService, consoleService, cfg.App.ConsoleURLs(), zapLogger).Get)
 	consoleHandler := console.NewHandler(consoleService, newFeatureServices.AuditService, zapLogger)
 	consoleHandler.RegisterRoutes(v1, adminAuth)
 

@@ -255,7 +255,7 @@ func (f *fakeClientService) EngineDrift() ([]client.Drift, error)     { return f
 func (f *fakeClientService) EnsureAccountClient(uuid.UUID, string) (*client.Client, error) {
 	return nil, errors.New("not used")
 }
-func (f *fakeClientService) EnsureConsoleClient(uuid.UUID, string) (*client.Client, error) {
+func (f *fakeClientService) EnsureConsoleClient(uuid.UUID, ...string) (*client.Client, error) {
 	return nil, errors.New("not used")
 }
 func (f *fakeClientService) DeleteSystemClients(uuid.UUID) error { return nil }

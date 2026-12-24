@@ -2212,7 +2212,8 @@ export interface paths {
          *     asks. Public: everything in the answer is what a browser sees anyway.
          *     404 console_sign_in_unavailable while the provider names no console
          *     address or has no system tenant; the console then signs in with the
-         *     admin password only.
+         *     admin password only. Where the console is served at several addresses,
+         *     `redirect_uri` is the one on the origin of the page that asks.
          */
         get: operations["getConsoleEntry"];
         put?: never;
@@ -5185,6 +5186,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
+            403: components["responses"]["Error"];
             path?: never;
             cookie?: never;
         };
@@ -5206,6 +5208,7 @@ export interface operations {
     changeOwnPassword: {
         parameters: {
             query?: never;
+            403: components["responses"]["Error"];
             header?: never;
             path?: never;
             cookie?: never;

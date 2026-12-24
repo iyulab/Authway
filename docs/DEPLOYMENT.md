@@ -306,6 +306,27 @@ everything they can register still works, and the introspection endpoint is
 fails a client's issuer check (OpenID Connect Discovery 1.0 §4.3) — the API is
 not the issuer.
 
+#### The console at a second address
+
+The console can also be opened under `/console` of another host, such as an
+organization's own login domain (`https://login.example.org/console`), beside
+its own address. Whoever controls that host can show operators a sign-in page,
+so do this only for a host the operators' own organization controls.
+
+1. Set `CONSOLE_EXTRA_URLS=https://login.example.org/console` in the
+   deployment's `.env`. `publish-admin.ps1` then puts a second build of the
+   console, made for that path, at `/console/` of the console's site.
+2. Run `publish-api.ps1`: the address joins `AUTHWAY_APP_CONSOLE_URL`, so the
+   API admits the page and the console's sign-in may return to it.
+3. Route `/console` and `/console/*` of the host to that build:
+   [`deploy/cloudflare/console/`](../deploy/cloudflare/console/) is a Worker for a
+   host on Cloudflare. Its two routes take precedence over a wider route that
+   serves the login screen there.
+
+When the system tenant has proved the host as a login domain, the console's
+sign-in opens at the host as well. To undo, delete the Worker, empty
+`CONSOLE_EXTRA_URLS` and publish the API again.
+
 ---
 
 ## Docker Deployment

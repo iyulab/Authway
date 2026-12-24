@@ -192,6 +192,9 @@ try {
 
     Write-Host "🔄 이미지 및 환경 변수 업데이트 중..." -ForegroundColor Yellow
 
+    # 콘솔의 주소들 — 첫째가 기본, 나머지는 CONSOLE_EXTRA_URLS(쉼표로 구분).
+    $ConsoleUrls = (@($envVars['ADMIN_URL'], $envVars['CONSOLE_EXTRA_URLS']) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ','
+
     az containerapp update `
         --name $CONTAINER_APP_API `
         --resource-group $RESOURCE_GROUP `
@@ -203,7 +206,7 @@ try {
             "AUTHWAY_APP_PORT=8080" `
             "AUTHWAY_APP_BASE_URL=$($envVars['API_URL'])" `
             "AUTHWAY_APP_FRONTEND_URL=$($envVars['AUTH_UI_URL'])" `
-            "AUTHWAY_APP_CONSOLE_URL=$($envVars['ADMIN_URL'])" `
+            "AUTHWAY_APP_CONSOLE_URL=$ConsoleUrls" `
             "AUTHWAY_ADMIN_PASSWORD=secretref:admin-password" `
             "AUTHWAY_DATABASE_HOST=$($envVars['AUTHWAY_DATABASE_HOST'])" `
             "AUTHWAY_DATABASE_PORT=$($envVars['AUTHWAY_DATABASE_PORT'])" `

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -12,6 +13,7 @@ import (
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
+	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passkey"
@@ -115,10 +117,19 @@ func (h *AuthHandler) hostPasskeyOffer(c *fiber.Ctx, flow string, u *user.User, 
 		return ""
 	}
 	cl, err := h.clientService.GetByClientID(clientID)
-	if err != nil || cl.TenantID != u.TenantID || !cl.AllowsPasskey() || cl.LoginDomain == "" {
+	if err != nil || cl.TenantID != u.TenantID || !cl.AllowsPasskey() {
 		return ""
 	}
-	host := h.screenHosts.ScreenHost(c.UserContext(), cl.TenantID, cl.LoginDomain)
+	domain := cl.LoginDomain
+	if cl.SystemKind == client.SystemKindConsole {
+		// The console names none; its page is at the host it was served at
+		// (loginHostOf), which has to be one its tenant proves.
+		domain = strings.TrimPrefix(c.Get(fiber.HeaderOrigin), "https://")
+	}
+	if domain == "" {
+		return ""
+	}
+	host := h.screenHosts.ScreenHost(c.UserContext(), cl.TenantID, domain)
 	if host == "" || c.Get(fiber.HeaderOrigin) != "https://"+host {
 		return ""
 	}

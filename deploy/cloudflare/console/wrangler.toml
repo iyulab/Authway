@@ -1,0 +1,11 @@
+# Deploy (from this directory, signed in to the account that holds the host's
+# zone), naming the host:
+#   npx wrangler@4 deploy --route "login.example.org/console" --route "login.example.org/console/*"
+# See docs/DEPLOYMENT.md, "The console at a second address".
+name = "authway-console"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+[vars]
+CONSOLE_ORIGIN = "https://admin.authway.in"

@@ -71,22 +71,31 @@ func (s *service) EnsureAccountClient(tenantID uuid.UUID, loginUI string) (*Clie
 
 // EnsureConsoleClient returns the client the console signs console accounts in
 // with, registering it the first time: a public client (PKCE) of the system
-// tenant whose sign-in comes back to <console>/callback, without a consent
+// tenant whose sign-in comes back to <console>/callback, at each address the
+// console is served at, in their order, without a consent
 // screen, issuing tokens for ConsoleAudience. It has no refresh token: the
 // console's tabs would rotate one refresh token among them and end the session
 // as a theft; the console renews its token by signing in again silently.
-func (s *service) EnsureConsoleClient(systemTenantID uuid.UUID, consoleURL string) (*Client, error) {
-	base, origin, err := absolute("console", consoleURL)
-	if err != nil {
-		return nil, err
+func (s *service) EnsureConsoleClient(systemTenantID uuid.UUID, consoleURLs ...string) (*Client, error) {
+	var callbacks, afterSignOut, origins []string
+	for _, consoleURL := range consoleURLs {
+		base, origin, err := absolute("console", consoleURL)
+		if err != nil {
+			return nil, err
+		}
+		callbacks = append(callbacks, base+"/callback")
+		afterSignOut = append(afterSignOut, base+"/")
+		if !slices.Contains(origins, origin) {
+			origins = append(origins, origin)
+		}
 	}
 	return s.ensureSystemClient(systemTenantID, &CreateClientRequest{
 		SystemKind:             SystemKindConsole,
 		Name:                   ConsoleClientName,
 		Description:            "Where console accounts administer Authway.",
-		RedirectURIs:           []string{base + "/callback"},
-		PostLogoutRedirectURIs: []string{base + "/"},
-		AllowedOrigins:         []string{origin},
+		RedirectURIs:           callbacks,
+		PostLogoutRedirectURIs: afterSignOut,
+		AllowedOrigins:         origins,
 		Scopes:                 ConsoleClientScopes,
 		Audience:               []string{ConsoleAudience},
 	})

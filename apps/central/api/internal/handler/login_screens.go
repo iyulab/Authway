@@ -2,9 +2,12 @@ package handler
 
 import (
 	"context"
+	"net/url"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+
+	"authway/apps/central/api/pkg/client"
 )
 
 // ScreenHosts answers which host shows a client's login screen: the host its
@@ -47,7 +50,46 @@ func (h *AuthHandler) LoginScreenHost(c *fiber.Ctx, flow string) string {
 	if err != nil || req.Client == nil {
 		return ""
 	}
-	return h.screenHostFor(c.Context(), req.Client.ClientID)
+	cl, err := h.clientService.GetByClientID(req.Client.ClientID)
+	if err != nil {
+		return ""
+	}
+	return h.loginHostOf(c.Context(), cl, req.RequestURL)
+}
+
+// loginHostOf is the host whose login screen a flow of cl, asked for at
+// requestURL, opens: cl's login domain while it is proved, "" otherwise. The
+// console names no login domain. Where the operator serves it at a host the
+// system tenant proves, a sign-in that returns to the console there opens
+// there too: the authorization server took the redirect from the console's
+// registration, which holds only the addresses the deployment is configured
+// with.
+func (h *AuthHandler) loginHostOf(ctx context.Context, cl *client.Client, requestURL string) string {
+	if h.screenHosts == nil {
+		return ""
+	}
+	host := cl.LoginDomain
+	if cl.SystemKind == client.SystemKindConsole {
+		host = redirectHost(requestURL)
+	}
+	if host == "" {
+		return ""
+	}
+	return h.screenHosts.ScreenHost(ctx, cl.TenantID, host)
+}
+
+// redirectHost is the host an authorization request returns to, "" when it
+// names none or one with a port, which no login domain has.
+func redirectHost(requestURL string) string {
+	request, err := url.Parse(requestURL)
+	if err != nil {
+		return ""
+	}
+	redirect, err := url.Parse(request.Query().Get("redirect_uri"))
+	if err != nil || redirect.Scheme != "https" {
+		return ""
+	}
+	return redirect.Host
 }
 
 // ConsentScreenHost is the host whose consent screen a consent flow opens.

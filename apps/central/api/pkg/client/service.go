@@ -46,7 +46,7 @@ type Service interface {
 	EnsureAccountClient(tenantID uuid.UUID, loginUI string) (*Client, error)
 	// EnsureConsoleClient returns the client console accounts sign in with,
 	// in the system tenant, registering it the first time (see system.go).
-	EnsureConsoleClient(systemTenantID uuid.UUID, consoleURL string) (*Client, error)
+	EnsureConsoleClient(systemTenantID uuid.UUID, consoleURLs ...string) (*Client, error)
 	// DeleteSystemClients removes the clients Authway registered for a
 	// tenant, when the tenant is deleted.
 	DeleteSystemClients(tenantID uuid.UUID) error

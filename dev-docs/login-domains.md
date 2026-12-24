@@ -97,8 +97,17 @@ flowchart LR
   use the same accounts for its own applications. Its accounts include
   operators, and whoever controls a host's DNS can show them a password screen
   and receives their reset links there; so only an operator or the admin key
-  registers, proves or removes its hosts. The console and the account screen
-  never open at one: their clients are Authway's own and name no login domain.
+  registers, proves or removes its hosts. The account screen never opens at
+  one, and neither the account screen's nor the console's client names a login
+  domain.
+- The console may be served at such a host too, under a path
+  (`https://<host>/console`), when the operator configures that address besides
+  its own. A sign-in to the console that returns to a host the system tenant
+  proves opens at that host; one that returns to the console's other address
+  opens at the deployment's screen. The host is read from the redirect of the
+  authorization request, which the authorization server has already matched
+  against the console's registered addresses. Only the operator's
+  configuration makes the host one of the console's: proving it does not.
 
 ## What the host may do
 
@@ -116,7 +125,7 @@ flowchart LR
   from that host or the deployment's own origins. Accounts belong to one
   tenant, so a tenant's host sees no token it could not already have asked its
   own users for.
-- It is never one of the deployment's own origins: the admin API, the console's
+- Proving it never makes it one of the deployment's own origins: the admin API, the console's
   routes and the account screen's stay closed to it. A tenant controls its
   host's DNS and can point it anywhere, so the host is trusted with no more than
   its own flows.

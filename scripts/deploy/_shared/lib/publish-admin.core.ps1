@@ -87,6 +87,23 @@ try {
     Write-Host "🔨 프로젝트 빌드 중..." -ForegroundColor Yellow
     npm run build
     if ($LASTEXITCODE -ne 0) { throw "프로젝트 빌드 실패" }
+
+    # 콘솔을 다른 호스트의 /console 에서도 열면(docs/DEPLOYMENT.md 「The console at a second address」)
+    # 그 경로로 빌드한 사본을 같은 사이트의 /console/ 에 함께 싣는다.
+    if (-not [string]::IsNullOrWhiteSpace($envVars['CONSOLE_EXTRA_URLS'])) {
+        Write-Host "🔨 /console/ 용 빌드 중..." -ForegroundColor Yellow
+        $env:ADMIN_BASE_PATH = '/console/'
+        try {
+            npx vite build --outDir dist/console --emptyOutDir
+            if ($LASTEXITCODE -ne 0) { throw "/console/ 용 빌드 실패" }
+        } finally {
+            Remove-Item Env:ADMIN_BASE_PATH -ErrorAction SilentlyContinue
+        }
+        # 호스팅 규칙은 사이트 루트의 것만 읽힌다.
+        '_headers', '_redirects', 'staticwebapp.config.json' | ForEach-Object {
+            Remove-Item (Join-Path 'dist/console' $_) -ErrorAction SilentlyContinue
+        }
+    }
     Write-Host "✓ 빌드 완료" -ForegroundColor Green
     Write-Host ""
 

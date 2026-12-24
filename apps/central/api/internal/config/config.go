@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -97,9 +98,21 @@ type AppConfig struct {
 	// ConsoleURL is the console's public address (the admin SPA, e.g.
 	// https://admin.example.com or https://auth.example.com/console). Console
 	// accounts sign in to it through the console's client in the system
-	// tenant, whose redirect is <ConsoleURL>/callback. Empty: the console
+	// tenant, whose redirect is <ConsoleURL>/callback. Several addresses are
+	// separated by commas; a page signs in back to its own. Empty: the console
 	// signs in only with the admin password.
 	ConsoleURL string `mapstructure:"console_url"`
+}
+
+// ConsoleURLs are the addresses the console is served at, the first one first.
+func (a AppConfig) ConsoleURLs() []string {
+	var urls []string
+	for u := range strings.SplitSeq(a.ConsoleURL, ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			urls = append(urls, u)
+		}
+	}
+	return urls
 }
 
 type DatabaseConfig struct {
@@ -509,6 +522,16 @@ func Load() (*Config, error) {
 		}
 	}
 
+	// The console calls the API from a page at its own address, wherever the
+	// deployment serves it.
+	for _, consoleURL := range config.App.ConsoleURLs() {
+		if u, err := url.Parse(consoleURL); err == nil && u.Host != "" {
+			if origin := u.Scheme + "://" + u.Host; !slices.Contains(config.CORS.AllowedOrigins, origin) {
+				config.CORS.AllowedOrigins = append(config.CORS.AllowedOrigins, origin)
+			}
+		}
+	}
+
 	// Manual override for OAuth allowed grant types
 	if grantTypes := os.Getenv("AUTHWAY_OAUTH_ALLOWED_GRANT_TYPES"); grantTypes != "" {
 		config.OAuth.AllowedGrantTypes = strings.Split(grantTypes, ",")
@@ -626,11 +649,11 @@ func (c *Config) Validate() error {
 		errors = append(errors, "login_hosting needs all of account_id, project and api_token (AUTHWAY_LOGIN_HOSTING_…), or none of them")
 	}
 
-	if c.App.ConsoleURL != "" {
-		if u, err := url.Parse(c.App.ConsoleURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			errors = append(errors, fmt.Sprintf("app.console_url (AUTHWAY_APP_CONSOLE_URL) must be the console's absolute http(s) address, got %q", c.App.ConsoleURL))
-		} else if IsProduction(c.App.Environment) && isLoopbackURL(c.App.ConsoleURL) {
-			errors = append(errors, fmt.Sprintf("app.console_url must be a publicly reachable URL outside development, got %q — console sign-ins would return to the container itself", c.App.ConsoleURL))
+	for _, consoleURL := range c.App.ConsoleURLs() {
+		if u, err := url.Parse(consoleURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errors = append(errors, fmt.Sprintf("app.console_url (AUTHWAY_APP_CONSOLE_URL) must be the console's absolute http(s) address, got %q", consoleURL))
+		} else if IsProduction(c.App.Environment) && isLoopbackURL(consoleURL) {
+			errors = append(errors, fmt.Sprintf("app.console_url must be a publicly reachable URL outside development, got %q — console sign-ins would return to the container itself", consoleURL))
 		}
 	}
 

@@ -129,11 +129,23 @@ func TestSystemClients_FollowAMovedAddress(t *testing.T) {
 	if !slices.Equal([]string(stored.RedirectURIs), want) || !slices.Equal([]string(stored.PostLogoutRedirectURIs), []string{"https://new.example.test/console/"}) {
 		t.Fatalf("stored %v / %v", stored.RedirectURIs, stored.PostLogoutRedirectURIs)
 	}
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
 	if len(rec.updated) != 1 || !slices.Equal(rec.updated[0].RedirectUris, want) {
 		t.Fatalf("the authorization server was sent %+v, want one registration redirecting to %v", rec.updated, want)
 	}
+
+	// Served at two addresses, it signs in back to either.
+	both, err := svc.EnsureConsoleClient(tenant, "https://new.example.test/console", "https://admin.example.test")
+	if err != nil {
+		t.Fatalf("EnsureConsoleClient at two addresses: %v", err)
+	}
+	if !slices.Equal([]string(both.RedirectURIs), []string{"https://new.example.test/console/callback", "https://admin.example.test/callback"}) ||
+		!slices.Equal([]string(both.AllowedOrigins), []string{"https://new.example.test", "https://admin.example.test"}) {
+		t.Fatalf("at two addresses the client holds %v / %v", both.RedirectURIs, both.AllowedOrigins)
+	}
+	if _, err := svc.EnsureConsoleClient(tenant, "https://new.example.test/console"); err != nil {
+		t.Fatalf("EnsureConsoleClient at one address again: %v", err)
+	}
+	rec.updated = rec.updated[:1]
 
 	// Unchanged, nothing is sent again.
 	if _, err := svc.EnsureConsoleClient(tenant, "https://new.example.test/console"); err != nil {

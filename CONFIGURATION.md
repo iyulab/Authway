@@ -98,7 +98,7 @@ AUTHWAY_APP_ENVIRONMENT=development         # development|staging|production
 AUTHWAY_APP_PORT=8080                       # HTTP port
 AUTHWAY_APP_BASE_URL=http://localhost:8080      # This API's own public URL (discovery `api_server`)
 AUTHWAY_APP_FRONTEND_URL=http://localhost:3001  # The auth UI's public URL
-AUTHWAY_APP_CONSOLE_URL=http://localhost:3000   # The console's public URL (optional)
+AUTHWAY_APP_CONSOLE_URL=http://localhost:3000   # The console's public URL (optional; several, separated by commas)
 ```
 
 Everything a person clicks is built from `FRONTEND_URL`: invitation accept,
@@ -109,7 +109,9 @@ serves both the API and the login UI (the on-premises bundle).
 
 `CONSOLE_URL` is where the console is served; console accounts sign in to it
 (see [Console accounts](docs/api/console-accounts.md)). Left empty, the console
-signs in with the admin password only.
+signs in with the admin password only. A console served at more than one address
+lists them all, separated by commas; each one's origin is admitted to the API
+without being named in `AUTHWAY_CORS_ALLOWED_ORIGINS`.
 
 ### Passkeys
 

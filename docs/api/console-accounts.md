@@ -124,12 +124,17 @@ With the admin key:
    (`409 system_tenant`).
 2. Give the deployment the console's address, `AUTHWAY_APP_CONSOLE_URL`
    (for example `https://admin.example.com`, or `https://auth.example.com/console`
-   where the console is served under a path). The console's application is
+   where the console is served under a path). It takes several, separated by
+   commas, when the console is served at more than one address: a sign-in
+   returns to the address it began at, and each address's origin is admitted
+   to the API as one of the deployment's own. At a login domain the system
+   tenant has proved, the console's sign-in screen opens at that domain
+   (see [Login domains](../LOGIN_DOMAINS.md)). The console's application is
    then Authway's own: the first time the console asks
    (`GET /api/v1/console/entry`), Authway registers a public client in the
    system tenant — sign-in returns to `<console>/callback`, no consent screen,
    access tokens for the audience `urn:authway:console`, no refresh token —
-   and keeps its addresses at the configured one. Like the account screen's
+   and keeps its addresses at the configured ones. Like the account screen's
    client it cannot be changed or deleted through the administration API
    (`409 system_client`). Without the address, `GET /api/v1/console/entry`
    answers `404 console_sign_in_unavailable` and the console signs in with the

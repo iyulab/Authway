@@ -29,43 +29,39 @@ func (h *AuthHandler) offersPasskey(cl *client.Client) bool {
 	return h.passkeys != nil && cl.AllowsPasskey()
 }
 
-// ceremoniesFor is the relying party a login flow of cl runs its passkey
-// ceremonies for: the client's login domain while its tenant's proof of it
-// holds — the host the flow's screen is at — and the deployment's own login
-// screen otherwise. It is read again at each half, so a host whose proof
+// ceremoniesFor is the relying party a login flow of cl, asked for at
+// requestURL, runs its passkey ceremonies for: the host the flow's screen is
+// at (loginHostOf), or the deployment's own login screen. It is read again at each half, so a host whose proof
 // lapsed between them finishes nothing it began.
-func (h *AuthHandler) ceremoniesFor(ctx context.Context, cl *client.Client) (*passkey.Ceremonies, error) {
-	host := ""
-	if h.screenHosts != nil && cl.LoginDomain != "" {
-		host = h.screenHosts.ScreenHost(ctx, cl.TenantID, cl.LoginDomain)
-	}
-	return h.passkeys.At(host)
+func (h *AuthHandler) ceremoniesFor(ctx context.Context, cl *client.Client, requestURL string) (*passkey.Ceremonies, error) {
+	return h.passkeys.At(h.loginHostOf(ctx, cl, requestURL))
 }
 
-// passkeyFlowClient finds the client a login flow is for, once the flow can be
+// passkeyFlowClient finds the client a login flow is for, and the address the
+// flow was asked for at, once the flow can be
 // completed with a passkey. It writes the refusal itself, and then returns nil.
-func (h *AuthHandler) passkeyFlowClient(c *fiber.Ctx, flow string) *client.Client {
+func (h *AuthHandler) passkeyFlowClient(c *fiber.Ctx, flow string) (*client.Client, string) {
 	if h.passkeys == nil {
 		_ = apierror.Refuse(c, fiber.StatusNotFound, "passkeys_unavailable", "Passkeys are not set up on this server.")
-		return nil
+		return nil, ""
 	}
 	loginReq, err := h.hydraClient.GetLoginRequest(flow)
 	if err != nil {
 		_ = respondFlowLookupError(c, err)
-		return nil
+		return nil, ""
 	}
 	cl, err := h.clientService.GetByClientID(loginReq.Client.ClientID)
 	if err != nil {
 		h.logger.Error("OAuth client is not registered in Authway",
 			zap.String("client_id", loginReq.Client.ClientID), zap.Error(err))
 		_ = apierror.Refuse(c, fiber.StatusBadRequest, "client_not_registered", "This application is not registered with Authway.")
-		return nil
+		return nil, ""
 	}
 	if !cl.AllowsPasskey() {
 		_ = respondSignInMethodNotAllowed(c)
-		return nil
+		return nil, ""
 	}
-	return cl
+	return cl, loginReq.RequestURL
 }
 
 // BeginPasskeyLogin gives the browser what it needs to ask the user's device
@@ -79,11 +75,11 @@ func (h *AuthHandler) passkeyFlowClient(c *fiber.Ctx, flow string) *client.Clien
 // opens no other tenant's flow.
 func (h *AuthHandler) BeginPasskeyLogin(c *fiber.Ctx) error {
 	flow := flowParam(c)
-	cl := h.passkeyFlowClient(c, flow)
+	cl, requestURL := h.passkeyFlowClient(c, flow)
 	if cl == nil {
 		return nil
 	}
-	ceremonies, err := h.ceremoniesFor(c.UserContext(), cl)
+	ceremonies, err := h.ceremoniesFor(c.UserContext(), cl, requestURL)
 	if err != nil {
 		h.logger.Error("Failed to set up the passkeys of a login domain", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "A passkey sign-in could not be started. Try again shortly.")
@@ -116,11 +112,11 @@ func (h *AuthHandler) FinishPasskeyLogin(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil || req.CeremonyID == "" || len(req.Credential) == 0 {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "ceremony_id and credential are required")
 	}
-	cl := h.passkeyFlowClient(c, flow)
+	cl, requestURL := h.passkeyFlowClient(c, flow)
 	if cl == nil {
 		return nil
 	}
-	ceremonies, err := h.ceremoniesFor(c.UserContext(), cl)
+	ceremonies, err := h.ceremoniesFor(c.UserContext(), cl, requestURL)
 	if err != nil {
 		h.logger.Error("Failed to set up the passkeys of a login domain", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "The passkey sign-in could not be completed. Try again shortly.")
