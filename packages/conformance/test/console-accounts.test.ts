@@ -323,6 +323,27 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('console accounts: a s
     expect(record.status).toBe(200)
   })
 
+  // The system tenant may serve an organization's own applications too, so it
+  // may have login domains. They are the platform's to manage: the admin key,
+  // or an operator with support access as for anything inside a tenant.
+  it('keeps login domains of the system tenant to the platform', async (ctx) => {
+    if (!(await provider.offers('login_domains'))) return ctx.skip()
+    const domains = `/api/v1/tenants/${systemTenant}/login-domains`
+    const host = `login-${randomToken(4).toLowerCase()}.conformance.invalid`
+    const added = await provider.admin(domains, { method: 'POST', body: JSON.stringify({ host }) })
+    await conform('POST', '/api/v1/tenants/{id}/login-domains', added.clone())
+    expect(added.status, await added.clone().text()).toBe(201)
+    try {
+      await put({ user_id: sub, role: 'operator' })
+      const shut = await asAccount(token, domains)
+      await conform('GET', '/api/v1/tenants/{id}/login-domains', shut.clone())
+      expect(shut.status).toBe(403)
+      expect(await code(shut)).toBe('support_access_required')
+    } finally {
+      expect((await provider.admin(`${domains}/${host}`, { method: 'DELETE' })).status).toBe(204)
+    }
+  })
+
   // An operator reaches into a tenant's contents only through support access
   // the tenant's audit log records — not through a role it also holds there
   // (the account is still the earlier test's owner of `administered`).

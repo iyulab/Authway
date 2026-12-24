@@ -166,8 +166,7 @@ named it open the deployment's screen again.
 | `409 host_taken` | Another tenant proved the host and its record is still published | That record has to go first; once it is gone, your proof ends theirs |
 | `502 lookup_failed` | The host's DNS could not be read | Try again later |
 | `400 login_domain_not_registered` | A client names a host its tenant has not registered | Register the host first |
-| `403 not_allowed` | The console's own tenant | Use your application's tenant |
-| `403 insufficient_scope` | The caller is not an owner of the tenant | Ask an owner |
+| `403 insufficient_scope` | The caller is not an owner of the tenant — or, for the tenant whose accounts sign in to the console, not an operator | Ask an owner, or an operator |
 | `403 link_lapsed` | An invitation or reset link sent to your host after the host stopped being proved (its record is gone, or another tenant proved it) | Prove the host again, or send a new invitation or reset |
 | `403 origin_not_allowed` | An accept or reset page that is neither at the host the link was sent to nor on the deployment | Open the link from the mail |
 

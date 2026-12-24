@@ -1677,8 +1677,11 @@ export interface paths {
          *     tenant may register a host, each with its own challenge; the host
          *     belongs to the tenant that proves it (`…/verify`). An IP address, a name
          *     with one label, `localhost` and the deployment's own hosts (its login
-         *     screen's, its API's, its issuer's) are `400 invalid_host`. The console's
-         *     own tenant has none (`403 not_allowed`).
+         *     screen's, its API's, its issuer's) are `400 invalid_host`. The hosts
+         *     of the system tenant, whose accounts sign in to the console, are
+         *     managed by an operator or the admin key only; its applications may
+         *     name one, and the console and the account screen stay on the
+         *     deployment's own.
          */
         post: operations["addTenantLoginDomain"];
         delete?: never;

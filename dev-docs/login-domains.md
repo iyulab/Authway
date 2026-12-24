@@ -91,6 +91,13 @@ flowchart LR
   domains* registers a host, shows the record to publish and proves it, and a
   client's form chooses its login domain among the tenant's hosts. The guide
   for applications is `docs/LOGIN_DOMAINS.md`.
+- The system tenant — the one whose accounts sign in to the console — may have
+  login domains for its ordinary applications, as when an organization's staff
+  use the same accounts for its own applications. Its accounts include
+  operators, and whoever controls a host's DNS can show them a password screen
+  and receives their reset links there; so only an operator or the admin key
+  registers, proves or removes its hosts. The console and the account screen
+  never open at one: their clients are Authway's own and name no login domain.
 
 ## What the host may do
 

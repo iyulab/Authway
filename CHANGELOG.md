@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Changed
+
+- **The system tenant may have login domains** — the tenant whose accounts sign
+  in to the console was refused them (`403 not_allowed`), although an
+  organization may use the same accounts for its own applications. An operator
+  or the admin key registers, proves and removes them; the console and the
+  account screen stay on the deployment's own screen.
+
 ### Fixed
 
 - **An outage of the authorization server is not a refused token** — when a

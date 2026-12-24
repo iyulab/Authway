@@ -6,6 +6,8 @@ import (
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/tenant"
+	"authway/apps/central/api/pkg/tenantscope"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -39,8 +41,13 @@ func (h *Handler) tenantOf(c *fiber.Ctx) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, apierror.Reject(fiber.StatusNotFound, "not_found", "Tenant not found")
 	}
+	// Operators sign in with accounts of the system tenant, and whoever holds a
+	// login domain's DNS can show them a password screen there. So the hosts of
+	// that tenant are the platform's to name, whatever role a caller holds in it.
 	if t.IsSystem {
-		return uuid.Nil, apierror.Reject(fiber.StatusForbidden, "not_allowed", "The console's own tenant has no login domains")
+		if s, _ := tenantscope.ScopeOf(c); !s.IsPlatform() {
+			return uuid.Nil, apierror.Reject(fiber.StatusForbidden, "insufficient_scope", "Only an operator manages the login domains of the console accounts' tenant")
+		}
 	}
 	return id, nil
 }

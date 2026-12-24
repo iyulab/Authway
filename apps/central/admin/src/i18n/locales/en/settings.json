@@ -157,8 +157,7 @@
     "refusals": {
       "not_proved": "The TXT record does not hold the value. Check that it is published and has spread through DNS, then try again.",
       "host_taken": "Another tenant has proved this host. It cannot be proved here while that tenant's record is still published.",
-      "lookup_failed": "The host's DNS could not be read. Try again in a moment.",
-      "not_allowed": "The console's own tenant cannot have login domains."
+      "lookup_failed": "The host's DNS could not be read. Try again in a moment."
     }
   }
 }
