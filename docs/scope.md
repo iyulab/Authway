@@ -13,6 +13,8 @@
   they sign in (second factor, password, connected provider accounts, passkeys),
   and deletes their own account; suspension by an administrator; a page where a
   person the tenant names invites, suspends and removes its other people.
+- **Groups of a tenant's people**, told to the applications that ask (decided, not
+  built yet). What a group may do in an application is the application's.
 - **Tenants and clients**: tenants, the clients of each, their sign-in methods,
   logout and back-channel logout, per-tenant sign-up and session policy.
 - **Operating it**: an administration API and console, audit logs, signed
