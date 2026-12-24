@@ -15,6 +15,9 @@ AUTHWAY_TEST_ACCOUNTS_ENABLED=true     # default: off
 AUTHWAY_APP_ENVIRONMENT=development    # or staging; with any other name, or none, the server does not start
 ```
 
+Authway.NET reads the same from its own settings: `Authway__TestAccounts__Enabled=true`
+with `ASPNETCORE_ENVIRONMENT` set to `Development` or `Staging`.
+
 `GET /api/v1/capabilities` then says `test_accounts: true`. Where it does not, the
 calls below answer 404.
 
@@ -41,7 +44,7 @@ curl -X PUT http://localhost:8080/api/v1/test-accounts/admin \
 | `email_verified` | `true` for an address under `.test` or `.invalid`, `false` for one somebody may have |
 | `note` | nothing; shown with the account on the login screen |
 | `groups` | none. [Groups](groups.md) by name; one the tenant does not have is made |
-| `claims` | none. The [claims](claims.md) stored for the account |
+| `claims` | none. The [claims](claims.md) stored for the account. Authway.NET stores none for anyone (`capabilities.custom_claims` is `false`) and refuses them here: tell the accounts apart by `groups` |
 
 The body is the whole description: send it as often as you like, and what it leaves
 out goes back to the default. Keep the calls in the script that prepares your

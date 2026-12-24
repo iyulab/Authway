@@ -53,7 +53,8 @@ The ID token, the access token and `userinfo` then carry one of:
 | neither | Not told: the scope was not granted, or the groups could not be read. Do not take it for "in no group" |
 
 The claims say what was so at the authorization, and tokens refreshed later keep
-them. To act sooner, listen to the events. In a token got by exchanging a
+them. To act sooner, listen to the events. Authway.NET, which sends no events,
+reads the groups again at each refresh and for user info. In a token got by exchanging a
 [delegation](delegation.md) there is no `groups`.
 
 On a screen, an administrator changes groups in the console, and the tenant's

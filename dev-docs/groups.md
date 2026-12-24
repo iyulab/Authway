@@ -2,7 +2,7 @@
 
 **Question:** how do the applications of one tenant share one answer to "who is
 in the development team", and learn when it changes?
-**Level:** L3 · **Status:** the API, the scope and claim, the events and the screens are built in the multi-tenant edition; the single-tenant edition is not. The console's screen is the mock-up `dev-docs/groups.html` (open it in a browser) · **Source:** this page
+**Level:** L3 · **Status:** the API, the scope and claim, the events and the screens are built in both editions; the single-tenant one has neither events nor service credentials, so there the administrator key keeps the groups. The console's screen is the mock-up `dev-docs/groups.html` (open it in a browser) · **Source:** this page
 
 A tenant with two applications keeps the same team twice. When a person moves or
 leaves, each application has to be told, and the one that was forgotten goes on
@@ -84,7 +84,8 @@ flowchart LR
   whole, and an application would refuse a person for a group they are in.
 - The claim says what was so at the authorization. Tokens refreshed later keep
   it, like stored claims. An application that has to know sooner listens to the
-  events.
+  events. The single-tenant edition has no events and issues its tokens itself,
+  so there each refresh, and user info, says what is so then.
 - When the groups cannot be read, the tokens carry neither claim: not told, which
   is not the same as in no group.
 - `groups` and `groups_overage` become reserved: a stored claim of that name is

@@ -87,6 +87,12 @@
   domain's screen. `deploy/cloudflare/console/` serves the console under
   `/console` of another host.
 
+- **Authway.NET has groups and test accounts** — the same API, scope, claim and
+  screens as above, kept with the administrator key as that edition has no
+  service credentials and no webhooks. Test accounts are turned on with
+  `Authway__TestAccounts__Enabled=true` where `ASPNETCORE_ENVIRONMENT` is
+  `Development` or `Staging`, and take no `claims`, since the edition stores
+  none for anyone.
 - **Authway.NET: a company's own people sign up by themselves** — name the
   company's email domains (`Authway:Signup:Domains`) and a person with such an
   address asks for a link at the sign-in screen, proves the address by opening

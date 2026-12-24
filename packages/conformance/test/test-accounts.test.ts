@@ -8,6 +8,9 @@ import { Provider, type TestClient } from '../src/provider.js'
 const config = loadConfig()
 const provider = new Provider(config)
 const offered = await provider.offers('test_accounts')
+// An installation whose tokens carry no stored claims gives a test account none either.
+const hasClaims = await provider.offers('custom_claims')
+const role = (value: string) => (hasClaims ? { role: value } : {})
 
 interface TestAccount {
   key: string
@@ -56,8 +59,8 @@ describe.skipIf(!offered)('test accounts of a development installation', () => {
   beforeAll(async () => {
     tenant = await provider.tenantId()
     app = await provider.createPublicClient({ scopes: ['openid', 'profile', 'email', 'groups'], jwtAccessTokens: true })
-    await describeAs(viewer, { name: 'Vera Viewer', note: 'Reads only', claims: { role: 'viewer' } })
-    await describeAs(admin, { name: 'Ada Admin', groups: [groupName], claims: { role: 'admin' } })
+    await describeAs(viewer, { name: 'Vera Viewer', note: 'Reads only', claims: role('viewer') })
+    await describeAs(admin, { name: 'Ada Admin', groups: [groupName], claims: role('admin') })
   })
 
   afterAll(async () => {
@@ -77,9 +80,9 @@ describe.skipIf(!offered)('test accounts of a development installation', () => {
     expect(form.test_accounts).toContainEqual(expect.objectContaining({ key: viewer, name: 'Vera Viewer', note: 'Reads only' }))
 
     const asViewer = await signInAs(viewer)
-    expect(asViewer.id).toMatchObject({ amr: ['test'], name: 'Vera Viewer', role: 'viewer', groups: [] })
+    expect(asViewer.id).toMatchObject({ amr: ['test'], name: 'Vera Viewer', ...role('viewer'), groups: [] })
     const asAdmin = await signInAs(admin)
-    expect(asAdmin.id).toMatchObject({ role: 'admin' })
+    expect(asAdmin.id).toMatchObject({ name: 'Ada Admin', ...role('admin') })
     expect(asAdmin.access.groups).toHaveLength(1)
     // To the application it is a person's account.
     expect(asAdmin.id).not.toHaveProperty('account_kind')
@@ -98,12 +101,12 @@ describe.skipIf(!offered)('test accounts of a development installation', () => {
   })
 
   it('are what the last description says, however often it is sent', async () => {
-    const first = await describeAs(admin, { name: 'Ada Admin', groups: [groupName], claims: { role: 'admin' } })
-    expect(first).toMatchObject({ groups: [groupName], claims: { role: 'admin' }, email_verified: true })
+    const first = await describeAs(admin, { name: 'Ada Admin', groups: [groupName], claims: role('admin') })
+    expect(first).toMatchObject({ groups: [groupName], claims: role('admin'), email_verified: true })
     const less = await describeAs(admin, { name: 'Ada', email_verified: false })
     expect(less).toMatchObject({ user_id: first.user_id, name: 'Ada', groups: [], claims: {}, email_verified: false })
     // Several scripts at once end in one account.
-    const many = await Promise.all([1, 2, 3].map(() => describeAs(admin, { name: 'Ada Admin', groups: [groupName], claims: { role: 'admin' } })))
+    const many = await Promise.all([1, 2, 3].map(() => describeAs(admin, { name: 'Ada Admin', groups: [groupName], claims: role('admin') })))
     expect(new Set(many.map((a) => a.user_id))).toEqual(new Set([first.user_id]))
   })
 
@@ -111,7 +114,8 @@ describe.skipIf(!offered)('test accounts of a development installation', () => {
     const code = async (res: Response) => ({ status: res.status, code: ((await res.json()) as { code?: string }).code })
     expect(await code(await put(tenant, 'Not-A-Key', { name: 'X' }))).toEqual({ status: 400, code: 'invalid_request' })
     expect(await code(await put(tenant, viewer, {}))).toEqual({ status: 400, code: 'invalid_request' })
-    expect(await code(await put(tenant, viewer, { name: 'X', claims: { sub: 'someone' } }))).toEqual({ status: 400, code: 'reserved_claim' })
+    expect(await code(await put(tenant, viewer, { name: 'X', claims: { sub: 'someone' } }))).toEqual({ status: 400, code: hasClaims ? 'reserved_claim' : 'invalid_request' })
+    if (!hasClaims) expect(await code(await put(tenant, viewer, { name: 'X', claims: { role: 'viewer' } }))).toEqual({ status: 400, code: 'invalid_request' })
     const person = await provider.inviteAndAccept()
     const known = await provider.login(app, person, { scopes: ['openid', 'email'] })
     if (known.kind !== 'code') throw new Error('A person could not sign in')
@@ -121,11 +125,11 @@ describe.skipIf(!offered)('test accounts of a development installation', () => {
       await provider.deleteUser(known.sub)
     }
     // A refusal changes nothing.
-    expect((await signInAs(viewer)).id).toMatchObject({ name: 'Vera Viewer', role: 'viewer' })
+    expect((await signInAs(viewer)).id).toMatchObject({ name: 'Vera Viewer', ...role('viewer') })
   })
 
   it('are signed in to by being chosen, and in no other way', async () => {
-    const described = await describeAs(viewer, { name: 'Vera Viewer', email_verified: false, claims: { role: 'viewer' } })
+    const described = await describeAs(viewer, { name: 'Vera Viewer', email_verified: false, claims: role('viewer') })
     const ticket = await provider.admin(`/api/v1/users/${described.user_id}/sign-in-tickets`, { method: 'POST', body: JSON.stringify({ client_id: app.clientId }) })
     expect(ticket.status).toBe(403)
 
@@ -147,10 +151,10 @@ describe.skipIf(!offered)('test accounts of a development installation', () => {
       return { status: res.status, code: ((await res.json()) as { code?: string }).code }
     }
     const refused = { status: 403, code: 'test_account_not_allowed' }
-    expect(await own('POST', '/api/v1/users/mfa/setup')).toEqual(refused)
+    if (await provider.offers('mfa')) expect(await own('POST', '/api/v1/users/mfa/setup')).toEqual(refused)
     expect(await own('POST', '/api/v1/users/password', { new_password: 'A-shared-pass-1!' })).toEqual(refused)
-    expect(await own('DELETE', '/api/v1/profile/me', {})).toEqual(refused)
-    expect((await signInAs(viewer)).id).toMatchObject({ role: 'viewer' })
+    if (await provider.offers('account_deletion')) expect(await own('DELETE', '/api/v1/profile/me', {})).toEqual(refused)
+    expect((await signInAs(viewer)).id).toMatchObject({ name: 'Vera Viewer', ...role('viewer') })
   })
 
   it('are gone when deleted', async () => {

@@ -6,6 +6,10 @@ import { Provider, type TestClient, type TestUser } from '../src/provider.js'
 
 const config = loadConfig()
 const provider = new Provider(config)
+// Where there are service credentials a backend keeps the groups; elsewhere the administrator key does.
+const hasCredentials = await provider.offers('multi_tenant')
+const hasClaims = await provider.offers('custom_claims')
+const hasWebhooks = await provider.offers('webhooks')
 
 interface Group { id: string; name: string; description: string; member_count: number }
 interface Member { id: string; email?: string; added_at: string }
@@ -29,6 +33,7 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
   let team: Group
 
   async function credential(scopes: string[]): Promise<string> {
+    if (!hasCredentials) return config.adminKey
     const res = await provider.admin(`/api/v1/tenants/${tenant}/service-clients`, {
       method: 'POST',
       body: JSON.stringify({ name: `conformance-groups-${randomToken(4)}`, scopes }),
@@ -46,7 +51,7 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
     return ((await granted.json()) as { access_token: string }).access_token
   }
 
-  /** Calls the API as a service credential and holds the answer to the contract. */
+  /** Calls the API as whoever keeps the groups and holds the answer to the contract. */
   async function call(token: string, method: string, path: string, template: string, body?: unknown): Promise<Response> {
     const res = await fetch(`${config.api}${path}`, {
       method,
@@ -110,7 +115,7 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
     expect(await found(`${name}%`)).toMatchObject({ total: 0, groups: [] })
   })
 
-  it('lets a credential do what its scope says and no more', async () => {
+  it.skipIf(!hasCredentials)('lets a credential do what its scope says and no more', async () => {
     expect((await call(reader, 'POST', '/api/v1/groups', '/api/v1/groups', { name: 'no' })).status).toBe(403)
     expect((await call(writer, 'GET', '/api/v1/groups', '/api/v1/groups')).status).toBe(403)
     const people = await credential(['admin.users:write'])
@@ -125,7 +130,7 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
     expect(seen.total).toBe(1)
     expect(seen.members[0]!.id).toBe(minaSub)
     // Who the id belongs to is for the scope that reads users.
-    expect(seen.members[0]).not.toHaveProperty('email')
+    if (hasCredentials) expect(seen.members[0]).not.toHaveProperty('email')
     const asAdmin = await provider.admin(members, { headers: { 'X-Tenant-ID': tenant } })
     expect(((await asAdmin.json()) as { members: Member[] }).members[0]!.email).toBe(mina.email)
 
@@ -168,13 +173,13 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
     }
   })
 
-  it('does not issue a stored claim of the name', async () => {
+  it.skipIf(!hasClaims)('does not issue a stored claim of the name', async () => {
     const res = await provider.admin(`/api/v1/users/${minaSub}/claims`, { method: 'PATCH', body: JSON.stringify({ claims: { groups: ['forged'] } }) })
     expect(res.status).toBe(400)
     expect(((await res.json()) as { code: string }).code).toBe('reserved_claim')
   })
 
-  it('sends an event for every change, and one for a group that goes', async () => {
+  it.skipIf(!hasWebhooks)('sends an event for every change, and one for a group that goes', async () => {
     const hook = await provider.admin('/api/v1/webhooks', {
       method: 'POST',
       body: JSON.stringify({

@@ -2029,7 +2029,9 @@ export interface paths {
          *     default, so a script that prepares an installation can run any number
          *     of times. Groups are named; one the tenant does not have is made. An
          *     address another account has is refused (409 user_exists), and so is a
-         *     claim the issuer sets (400 reserved_claim). A tenant has at most 50
+         *     claim the issuer sets (400 reserved_claim), and any claim where tokens
+         *     carry no stored ones (400 invalid_request; capabilities.custom_claims).
+         *     A tenant has at most 50
          *     (409 test_accounts_full). The console's tenant has none (403
          *     not_allowed). Offered when capabilities.test_accounts is true.
          */
