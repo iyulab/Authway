@@ -1,0 +1,9 @@
+{{t.heading}}
+
+{{t.what}}
+{{#full}}
+{{t.full}}
+{{/full}}
+{{link}}
+
+{{t.often}}

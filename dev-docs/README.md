@@ -23,7 +23,7 @@ how to use it is in `docs/`.
 | [login-domains.md](login-domains.md) | L3 | How an application shows its login screen on its own domain, and what keeps a tenant from taking a domain it does not hold |
 | [people-page.md](people-page.md) | L3 | How a company's own person invites, suspends and removes its people, without being given anything else |
 | [groups.md](groups.md) | L3 | How a tenant's applications share its groups of people and learn when they change (API and tokens built, screens not) |
-| [sign-up-approval.md](sign-up-approval.md) | L3 | What is kept while a person who asked for an account waits for an administrator, and what a yes does (designed, not built) |
+| [sign-up-approval.md](sign-up-approval.md) | L3 | What is kept while a person who asked for an account waits for an administrator, and what a yes does |
 
 ## Project map
 

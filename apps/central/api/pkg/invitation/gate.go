@@ -26,42 +26,50 @@ func NewGate(db *gorm.DB) *Gate {
 	return &Gate{db: db}
 }
 
-// HasValidInvitation reports whether (tenantID, email) has a pending, unexpired
-// invitation. Errors are returned rather than swallowed so callers can fail
-// closed — treating an unreadable invitations table as "no policy" would
-// silently restore self-registration.
-func (g *Gate) HasValidInvitation(tenantID uuid.UUID, email string) (bool, error) {
-	var count int64
-	if err := g.db.Model(&Invitation{}).
-		Where("tenant_id = ? AND email = ? AND status = ? AND expires_at > ?",
-			tenantID, emailaddr.Normalize(email), StatusPending, time.Now()).
-		Count(&count).Error; err != nil {
-		return false, fmt.Errorf("failed to check invitations: %w", err)
-	}
-	return count > 0, nil
-}
+// Admission is what becomes of a first sign-in with a proved address.
+type Admission int
 
-// MayProvision reports whether a first-time sign-in for (tenantID, email) may
-// create a new account: the tenant lets the address sign up (signup_mode), or
-// the address holds a valid invitation and is one the tenant still allows
-// inviting (invite_scope). The caller has proved the address. An invitation is
-// found by the address, not by its link: an invited person may come in by a
-// provider without opening it.
+const (
+	// NotAdmitted makes no account and says so to nobody.
+	NotAdmitted Admission = iota
+	// Admitted makes the account.
+	Admitted
+	// ByApproval makes a sign-up request, which someone answers.
+	ByApproval
+)
+
+// Admits decides what a first-time sign-in for (tenantID, email) comes to: the
+// address holds a valid invitation, or the tenant lets it sign up (signup_mode)
+// — at once, or after somebody looked (signup_approval). The caller has proved
+// the address. An invitation is found by the address, not by its link: an
+// invited person may come in by a provider without opening it.
 //
 // This is the single policy decision every auto-provisioning path (social
-// login, magic link) must consult.
-func (g *Gate) MayProvision(tenantID uuid.UUID, email string) (bool, error) {
+// login, magic link) must consult. Errors are returned rather than swallowed so
+// callers can fail closed.
+func (g *Gate) Admits(tenantID uuid.UUID, email string) (Admission, error) {
 	settings, err := g.settings(tenantID)
 	if err != nil {
-		return false, err
+		return NotAdmitted, err
 	}
-	if settings.AllowsSignup(email) {
-		return true, nil
+	signsUp := settings.AllowsSignup(email)
+	if signsUp && !settings.ApprovesSignup() {
+		return Admitted, nil
 	}
-	if !settings.AllowsInviting(email) {
-		return false, nil
+	var open []Invitation
+	if err := g.db.Where("tenant_id = ? AND email = ? AND status = ? AND expires_at > ?",
+		tenantID, emailaddr.Normalize(email), StatusPending, time.Now()).Find(&open).Error; err != nil {
+		return NotAdmitted, fmt.Errorf("failed to check invitations: %w", err)
 	}
-	return g.HasValidInvitation(tenantID, email)
+	for i := range open {
+		if open[i].allowedBy(settings) {
+			return Admitted, nil
+		}
+	}
+	if signsUp {
+		return ByApproval, nil
+	}
+	return NotAdmitted, nil
 }
 
 // settings reads the tenant's settings directly — Gate depends on nothing but

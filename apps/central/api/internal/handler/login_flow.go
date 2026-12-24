@@ -73,6 +73,10 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 		// the console is given.
 		signupMode = tenant.SignupModeClosed
 	}
+	signupApproval := tenant.SignupApprovalAuto
+	if h.approvesSignup != nil && signupMode != tenant.SignupModeClosed && h.approvesSignup(requestedClient.TenantID) {
+		signupApproval = tenant.SignupApprovalAdmin
+	}
 	form := fiber.Map{
 		"next":            nextForm,
 		"flow":            flow,
@@ -80,6 +84,7 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 		"client_logo_uri": loginReq.Client.LogoURI,
 		"requested_scope": loginReq.RequestedScope,
 		"signup_mode":     signupMode,
+		"signup_approval": signupApproval,
 		"client": fiber.Map{
 			"client_id":       requestedClient.ClientID,
 			"sign_in_methods": methods,

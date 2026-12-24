@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/internal/config"
+	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -44,7 +45,7 @@ func TestGoogleSignIn_AnAccountWhoseAddressIsNotVerifiedIsNotLinked(t *testing.T
 	accounts := newFakeAccounts()
 	pending := accounts.addUnverified(tenantID, victimEmail)
 
-	svc := NewGoogleService(&config.GoogleOAuthConfig{ClientID: "g-app"}, accounts, &stubGate{invited: true}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
+	svc := NewGoogleService(&config.GoogleOAuthConfig{ClientID: "g-app"}, accounts, &stubGate{answer: invitation.Admitted}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
 	svc.httpClient = providerResponses{
 		"oauth2.googleapis.com/token": `{"access_token":"at"}`,
 		"oauth2/v2/userinfo":          `{"id":"someone","email":"` + victimEmail + `","verified_email":true,"name":"Someone"}`,
@@ -78,7 +79,7 @@ func TestGoogleSignIn_UnverifiedAddressDoesNotReachAnExistingAccount(t *testing.
 	accounts := newFakeAccounts()
 	accounts.add(tenantID, victimEmail)
 
-	svc := NewGoogleService(&config.GoogleOAuthConfig{ClientID: "g-app"}, accounts, &stubGate{invited: true}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
+	svc := NewGoogleService(&config.GoogleOAuthConfig{ClientID: "g-app"}, accounts, &stubGate{answer: invitation.Admitted}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
 	svc.httpClient = providerResponses{
 		"oauth2.googleapis.com/token": `{"access_token":"at"}`,
 		"oauth2/v2/userinfo":          `{"id":"g-1","email":"` + victimEmail + `","verified_email":false}`,
@@ -99,7 +100,7 @@ func TestGitHubSignIn_ProfileAddressAloneDoesNotReachAnExistingAccount(t *testin
 	accounts := newFakeAccounts()
 	victim := accounts.add(tenantID, victimEmail)
 
-	svc := NewGitHubService(&config.GitHubOAuthConfig{ClientID: "gh-app"}, accounts, &stubGate{invited: true}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
+	svc := NewGitHubService(&config.GitHubOAuthConfig{ClientID: "gh-app"}, accounts, &stubGate{answer: invitation.Admitted}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
 	svc.httpClient = providerResponses{
 		"login/oauth/access_token":   `{"access_token":"at"}`,
 		"api.github.com/user/emails": `[{"email":"mallory@example.net","primary":true,"verified":true}]`,
@@ -169,7 +170,7 @@ func TestResolveAccount(t *testing.T) {
 		suspended := accounts.add(tenantID, victimEmail)
 		suspended.Active = false
 
-		got, err := resolveAccount(accounts, &stubGate{invited: true}, zap.NewNop(), tenantID, verified)
+		got, err := resolveAccount(accounts, &stubGate{answer: invitation.Admitted}, zap.NewNop(), tenantID, verified)
 		if !errors.Is(err, ErrAccountSuspended) {
 			t.Fatalf("got %v, %v; want ErrAccountSuspended", got, err)
 		}
@@ -186,7 +187,7 @@ func TestResolveAccount(t *testing.T) {
 		elsewhere := accounts.add(uuid.New(), victimEmail)
 		elsewhere.NoteLinked("google", "g-1")
 
-		_, err := resolveAccount(accounts, &stubGate{invited: false}, zap.NewNop(), tenantID, verified)
+		_, err := resolveAccount(accounts, &stubGate{}, zap.NewNop(), tenantID, verified)
 		if !errors.Is(err, ErrNotInvited) {
 			t.Errorf("error = %v, want ErrNotInvited (no account in this tenant)", err)
 		}
@@ -200,7 +201,7 @@ func TestResolveAccount(t *testing.T) {
 		owner := accounts.add(tenantID, victimEmail)
 		owner.NoteLinked("google", "g-original")
 
-		_, err := resolveAccount(accounts, &stubGate{invited: true}, zap.NewNop(), tenantID, verified)
+		_, err := resolveAccount(accounts, &stubGate{answer: invitation.Admitted}, zap.NewNop(), tenantID, verified)
 		if !errors.Is(err, ErrLinkedToAnother) || owner.SubjectAt("google") != "g-original" {
 			t.Errorf("error = %v, link = %q; want ErrLinkedToAnother and the link unchanged", err, owner.SubjectAt("google"))
 		}
@@ -211,7 +212,7 @@ func TestResolveAccount(t *testing.T) {
 
 	t.Run("an invited address gets a linked, verified account", func(t *testing.T) {
 		accounts := newFakeAccounts()
-		got, err := resolveAccount(accounts, &stubGate{invited: true}, zap.NewNop(), tenantID, verified)
+		got, err := resolveAccount(accounts, &stubGate{answer: invitation.Admitted}, zap.NewNop(), tenantID, verified)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -226,8 +227,8 @@ func TestResolveAccount(t *testing.T) {
 			gate *stubGate
 			want error
 		}{
-			{verified, &stubGate{invited: false}, ErrNotInvited},
-			{Identity{Provider: "google", Subject: "g-1", Email: victimEmail}, &stubGate{invited: true}, ErrEmailNotVerified},
+			{verified, &stubGate{}, ErrNotInvited},
+			{Identity{Provider: "google", Subject: "g-1", Email: victimEmail}, &stubGate{answer: invitation.Admitted}, ErrEmailNotVerified},
 		} {
 			accounts := newFakeAccounts()
 			if _, err := resolveAccount(accounts, tc.gate, zap.NewNop(), tenantID, tc.id); !errors.Is(err, tc.want) {
@@ -242,7 +243,7 @@ func TestResolveAccount(t *testing.T) {
 	t.Run("a failed lookup is a failure, not a new account", func(t *testing.T) {
 		accounts := newFakeAccounts()
 		accounts.lookupErr = errors.New("connection reset")
-		if _, err := resolveAccount(accounts, &stubGate{invited: true}, zap.NewNop(), tenantID, verified); err == nil {
+		if _, err := resolveAccount(accounts, &stubGate{answer: invitation.Admitted}, zap.NewNop(), tenantID, verified); err == nil {
 			t.Error("want an error when the link lookup fails")
 		}
 		if len(accounts.users) != 0 {

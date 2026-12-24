@@ -73,14 +73,16 @@ the `redirect`, so nothing is submitted while the browser leaves.
     "client_id": "…",
     "sign_in_methods": ["email", "magic_link", "google"]
   },
-  "signup_mode": "closed"
+  "signup_mode": "closed",
+  "signup_approval": "auto"
 }
 ```
 
 `signup_mode` is who may make an account in the client's tenant without an
 invitation, by a first sign-in that proves their address: `closed` (the
 default — no one), `domains` (a holder of an address in the tenant's
-`allowed_domains`) or `open` (anyone). It is a
+`allowed_domains`) or `open` (anyone). `signup_approval` is `admin` where
+somebody approves each of them first, and `auto` otherwise. The mode is a
 fact about the tenant, the same for every address, so a screen can say so to
 someone who cannot sign in — "this service is for invited people" — without
 telling anyone which addresses have an account. The answers to a request for
@@ -196,7 +198,8 @@ should:
    link up (mail scanners open links too);
 2. on the user's confirmation, `POST /api/v1/magic-links/redeem` with the
    same body → `next: redirect`, or `next: mfa` with `mfa_challenge` and
-   `flow` for a user with a second factor. The page has only the token, so it
+   `flow` for a user with a second factor, or `next: approval_awaited`
+   ([below](#waiting-for-an-approval)). The page has only the token, so it
    takes the flow from the answer.
 
 The link has to be opened in the browser that started the sign-in: the
@@ -214,16 +217,32 @@ address. An address that may not sign up is sent nothing; one that has an
 account is sent a password reset. The link is
 `<login UI>/invitation/accept?token=…`, the page that accepts an invitation:
 the invitation it reads carries `self_requested: true`, so that the page speaks
-of signing up. `403 signup_closed` where nobody signs up by themselves.
+of signing up. With `needs_approval: true` as well, somebody approves each
+person: the page asks for a name and no password, and `POST
+/api/v1/invitations/accept` answers `202` with `next: approval_awaited` and makes
+the [request](#waiting-for-an-approval). `403 signup_closed` where nobody signs up by themselves.
 
 ### `POST /api/v1/login-flows/{flow}/magic-link/code`
 
 `{"code": "BCDF-GHJK"}` — the code from the email, typed into the screen that
-asked for it — does what redeeming the link does: `next: redirect`, `mfa` or
-`terms`. Any case, with or without the hyphen. A wrong, used or expired code
+asked for it — does what redeeming the link does: `next: redirect`, `mfa`,
+`terms` or `approval_awaited`. Any case, with or without the hyphen. A wrong, used or expired code
 is `400 invalid_code`. A code works once and uses its link up; after five
 wrong codes for a sign-in its codes stop working, while its links still
 work.
+
+### Waiting for an approval
+
+In a tenant with `signup_approval: admin`, a person without an account who
+proved their address has made a request, and somebody has to approve it
+([Approving who signs up](../FEATURES.md#approving-who-signs-up)). The answer is
+`{"next": "approval_awaited", "flow": "…"}`, and after a sign-in with a provider
+the browser arrives at `<login UI>/approval-awaited?flow=…`. The page says that
+a mail comes when they are approved — the same for someone who asked before or
+was refused — and offers the way back: `POST
+/api/v1/login-flows/{flow}/approval-awaited` → `next: redirect`, to the
+application with `error=access_denied`. A login screen of your own needs this
+page before a tenant turns the setting on.
 
 ### `POST /api/v1/login-flows/{flow}/ticket`
 
@@ -424,6 +443,7 @@ authorization request.
   "passkeys": true,
   "mfa": ["totp"],
   "signup_modes": ["closed", "domains", "open"],
+  "signup_approvals": ["auto", "admin"],
   "account_deletion": true,
   "custom_claims": true,
   "backchannel_logout": true,

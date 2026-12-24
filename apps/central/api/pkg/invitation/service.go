@@ -36,7 +36,8 @@ var (
 // EmailSender interface for sending emails
 type EmailSender interface {
 	// locale is the language of the message (a tag or an Accept-Language value).
-	SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error
+	// approved says the invitation answers the person's own sign-up request.
+	SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, approved bool) error
 }
 
 // Inviter is who sends an invitation. The zero value is the system actor (the
@@ -54,15 +55,13 @@ type Inviter struct {
 type Service interface {
 	// Create issues an invitation from inviter.
 	Create(tenantID uuid.UUID, inviter Inviter, req *CreateInvitationRequest) (*Invitation, error)
-	// HasValidInvitation reports whether (tenantID, email) has a pending,
-	// unexpired invitation.
-	HasValidInvitation(tenantID uuid.UUID, email string) (bool, error)
-	// MayProvision reports whether a first-time sign-in for (tenantID, email)
-	// may create a new account — the invitation check above, plus the
-	// tenant's signup_mode. Auto-provisioning paths (magic link, social
-	// login) use this to enforce the onboarding policy, which would
-	// otherwise exist only in comments.
-	MayProvision(tenantID uuid.UUID, email string) (bool, error)
+	// Approve answers a sign-up request of the tenant yes: it issues the
+	// invitation that lets the person in.
+	Approve(tenantID, requestID uuid.UUID, inviter Inviter, req *ApproveSignupRequest) (*Invitation, error)
+	// Admits says what a first-time sign-in for (tenantID, email) comes to
+	// (Gate.Admits). Auto-provisioning paths (magic link, social login) use it
+	// to enforce the onboarding policy.
+	Admits(tenantID uuid.UUID, email string) (Admission, error)
 	GetByToken(token string) (*Invitation, error)
 	// AcceptInvitedUser accepts the pending invitation id for a user who has
 	// shown, by a provider that verified it, that they hold the address it was
@@ -163,6 +162,27 @@ func generateToken() (string, error) {
 }
 
 func (s *service) Create(tenantID uuid.UUID, by Inviter, req *CreateInvitationRequest) (*Invitation, error) {
+	return s.issue(tenantID, by, req, nil)
+}
+
+func (s *service) Approve(tenantID, requestID uuid.UUID, by Inviter, req *ApproveSignupRequest) (*Invitation, error) {
+	asked, err := requestOf(s.db, tenantID, requestID)
+	if err != nil {
+		return nil, err
+	}
+	if asked.Status != RequestWaiting {
+		return nil, ErrRequestAnswered
+	}
+	locale := req.Locale
+	if locale == "" {
+		locale = asked.Locale
+	}
+	return s.issue(tenantID, by, &CreateInvitationRequest{Email: asked.Email, Message: req.Message, Locale: locale}, asked)
+}
+
+// issue makes an invitation and mails it: the inviter's own, or the answer to
+// the sign-up request asked.
+func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationRequest, asked *SignupRequest) (*Invitation, error) {
 	email := emailaddr.Normalize(req.Email)
 	inviterID := by.UserID
 	t, err := s.tenantService.GetTenantByID(tenantID)
@@ -186,15 +206,30 @@ func (s *service) Create(tenantID uuid.UUID, by Inviter, req *CreateInvitationRe
 	if existingUser != nil {
 		return nil, ErrAlreadyMember
 	}
-	if !t.Settings.AllowsInviting(email) {
-		return nil, ErrAddressNotAllowed
-	}
-	var existing Invitation
-	if err := s.db.Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, StatusPending).First(&existing).Error; err == nil {
-		return nil, ErrAlreadyInvited
-	}
 	var app *InvitationApp
 	var clientRow *uuid.UUID
+	if asked != nil {
+		if !t.Settings.AllowsSignup(email) {
+			return nil, ErrSignupNotAllowed
+		}
+		if asked.ClientID != nil {
+			id, found, err := s.findApp(s.db.Where("id = ? AND tenant_id = ?", *asked.ClientID, tenantID))
+			if err != nil {
+				return nil, err
+			}
+			if found != nil {
+				clientRow, app = &id, found
+			}
+		}
+	} else {
+		if !t.Settings.AllowsInviting(email) {
+			return nil, ErrAddressNotAllowed
+		}
+		var existing Invitation
+		if err := s.db.Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, StatusPending).First(&existing).Error; err == nil {
+			return nil, ErrAlreadyInvited
+		}
+	}
 	if req.ClientID != "" {
 		id, found, err := s.tenantApp(tenantID, req.ClientID)
 		if err != nil {
@@ -220,15 +255,37 @@ func (s *service) Create(tenantID uuid.UUID, by Inviter, req *CreateInvitationRe
 		ClientID:  clientRow,
 		LinkHost:  s.linkHost(tenantID, clientRow),
 	}
-	if err := s.db.Create(invitation).Error; err != nil {
-		return nil, fmt.Errorf("failed to create invitation: %w", err)
+	if asked != nil {
+		invitation.SignupRequestID = &asked.ID
+	}
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if asked != nil {
+			if err := answer(tx, asked, RequestApproved); err != nil {
+				return err
+			}
+			// One that is open lets the person in no more, or they would not have asked.
+			if err := tx.Model(&Invitation{}).Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, StatusPending).
+				Update("status", StatusRevoked).Error; err != nil {
+				return fmt.Errorf("failed to replace an invitation: %w", err)
+			}
+		} else if err := tx.Model(&SignupRequest{}).Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, RequestWaiting).
+			// Inviting someone who waits answers them too.
+			Updates(map[string]any{"status": RequestApproved, "answered_at": time.Now()}).Error; err != nil {
+			return fmt.Errorf("failed to answer a sign-up request: %w", err)
+		}
+		if err := tx.Create(invitation).Error; err != nil {
+			return fmt.Errorf("failed to create invitation: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	invitation.TenantName = t.Name
 	invitation.InviterName = inviterName
 	invitation.App = app
 	if s.emailSender != nil {
 		inviteURL := s.acceptLink(invitation.LinkHost, token)
-		if err := s.emailSender.SendInvitationEmail(email, req.Locale, inviterName, t.Name, req.Message, inviteURL); err != nil {
+		if err := s.emailSender.SendInvitationEmail(email, req.Locale, inviterName, t.Name, req.Message, inviteURL, asked != nil); err != nil {
 			s.logger.Error("Failed to send invitation email", zap.Error(err), zap.String("email", email))
 		}
 	}
@@ -312,19 +369,14 @@ func (s *service) hydrate(invs ...*Invitation) {
 	}
 }
 
-// HasValidInvitation delegates to Gate so the policy has exactly one
-// implementation, whichever way a caller reaches it.
-func (s *service) HasValidInvitation(tenantID uuid.UUID, email string) (bool, error) {
-	return NewGate(s.db).HasValidInvitation(tenantID, email)
-}
-
-// MayProvision delegates to Gate, same as HasValidInvitation above.
 func (s *service) PasswordMinLength(tenantID uuid.UUID) int {
 	return s.userService.LeastPasswordLength(tenantID)
 }
 
-func (s *service) MayProvision(tenantID uuid.UUID, email string) (bool, error) {
-	return NewGate(s.db).MayProvision(tenantID, email)
+// Admits delegates to Gate so the policy has exactly one implementation,
+// whichever way a caller reaches it.
+func (s *service) Admits(tenantID uuid.UUID, email string) (Admission, error) {
+	return NewGate(s.db).Admits(tenantID, email)
 }
 
 func (s *service) GetByToken(token string) (*Invitation, error) {
@@ -462,7 +514,10 @@ func (s *service) Accept(token string, userID *uuid.UUID, name, password string)
 			return nil, apierror.NewPublic("password is required for new users")
 		}
 		// An invitation sent before the tenant narrowed its domains.
-		if t, err := s.tenantService.GetTenantByID(inv.TenantID); err == nil && !t.Settings.AllowsInviting(inv.Email) {
+		if t, err := s.tenantService.GetTenantByID(inv.TenantID); err == nil && !inv.allowedBy(t.Settings) {
+			if inv.SignupRequestID != nil {
+				return nil, ErrSignupNotAllowed
+			}
 			return nil, ErrAddressNotAllowed
 		}
 		userName := name
@@ -569,7 +624,7 @@ func (s *service) Resend(id uuid.UUID, locale string) error {
 	}
 	if s.emailSender != nil {
 		inviteURL := s.acceptLink(inv.LinkHost, token)
-		if err := s.emailSender.SendInvitationEmail(inv.Email, locale, inv.InviterName, inv.TenantName, inv.Message, inviteURL); err != nil {
+		if err := s.emailSender.SendInvitationEmail(inv.Email, locale, inv.InviterName, inv.TenantName, inv.Message, inviteURL, inv.SignupRequestID != nil); err != nil {
 			s.logger.Error("Failed to resend invitation email", zap.Error(err), zap.String("email", inv.Email))
 		}
 	}

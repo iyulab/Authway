@@ -11,6 +11,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import ErrorPage from './pages/ErrorPage'
 import MFAVerifyPage from './pages/MFAVerifyPage'
 import TermsPage from './pages/TermsPage'
+import ApprovalAwaitedPage from './pages/ApprovalAwaitedPage'
 import ConfirmAddressPage from './pages/ConfirmAddressPage'
 import PasskeyOfferPage from './pages/PasskeyOfferPage'
 import MagicLinkPage from './pages/MagicLinkPage'
@@ -44,6 +45,7 @@ function App() {
         <Route path="/error" element={<ErrorPage />} />
         <Route path="/mfa/verify" element={<MFAVerifyPage />} />
         <Route path="/terms" element={<TermsPage />} />
+        <Route path="/approval-awaited" element={<ApprovalAwaitedPage />} />
         <Route path="/confirm-address" element={<ConfirmAddressPage />} />
         <Route path="/passkey-offer" element={<PasskeyOfferPage />} />
         <Route path="/magic-link" element={<MagicLinkPage />} />

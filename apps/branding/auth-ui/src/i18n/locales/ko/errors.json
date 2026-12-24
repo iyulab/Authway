@@ -122,6 +122,8 @@
     "too_many_requests": "$t(auth:errors.tooManyRequests)",
     "unauthorized": "계속하려면 로그인하세요.",
     "unknown_client": "Authway에 등록되지 않은 애플리케이션입니다.",
+    "signup_request_answered": "이미 처리했거나 기간이 지난 신청입니다.",
+    "signup_not_allowed": "조직에서 더는 이 주소의 가입을 받지 않습니다.",
     "user_already_member": "이미 이 워크스페이스의 구성원입니다.",
     "user_code_invalid": "$t(auth:device.errors.user_code_invalid)",
     "user_code_required": "$t(auth:device.errors.user_code_required)"

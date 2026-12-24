@@ -62,8 +62,13 @@ func (s *Service) SendPasswordResetEmail(toEmail, locale, organization, linkURL 
 }
 
 // SendInvitationEmail sends a tenant invitation link via SMTP
-func (s *Service) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error {
-	return s.send(toEmail)(invitationMessage(locale, inviterName, tenantName, message, inviteURL))
+func (s *Service) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, approved bool) error {
+	return s.send(toEmail)(invitationMessage(locale, inviterName, tenantName, message, inviteURL, approved))
+}
+
+// SendSignupRequestsEmail tells one who answers them that sign-up requests wait.
+func (s *Service) SendSignupRequestsEmail(toEmail, locale, organization, link string, waiting int, full bool) error {
+	return s.send(toEmail)(signupRequestsMessage(locale, organization, link, waiting, full))
 }
 
 // SendMagicLinkEmail sends a passwordless magic link via SMTP

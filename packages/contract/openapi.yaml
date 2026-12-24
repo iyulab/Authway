@@ -731,8 +731,9 @@ paths:
         where the login flow says `signup_link`. Following the link proves the
         address: it opens the screen that accepts an invitation, which reads
         `self_requested`, asks for a name and a password and makes the account
-        (POST /api/v1/invitations/accept). The answer is the same for every
-        address — one that may not sign up is sent nothing, and one that has an
+        (POST /api/v1/invitations/accept) — or, where somebody approves each
+        person, makes a request (`needs_approval`). The answer is the same for
+        every address — one that may not sign up is sent nothing, and one that has an
         account is sent the way back in to it. `403 signup_closed` where nobody
         signs up. Offered when capabilities.signup_link is true; elsewhere the
         emailed sign-in link makes the account.
@@ -754,6 +755,27 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+
+  /api/v1/login-flows/{flow}/approval-awaited:
+    parameters: [{ $ref: '#/components/parameters/Flow' }]
+    post:
+      operationId: leaveApprovalAwaited
+      summary: Go back to the application while an approval is awaited
+      description: |
+        Where the tenant looks at each person who signs up
+        (`signup_approval: admin`), a first sign-in that proved the address
+        ends in a request (`next: approval_awaited`, or the login screen's
+        `/approval-awaited?flow=…` after a provider). This ends the login flow:
+        the application is answered `access_denied` with a description that
+        says an approval is awaited. The request stands either way.
+      responses:
+        '200':
+          description: Where to send the browser
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redirect' }
+        '400': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
 
   /api/v1/login-flows/{flow}/address-proof:
@@ -830,6 +852,7 @@ paths:
                   - $ref: '#/components/schemas/MFARequired'
                   - $ref: '#/components/schemas/TermsRequired'
                   - $ref: '#/components/schemas/PasskeyOffer'
+                  - $ref: '#/components/schemas/ApprovalAwaited'
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
@@ -868,6 +891,7 @@ paths:
                   - $ref: '#/components/schemas/MFARequired'
                   - $ref: '#/components/schemas/TermsRequired'
                   - $ref: '#/components/schemas/PasskeyOffer'
+                  - $ref: '#/components/schemas/ApprovalAwaited'
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
         # The link was sent to a login domain the tenant no longer proves (code
@@ -1109,10 +1133,11 @@ paths:
         account_application_required`, a person without the mark `403
         people_manager_required`. The tenant is the caller's own; an id of
         another tenant, or of an account a program operates, is `404`. The one
-        who asks comes first, then open invitations, then everyone by name.
+        who asks comes first, then who waits for an answer, then open invitations,
+        then everyone by name.
       security: [{ userToken: [] }]
       parameters:
-        - { name: state, in: query, schema: { type: string, enum: ['', active, invited, suspended] } }
+        - { name: state, in: query, schema: { type: string, enum: ['', active, invited, suspended, waiting] } }
         - { name: q, in: query, description: Looked for in names and addresses., schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
@@ -1289,6 +1314,65 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/people/signup-requests/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [account]
+      operationId: approvePersonRequest
+      summary: Let in someone who asked for an account
+      description: |
+        As `POST /api/v1/signup-requests/{id}/approve`, with the manager as the
+        inviter and counted with the invitations the manager sends.
+      security: [{ userToken: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: { type: string, maxLength: 1000, description: Shown in the mail. }
+                locale: { type: string, description: 'The language of the mail; without it, the one the person signed up in.' }
+      responses:
+        '201':
+          description: Approved, and the invitation mailed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: |
+            Answered already or run out (code signup_request_answered), the
+            tenant no longer lets the address sign up (signup_not_allowed), or
+            the address has an account (user_already_member)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/people/signup-requests/{id}/refuse:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [account]
+      operationId: refusePersonRequest
+      summary: Refuse someone who asked for an account; they are not told
+      security: [{ userToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 
   /api/v1/people/invitations/{id}:
     parameters:
@@ -2060,6 +2144,20 @@ paths:
                 name: { type: string }
                 password: { type: string }
       responses:
+        '202':
+          description: |
+            The link proved the address of someone who signs up, and somebody
+            approves each person (`needs_approval`): no account was made, and a
+            mail comes when it is approved. A password that was sent is not
+            kept. The answer is the same for an address that asked before or was
+            refused.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [next]
+                properties:
+                  next: { const: approval_awaited }
         '200':
           description: The account exists and belongs to the invitation's tenant
           content:
@@ -3852,6 +3950,132 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '403': { $ref: '#/components/responses/Error' }
 
+  /api/v1/signup-requests:
+    description: |
+      The people who asked for an account in a tenant that looks at each one
+      (`signup_approval: admin`). These routes take what the invitation routes
+      take, a service credential with `admin.invitations:write` included.
+      Approving a request sends an invitation: the same as creating one, for
+      the limit, the audit log and the mail. A refusal is not mailed; a refused
+      address makes no new request for 30 days. A request runs out after 30
+      days. The audit log records `signup.requested` and `signup.refused`, and
+      a webhook is sent `signup.requested`.
+    get:
+      tags: [admin]
+      operationId: listSignupRequests
+      summary: The requests that wait, the oldest first
+      security: [{ adminKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+        - $ref: '#/components/parameters/TenantQuery'
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signup_requests, total, limit, offset]
+                properties:
+                  signup_requests: { type: array, items: { $ref: '#/components/schemas/SignupRequest' } }
+                  total: { type: integer, minimum: 0 }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/signup-requests/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getSignupRequest
+      summary: One request, whatever became of it
+      security: [{ adminKey: [] }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signup_request]
+                properties:
+                  signup_request: { $ref: '#/components/schemas/SignupRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/signup-requests/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      operationId: approveSignupRequest
+      summary: Let the person in, by sending them an invitation
+      description: |
+        The invitation is held to `signup_mode` when it is used, not to
+        `invite_scope`: a tenant that has closed sign-up since lets them in no
+        more.
+      security: [{ adminKey: [] }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: { type: string, maxLength: 1000, description: Shown in the mail. }
+                locale: { type: string, description: 'The language of the mail; without it, the one the person signed up in.' }
+      responses:
+        '201':
+          description: Approved, and the invitation mailed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitation]
+                properties:
+                  invitation: { $ref: '#/components/schemas/AdminInvitation' }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: |
+            Answered already or run out (code signup_request_answered), the
+            tenant no longer lets the address sign up (signup_not_allowed), or
+            the address has an account (user_already_member)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/v1/signup-requests/{id}/refuse:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      operationId: refuseSignupRequest
+      summary: Refuse the person, who is not told
+      security: [{ adminKey: [] }]
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }, { $ref: '#/components/parameters/TenantQuery' }]
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
   /api/v1/invitations/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -5419,6 +5643,19 @@ components:
                   sync_status: { $ref: '#/components/schemas/SyncStatus' }
 
   schemas:
+    ApprovalAwaited:
+      description: |
+        The address is proved, and the tenant looks at each person who signs
+        up: a request was passed on to its administrators, and a mail comes
+        when it is approved. The answer is the same for an address that asked
+        before, or was refused. Going back to the application is POST
+        /api/v1/login-flows/{flow}/approval-awaited.
+      type: object
+      required: [next, flow]
+      properties:
+        next: { const: approval_awaited }
+        flow: { type: string, minLength: 1 }
+
     PasskeyOffer:
       description: |
         The sign-in is done and accepted, at a client's login domain (see
@@ -5778,6 +6015,10 @@ components:
       type: string
       enum: [closed, domains, open]
 
+    SignupApproval:
+      type: string
+      enum: ['', auto, admin]
+
     MailRequested:
       description: |
         The answer to a request for an emailed link (a password reset, a new
@@ -5835,6 +6076,13 @@ components:
             say who may sign up. Left out otherwise.
           type: array
           items: { type: string }
+        signup_approval:
+          description: |
+            `admin` where signing up makes a request that somebody has to
+            approve, for the screen to say so; otherwise `auto`. Left out by a
+            provider without it.
+          type: string
+          enum: [auto, admin]
         test_accounts:
           description: |
             The test accounts that may be chosen instead of signing in
@@ -5984,6 +6232,12 @@ components:
             themselves, to sign up (POST /api/v1/login-flows/{flow}/sign-up).
             Left out otherwise.
           type: boolean
+        needs_approval:
+          description: |
+            `true` when somebody approves the person first
+            (`signup_approval: admin`): the screen asks for a name and no
+            password, and accepting makes a sign-up request. Left out otherwise.
+          type: boolean
         client:
           description: |
             The application to send the person to once they have accepted.
@@ -6024,11 +6278,29 @@ components:
         tenant_name: { type: string }
         accepted_at: { type: ['null', string] }
         accepted_by: { type: ['null', string] }
+        signup_request_id: { type: string, description: The sign-up request it answers. Left out for an invitation nobody asked for. }
         client:
           $ref: '#/components/schemas/InvitationApp'
         expires_at: { type: string }
         created_at: { type: string }
         updated_at: { type: string }
+
+    SignupRequest:
+      description: Someone who proved their address and asked for an account.
+      type: object
+      required: [id, tenant_id, email, name, status, created_at, expires_at, answered_at]
+      properties:
+        id: { type: string }
+        tenant_id: { type: string }
+        email: { type: string }
+        name: { type: string, description: 'What they or their sign-in provider call them; empty when none is known.' }
+        status: { type: string, enum: [waiting, approved, refused, expired] }
+        client:
+          description: The application they came from.
+          $ref: '#/components/schemas/InvitationApp'
+        created_at: { type: string }
+        expires_at: { type: string, description: When it stops waiting. }
+        answered_at: { type: ['null', string] }
 
     TokenClaims:
       description: |
@@ -6332,7 +6604,8 @@ components:
       enum: [user.created, user.updated, user.deleted, user.login, user.logout, user.password_changed,
              user.mfa_enabled, user.mfa_disabled, user.suspended, user.reactivated,
              client.created, client.updated, client.deleted,
-             group.created, group.updated, group.deleted, group.member_added, group.member_removed, test, '*']
+             group.created, group.updated, group.deleted, group.member_added, group.member_removed,
+             signup.requested, test, '*']
 
     WebhookEventPayload:
       description: |
@@ -6373,7 +6646,7 @@ components:
         type:
           type: string
           description: |
-            For a resource, user, client or group. For an actor, the audit log's
+            For a resource, user, client, group or signup_request. For an actor, the audit log's
             actor_type: user, api_key, admin_session, service_client or system.
         id: { type: string }
 
@@ -6535,6 +6808,15 @@ components:
             some, are refused.
           type: string
           enum: ['', closed, domains, open]
+        signup_approval:
+          description: |
+            Whether signing up is enough to have an account: `auto` (also when
+            it is absent or empty), or `admin` — a person `signup_mode` lets in
+            makes a request once their address is proved, and somebody who may
+            invite approves or refuses it (/api/v1/signup-requests). An
+            invitation needs no approval. Going back to `auto` approves nobody
+            who waits.
+          $ref: '#/components/schemas/SignupApproval'
         invite_scope:
           description: |
             Who can be invited, or have an account created by an administrator:
@@ -6563,19 +6845,20 @@ components:
 
     Person:
       description: |
-        A row of the people page: an account, or an invitation nobody accepted
-        yet (state invited, and the id is the invitation's).
+        A row of the people page: an account, an invitation nobody accepted
+        yet (state invited, and the id is the invitation's), or a request to
+        sign up that waits for an answer (state waiting, and the request's).
       type: object
       required: [id, email, name, state, people_manager, last_people_manager, last_login_at, expires_at]
       properties:
         id: { type: string }
         email: { type: string }
         name: { type: string, description: Empty when none is known. }
-        state: { type: string, enum: [active, invited, suspended] }
+        state: { type: string, enum: [active, invited, suspended, waiting] }
         people_manager: { type: boolean }
         last_people_manager: { type: boolean, description: 'The only active people manager, who cannot be suspended, deleted or unmarked here.' }
         last_login_at: { type: ['null', string] }
-        expires_at: { type: ['null', string], description: When an invitation's link stops working. }
+        expires_at: { type: ['null', string], description: When an invitation's link stops working or a request stops waiting. }
         groups:
           description: The tenant's groups the person is in, by name. Left out by an installation without groups (capabilities.groups).
           type: array
@@ -6758,6 +7041,10 @@ components:
         magic_link: { type: boolean }
         mfa: { type: array, items: { type: string } }
         signup_modes: { type: array, items: { type: string } }
+        signup_approvals:
+          description: The values a tenant's `signup_approval` takes. Left out by a provider that has no approval of sign-ups.
+          type: array
+          items: { type: string }
         account_deletion:
           description: A signed-in user can delete their own account (DELETE /api/v1/profile/me).
           type: boolean

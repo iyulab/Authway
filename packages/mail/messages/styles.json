@@ -3,5 +3,6 @@
   "reset": { "color": "#DC2626" },
   "invitation": { "color": "#4F46E5" },
   "magiclink": { "color": "#4F46E5" },
+  "signuprequests": { "color": "#4F46E5" },
   "signinchange": { "color": "#D97706" }
 }

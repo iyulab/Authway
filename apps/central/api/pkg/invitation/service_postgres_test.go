@@ -28,7 +28,7 @@ type stubEmailSender struct {
 	lastLocale      string
 }
 
-func (s *stubEmailSender) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error {
+func (s *stubEmailSender) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, _ bool) error {
 	s.lastLocale = locale
 	s.lastLinkURL = inviteURL
 	s.lastInviterName = inviterName

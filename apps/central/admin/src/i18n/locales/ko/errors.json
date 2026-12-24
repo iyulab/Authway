@@ -24,6 +24,8 @@
     "invitation_already_pending": "이 이메일로 보낸 초대가 이미 대기 중입니다.",
     "invitation_not_pending": "대기 중인 초대가 아닙니다.",
     "invitation_not_acceptable": "이 초대는 수락할 수 없습니다.",
+    "signup_request_answered": "이미 처리했거나 기간이 지난 신청입니다.",
+    "signup_not_allowed": "조직에서 더는 이 주소의 가입을 받지 않습니다.",
     "user_already_member": "이미 이 테넌트의 구성원입니다.",
     "email_domain_not_allowed": "이 테넌트는 허용된 이메일 도메인만 받습니다.",
     "unknown_client": "등록되지 않은 앱입니다.",

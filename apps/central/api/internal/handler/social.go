@@ -32,6 +32,7 @@ type SocialHandler struct {
 	frontendURL      string // login UI: the error screen and the second factor step
 	invitations      invitation.Service
 	invitationLinks  LinkGuard
+	requests         SignupRequests // PassesOnRequests; nil makes none
 }
 
 // SetInvitations lets a sign-in with a provider accept an invitation: the
@@ -99,10 +100,15 @@ func (s *SocialHandler) logSocialLogin(c *fiber.Ctx, u *user.User, method signIn
 // records the failure against the tenant the client belongs to and returns
 // the user to the application with the matching OAuth error — except for an
 // account whose address nobody has proved, which the person can settle here
-// (askForAddressProof). A refusal (the
+// (askForAddressProof), and for a person who has to be approved first, which is
+// no failure (askForApproval). A refusal (the
 // address is not invited, not verified, or linked elsewhere) is a decision,
 // logged as a warning; anything else is a fault.
 func (s *SocialHandler) failSocialSignIn(c *fiber.Ctx, provider, clientID, loginChallenge string, err error) error {
+	var person *social.AwaitsApproval
+	if errors.As(err, &person) {
+		return s.askForApproval(c, provider, clientID, loginChallenge, person)
+	}
 	errCode, description, reason := socialFailure(err)
 	fields := []zap.Field{zap.String("provider", provider), zap.String("client_id", clientID), zap.String("reason", reason), zap.Error(err)}
 	if errCode == "access_denied" {

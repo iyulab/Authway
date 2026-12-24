@@ -122,6 +122,8 @@
     "too_many_requests": "$t(auth:errors.tooManyRequests)",
     "unauthorized": "Sign in to continue.",
     "unknown_client": "This application is not registered with Authway.",
+    "signup_request_answered": "This request was already answered or has run out.",
+    "signup_not_allowed": "The organization no longer lets this address sign up.",
     "user_already_member": "You are already a member of this workspace.",
     "user_code_invalid": "$t(auth:device.errors.user_code_invalid)",
     "user_code_required": "$t(auth:device.errors.user_code_required)"

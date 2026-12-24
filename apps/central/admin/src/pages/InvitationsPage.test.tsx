@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { render, screen, waitFor } from '@/test/utils'
+import { render, screen, waitFor, within } from '@/test/utils'
 import InvitationsPage from './InvitationsPage'
 import { clientsApi, type Client } from '@/lib/api'
-import { invitationsApi } from '@/lib/features-api'
+import { invitationsApi, signupRequestsApi } from '@/lib/features-api'
 import { useTenantStore } from '@/stores/tenant'
 
 // An invitation can name the application it is for; after accepting, the
@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
   useTenantStore.setState({ selectedTenant: { id: 't1', name: 'Tenant', slug: 'tenant' } as never })
   vi.spyOn(invitationsApi, 'list').mockResolvedValue(answer({ invitations: [], total: 0, limit: 10, offset: 0 }))
+  vi.spyOn(signupRequestsApi, 'list').mockResolvedValue(answer({ signup_requests: [], total: 0, limit: 10, offset: 0 }))
   vi.spyOn(clientsApi, 'list').mockResolvedValue(
     answer({
       clients: [
@@ -202,5 +203,33 @@ describe('an installation that sends no mail', () => {
 
     await waitFor(() => expect(invitationsApi.create).toHaveBeenCalled())
     expect(screen.queryByRole('dialog', { name: 'Give the person this link' })).not.toBeInTheDocument()
+  })
+})
+
+describe('people who asked for an account', () => {
+  const asked = { id: 'r1', tenant_id: 't1', email: 'mina@example.com', name: 'Mina', status: 'waiting', client: { client_id: 'notes', name: 'Notes' }, created_at: '2026-12-24T00:00:00Z', expires_at: '2027-01-23T00:00:00Z', answered_at: null }
+
+  it('are not mentioned while nobody waits', async () => {
+    render(<InvitationsPage />)
+    await screen.findByRole('button', { name: /invite user/i })
+    expect(screen.queryByRole('region', { name: /sign-up requests/i })).not.toBeInTheDocument()
+  })
+
+  it('are approved at once, and refused after a question', async () => {
+    vi.spyOn(signupRequestsApi, 'list').mockResolvedValue(answer({ signup_requests: [asked, { ...asked, id: 'r2', email: 'no@example.com', name: '' }], total: 2, limit: 10, offset: 0 }))
+    const approve = vi.spyOn(signupRequestsApi, 'approve').mockResolvedValue(answer({ invitation: {}, message: 'ok' }))
+    const refuse = vi.spyOn(signupRequestsApi, 'refuse').mockResolvedValue(answer({ message: 'ok' }))
+    const user = userEvent.setup()
+    render(<InvitationsPage />)
+    expect(await screen.findByRole('region', { name: 'Sign-up requests (2)' })).toHaveTextContent('Mina')
+    await user.click(screen.getByRole('button', { name: 'Approve mina@example.com' }))
+    await waitFor(() => expect(approve).toHaveBeenCalledWith('r1'))
+
+    await user.click(await screen.findByRole('button', { name: 'Refuse no@example.com' }))
+    expect(refuse).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('They are not told')
+    await user.click(within(dialog).getByRole('button', { name: 'Refuse' }))
+    await waitFor(() => expect(refuse).toHaveBeenCalledWith('r2'))
   })
 })

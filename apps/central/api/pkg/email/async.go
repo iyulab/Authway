@@ -98,9 +98,15 @@ func (a *Async) SendPasswordResetEmail(toEmail, locale, organization, linkURL st
 	return a.send("password_reset", toEmail, func() error { return a.inner.SendPasswordResetEmail(toEmail, locale, organization, linkURL) })
 }
 
-func (a *Async) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error {
+func (a *Async) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, approved bool) error {
 	return a.send("invitation", toEmail, func() error {
-		return a.inner.SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL)
+		return a.inner.SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL, approved)
+	})
+}
+
+func (a *Async) SendSignupRequestsEmail(toEmail, locale, organization, link string, waiting int, full bool) error {
+	return a.send("signup_requests", toEmail, func() error {
+		return a.inner.SendSignupRequestsEmail(toEmail, locale, organization, link, waiting, full)
 	})
 }
 

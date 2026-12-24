@@ -103,6 +103,27 @@ describe('PeoplePage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('approves or refuses someone who asked for an account', async () => {
+    people = [mina, person('r1', { email: 'yes@example.com', state: 'waiting', expires_at: '2027-01-23T00:00:00Z' }), person('r2', { email: 'no@example.com', name: 'Noah', state: 'waiting', expires_at: '2027-01-23T00:00:00Z' })]
+    answers('post', '/signup-requests/r1/approve', () => HttpResponse.json({ message: 'ok' }, { status: 201 }))
+    let refuses = true
+    answers('post', '/signup-requests/r2/refuse', () => (refuses ? problem(409, 'signup_request_answered') : HttpResponse.json({ message: 'ok' })))
+    render(<PeoplePage />)
+    expect(await row('yes@example.com')).toHaveTextContent('Asked to join')
+    expect(within(await row('yes@example.com')).queryByRole('button', { name: /^Manage/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Approve yes@example.com' }))
+    expect(await screen.findByText('Invitation sent to yes@example.com.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Refuse Noah' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('They are not told')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Refuse' }))
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('already answered')
+    refuses = false
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Refuse' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent.map((s) => s.path)).toEqual(['/signup-requests/r1/approve', '/signup-requests/r2/refuse', '/signup-requests/r2/refuse'])
+  })
+
   it('shows the groups people are in, and lets a manager change them only where the organization does', async () => {
     const design = { id: 'g2', name: 'Design' }
     people = [person('ann', { name: 'Ann', groups: [{ id: 'g1', name: 'Development' }] })]

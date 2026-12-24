@@ -2,6 +2,20 @@
 
 ### Added
 
+- **Approving who signs up** — a tenant could let people sign up or not, and
+  one that wanted to look at each person first had to invite them all. With
+  `signup_approval: admin` a person who may sign up proves their address and
+  then waits; an administrator in the console, a people manager on the people
+  page or a backend with `admin.invitations:write` approves or refuses.
+  Approving sends an invitation, so nothing changes in how accounts are made;
+  the application is told `access_denied` while the person waits. New:
+  `/api/v1/signup-requests`, the state `waiting` in `GET /api/v1/people`, the
+  webhook event `signup.requested`, `capabilities.signup_approvals`. The default
+  is `auto`: nothing changes for a tenant that does not set it. A login screen of
+  your own needs the `/approval-awaited` page first (`docs/api/login-flows.md`),
+  and where it offers signing up by link, a form for `needs_approval`. See
+  `docs/FEATURES.md`.
+
 - **Test accounts** — trying an application as people with different
   permissions took a mailbox and a password for each. A development installation
   can now turn on accounts that are signed in to by being chosen on the login

@@ -27,11 +27,11 @@
     "relogin": "보안을 위해 비밀번호 재설정 후 모든 기기에서 재로그인이 필요합니다."
   },
   "invitation": {
-    "subject": "{{#signUp}}Authway - {{tenantName}} 가입 마치기{{/signUp}}{{^signUp}}Authway - {{tenantName}} 초대{{/signUp}}",
-    "heading": "{{#signUp}}👋 가입 마치기{{/signUp}}{{^signUp}}📨 워크스페이스 초대{{/signUp}}",
-    "invited": "{{#signUp}}{{tenantName}} 에 가입을 신청하셨습니다.{{/signUp}}{{^signUp}}{{inviterName}} 님이 {{tenantName}} 워크스페이스에 초대했습니다.{{/signUp}}",
-    "intro": "{{#signUp}}아래 버튼을 클릭하여 비밀번호를 정하세요. 이 링크를 열면 주소가 확인됩니다.{{/signUp}}{{^signUp}}아래 버튼을 클릭하여 초대를 수락하세요.{{/signUp}}",
-    "button": "{{#signUp}}가입 마치기{{/signUp}}{{^signUp}}초대 수락{{/signUp}}",
+    "subject": "{{#signUp}}{{#needsApproval}}Authway - {{tenantName}} 가입 신청 주소 확인{{/needsApproval}}{{^needsApproval}}Authway - {{tenantName}} 가입 마치기{{/needsApproval}}{{/signUp}}{{^signUp}}Authway - {{tenantName}} 초대{{/signUp}}",
+    "heading": "{{#signUp}}{{#needsApproval}}👋 주소 확인{{/needsApproval}}{{^needsApproval}}👋 가입 마치기{{/needsApproval}}{{/signUp}}{{^signUp}}📨 워크스페이스 초대{{/signUp}}",
+    "invited": "{{#signUp}}{{#approved}}{{tenantName}} 가입 신청이 승인되었습니다.{{/approved}}{{^approved}}{{tenantName}} 에 가입을 신청하셨습니다.{{/approved}}{{/signUp}}{{^signUp}}{{inviterName}} 님이 {{tenantName}} 워크스페이스에 초대했습니다.{{/signUp}}",
+    "intro": "{{#signUp}}{{#needsApproval}}아래 버튼을 클릭하여 주소를 확인하세요. 관리자가 가입을 승인하면 다시 메일을 보내 드립니다.{{/needsApproval}}{{^needsApproval}}아래 버튼을 클릭하여 비밀번호를 정하세요. 이 링크를 열면 주소가 확인됩니다.{{/needsApproval}}{{/signUp}}{{^signUp}}아래 버튼을 클릭하여 초대를 수락하세요.{{/signUp}}",
+    "button": "{{#signUp}}{{#needsApproval}}주소 확인{{/needsApproval}}{{^needsApproval}}가입 마치기{{/needsApproval}}{{/signUp}}{{^signUp}}초대 수락{{/signUp}}",
     "linkLabel": "{{#signUp}}가입 링크:{{/signUp}}{{^signUp}}초대 링크:{{/signUp}}",
     "messageLabel": "메시지:",
     "notRequested": "{{#signUp}}본인이 신청하지 않은 경우, 이 이메일을 무시하셔도 됩니다. 계정은 만들어지지 않습니다.{{/signUp}}{{^signUp}}본인이 알지 못하는 초대인 경우, 이 이메일을 무시하셔도 됩니다.{{/signUp}}"
@@ -45,6 +45,14 @@
     "codeIntro": "다른 기기에서 이 메일을 읽고 있다면, 로그인을 시작한 화면에 아래 코드를 입력하세요:",
     "textCode": "다른 기기에서 이 메일을 읽고 있다면, 로그인을 시작한 화면에 이 코드를 입력하세요: {{code}}",
     "expiry": "링크와 코드는 일정 시간 후 만료되며, 한 번만 쓸 수 있습니다."
+  },
+  "signuprequests": {
+    "subject": "Authway - 가입 승인을 기다리는 사람이 있습니다{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "👋 가입 승인을 기다리는 사람이 있습니다",
+    "what": "이메일 주소를 확인한 사람이 {{organization}} 에 가입을 신청했습니다. 승인하거나 거절할 때까지 기다립니다. 지금 기다리는 사람: {{waiting}}",
+    "full": "더 받을 자리가 없습니다. 기다리는 신청에 답하기 전까지 새 신청을 받지 않습니다.",
+    "button": "기다리는 사람 보기",
+    "often": "이 메일은 하루에 한 번까지만 보냅니다."
   },
   "signinchange": {
     "subject": "Authway - 로그인 방법이 바뀌었습니다{{#organization}} ({{organization}}){{/organization}}",

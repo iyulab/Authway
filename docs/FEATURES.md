@@ -204,6 +204,7 @@ settings (`settings` on `POST` / `PUT /api/v1/tenants`) decide:
 |---|---|
 | `allowed_domains` | The email domains the next two speak of when they are `domains`. A domain matches exactly; a subdomain is a different domain. |
 | `signup_mode` | Who may make an account without an invitation, by a first sign-in: `closed`, no one (the default); `domains`, a holder of an address in `allowed_domains`; `open`, anyone. |
+| `signup_approval` | Whether signing up is enough: `auto`, it is (the default); `admin`, somebody approves each person first ([below](#approving-who-signs-up)). An invitation needs no approval. |
 | `invite_scope` | Who can be invited, or have an account created by an administrator: `domains`, only an address in `allowed_domains` (`email_domain_not_allowed` otherwise); `any`, anyone. Left out, it is `domains` where `allowed_domains` names any. |
 | `password_min_length` | The least length of a password, when the tenant asks for more than the 8 characters every tenant gets (up to 72). A shorter password is refused with `password_too_short` and the length in force in `min_length`, wherever a password is set. The two lookups a screen makes before asking for one — `GET /api/v1/invitations/token/{token}` and `GET /api/v1/email/verify-reset-token` — answer it as `password_min_length`, and the login UI states and checks that length. |
 
@@ -226,8 +227,30 @@ this concerns accounts that already exist.
 Where the mode is `open` or `domains` and the application offers the emailed link, the login
 screen shows a way to sign up (`/sign-up`): the person types an address, in one
 of the allowed domains when the tenant names any, and opening the mailed link
-creates the account, with its address verified, and signs them in. Nobody has to
-approve it.
+creates the account, with its address verified, and signs them in.
+
+### Approving who signs up
+
+With `signup_approval: admin`, a person `signup_mode` lets in proves their
+address as before and then waits: the first sign-in makes a request instead of
+an account. The screen says so, and the application, if they go back to it, gets
+`access_denied` with a description that says an approval is awaited.
+
+Whoever may invite answers: an administrator in the console (Invitations), a
+people manager on [the people page](api/account.md#the-people-page), or your
+backend with a service credential that has `admin.invitations:write`
+(`GET /api/v1/signup-requests`, `POST …/{id}/approve`, `POST …/{id}/refuse`).
+They are mailed that people wait, at most once a day, and a webhook can be sent
+`signup.requested`.
+
+- **Approving sends an invitation.** The person opens it, or simply signs in
+  again the way they came. Where people have only passwords, they choose theirs
+  from it.
+- **A refusal is not mailed.** The address makes no new request for 30 days;
+  until then the person reads the same as before. They can still be invited.
+- One request waits per address, for 30 days, and 1,000 in a tenant.
+- Turning the setting back to `auto` approves nobody who waits, and a tenant that
+  closes sign-up lets in none of those it had approved who have not come yet.
 
 A password reset is also done from a mailed link, so it marks the account's
 address verified if it was not.

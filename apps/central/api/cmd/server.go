@@ -360,7 +360,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// below. Route registration still happens later once jwtAuth/adminAuth are
 	// constructed.
 	addressProofs := user.NewAddressProofs(db)
-	newFeatureServices := InitNewFeatureServices(db, zapLogger, userService, tenantService, mailer, auditService, cfg.App.FrontendURL, cfg.Security.AllowPrivateTargets, totpCipher, signInState, handler.FirstProofByLink(hydraClient, addressProofs, userService, zapLogger))
+	consoleURL := ""
+	if urls := cfg.App.ConsoleURLs(); len(urls) > 0 {
+		consoleURL = urls[0]
+	}
+	newFeatureServices := InitNewFeatureServices(db, zapLogger, userService, tenantService, mailer, auditService, cfg.App.FrontendURL, consoleURL, cfg.Security.AllowPrivateTargets, totpCipher, signInState, handler.FirstProofByLink(hydraClient, addressProofs, userService, zapLogger))
 
 	serviceClientService := serviceclient.NewService(db, zapLogger, hydraClient)
 	serviceClientHandler := handler.NewServiceClientHandler(serviceClientService, zapLogger, newFeatureServices.AuditService)
@@ -389,6 +393,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	authHandler.GrantsDelegations(delegationService)
 	authHandler.AnnouncesSignupMode(tenantService.SignupMode)
 	authHandler.AnnouncesSignupDomains(tenantService.SignupDomains)
+	authHandler.AnnouncesSignupApproval(tenantService.ApprovesSignup)
+	socialHandler.PassesOnRequests(newFeatureServices.InvitationHandler)
 	// Passkeys are scoped to the login UI's host. Where that cannot be a
 	// relying party id (an IP address, an id the host is not within) they are
 	// off, and the endpoints say so; nothing else depends on them.
@@ -469,8 +475,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// endpoint: an admin onboards someone by issuing an invitation with the
 	// admin API key (system-actor invite, NULL inviter_id — migration 016).
 	// First-time social and magic-link sign-ins pass the same gate
-	// (invitation.Gate.MayProvision), which a tenant can open with
-	// signup_mode=open.
+	// (invitation.Gate.Admits), which a tenant opens with signup_mode.
 
 	// Social provider callbacks. Sign-in starts at
 	// /api/v1/login-flows/:flow/social/:provider.
@@ -600,9 +605,10 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Emailed sign-in links: sent from the login screen, redeemed from the
 	// link's landing page in the same browser.
-	magicLinkHandler := handler.NewMagicLinkFlowHandler(authHandler, newFeatureServices.PasswordlessService).ChecksLinksWith(mailLinks)
+	magicLinkHandler := handler.NewMagicLinkFlowHandler(authHandler, newFeatureServices.PasswordlessService).ChecksLinksWith(mailLinks).PassesOnRequests(newFeatureServices.InvitationHandler)
 	v1.Post("/login-flows/:flow/magic-link", ratelimitmw.MagicLinkRateLimit(signInState), magicLinkHandler.Send)
 	v1.Post("/login-flows/:flow/address-proof", mailLimit, emailHandler.SendAddressProof)
+	v1.Post("/login-flows/:flow/approval-awaited", authHandler.ApprovalAwaited)
 	v1.Post("/magic-links/inspect", magicLinkHandler.Inspect)
 	v1.Post("/magic-links/redeem", loginRateLimit, magicLinkHandler.Redeem)
 	v1.Post("/login-flows/:flow/magic-link/code", loginRateLimit, magicLinkHandler.RedeemCode)

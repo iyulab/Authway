@@ -28,11 +28,8 @@ func TestInvitation_AddressIsOneWhateverTheCase(t *testing.T) {
 		t.Fatalf("stored address = %q, want %q", inv.Email, want)
 	}
 	for _, written := range []string{local + "@example.com", local + "@EXAMPLE.com", " " + local + "@Example.Com "} {
-		if ok, err := gate.HasValidInvitation(tn.ID, written); err != nil || !ok {
-			t.Errorf("HasValidInvitation(%q) = %v, %v; want true", written, ok, err)
-		}
-		if ok, err := gate.MayProvision(tn.ID, written); err != nil || !ok {
-			t.Errorf("MayProvision(%q) = %v, %v; want true", written, ok, err)
+		if got, err := gate.Admits(tn.ID, written); err != nil || got != Admitted {
+			t.Errorf("Admits(%q) = %v, %v; want Admitted", written, got, err)
 		}
 	}
 

@@ -243,8 +243,27 @@ func (s *service) Update(id uuid.UUID, req *UpdateUserRequest) (*User, error) {
 // memberships, unused email links); invitations keep their row with the
 // account's id cleared. A deleted account is gone, not hidden: nothing of it
 // stays to be restored or to answer for the person who asked to leave.
+// remove deletes the account and the sign-up requests of its address: one that
+// was still waiting when the account came about would be shown again, and could
+// be approved, once the account is gone.
+func remove(tx *gorm.DB, id uuid.UUID) *gorm.DB {
+	asked := tx.Exec(`DELETE FROM signup_requests r USING users u
+		WHERE u.id = ? AND r.tenant_id = u.tenant_id AND r.email = u.email`, id)
+	if asked.Error != nil {
+		return asked
+	}
+	return tx.Delete(&User{}, id)
+}
+
 func (s *service) Delete(id uuid.UUID) error {
-	result := s.db.Delete(&User{}, id)
+	var result *gorm.DB
+	_ = s.db.Transaction(func(tx *gorm.DB) error {
+		result = remove(tx, id)
+		return result.Error
+	})
+	if result == nil {
+		return errors.New("failed to delete user: no transaction")
+	}
 	if result.Error != nil {
 		s.logger.Error("Failed to delete user", zap.Error(result.Error), zap.String("id", id.String()))
 		return fmt.Errorf("failed to delete user: %w", result.Error)

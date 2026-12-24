@@ -108,6 +108,10 @@
   "form": {
     "name": "Name",
     "nameShort": "The name needs at least two characters",
+    "signupApproval": "Approval of sign-ups",
+    "approvalAuto": "None — a proved address has an account at once",
+    "approvalAdmin": "By an administrator — each person waits for a yes",
+    "approvalHelp": "Only for sign-ups without an invitation. An administrator or a people manager answers.",
     "signupMode": "Sign-up without an invitation",
     "signupClosed": "Closed — an invitation is needed",
     "signupDomains": "Company domains — only addresses in the domains below",

@@ -100,8 +100,13 @@ func (s *SendwayEmailService) SendPasswordResetEmail(toEmail, locale, organizati
 }
 
 // SendInvitationEmail sends a tenant invitation link via Sendway.
-func (s *SendwayEmailService) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error {
-	return s.send(toEmail)(invitationMessage(locale, inviterName, tenantName, message, inviteURL))
+func (s *SendwayEmailService) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, approved bool) error {
+	return s.send(toEmail)(invitationMessage(locale, inviterName, tenantName, message, inviteURL, approved))
+}
+
+// SendSignupRequestsEmail tells one who answers them that sign-up requests wait.
+func (s *SendwayEmailService) SendSignupRequestsEmail(toEmail, locale, organization, link string, waiting int, full bool) error {
+	return s.send(toEmail)(signupRequestsMessage(locale, organization, link, waiting, full))
 }
 
 // SendMagicLinkEmail sends a passwordless magic link via Sendway.

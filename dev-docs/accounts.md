@@ -87,7 +87,8 @@ was used.
    invitation an account is made for no one, unless the tenant lets in the
    people of its own email domains or anyone (`signup_mode`); who can be invited
    is decided apart from it (`invite_scope`), so a company can take in its own
-   people and still invite a partner. An invitation is itself the approval.
+   people and still invite a partner. A tenant may also look at each person who
+   signs up ([approval](sign-up-approval.md)). An invitation is itself the approval.
    Either way the address is proved first. Magic links, provider sign-in and
    passkeys are gated by the same policy and never become a side door, and an
    implementation that has only passwords mails a link that proves the address

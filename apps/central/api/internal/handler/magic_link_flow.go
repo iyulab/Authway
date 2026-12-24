@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -8,6 +9,7 @@ import (
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
+	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passwordless"
@@ -25,6 +27,8 @@ type MagicLinkFlowHandler struct {
 	auth  *AuthHandler
 	links passwordless.Service
 	guard LinkGuard
+	// requests takes the request of a person who has to be approved first.
+	requests SignupRequests
 }
 
 // ChecksLinksWith has a link redeemed only while its tenant proves the host
@@ -127,6 +131,9 @@ func (h *MagicLinkFlowHandler) Redeem(c *fiber.Ctx) error {
 		}
 	}
 	link, u, err := h.links.VerifyMagicLink(req.Token)
+	if errors.Is(err, passwordless.ErrAwaitsApproval) && link.LoginFlow != "" {
+		return h.askForApproval(c, invitation.SignupAsk{TenantID: link.TenantID, Email: link.Email}, link.LoginFlow)
+	}
 	if err != nil {
 		h.auth.logger.Warn("Magic link not redeemed", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_link", apierror.Message(err, "This sign-in link is not valid."))
@@ -162,6 +169,9 @@ func (h *MagicLinkFlowHandler) RedeemCode(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "code is required")
 	}
 	link, u, err := h.links.VerifyMagicLinkCode(flow, req.Code)
+	if errors.Is(err, passwordless.ErrAwaitsApproval) {
+		return h.askForApproval(c, invitation.SignupAsk{TenantID: link.TenantID, Email: link.Email}, flow)
+	}
 	if err != nil {
 		middleware.IncrementRateLimitOnFailure(c)
 		h.auth.logger.Warn("Sign-in code not redeemed", zap.Error(err))

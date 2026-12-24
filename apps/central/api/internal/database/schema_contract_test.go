@@ -286,7 +286,7 @@ func mappedModels() []any {
 	return []any{
 		&admin.AdminSession{}, &audit.AuditLog{}, &client.Client{},
 		&email.EmailVerification{}, &email.PasswordReset{},
-		&invitation.Invitation{},
+		&invitation.Invitation{}, &invitation.SignupRequest{},
 		&passwordless.MagicLink{}, &serviceclient.ServiceClient{},
 		&tenant.Tenant{}, &user.User{}, &user.LinkedIdentity{}, &user.Passkey{}, &user.SignInTicket{}, &logindomain.Domain{}, &logindomain.Hosted{}, &claims.UserClaim{},
 		&webhook.Webhook{}, &webhook.WebhookDelivery{},

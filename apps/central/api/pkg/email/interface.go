@@ -15,7 +15,12 @@ type EmailService interface {
 	// caller builds it (maillink.ResetPassword), because where the page opens
 	// depends on the application the reset was asked from.
 	SendPasswordResetEmail(toEmail, locale, organization, linkURL string) error
-	SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error
+	// approved says the invitation answers the person's own sign-up request.
+	SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, approved bool) error
+	// SendSignupRequestsEmail tells one of those who answer them that waiting
+	// people asked for an account; full says no more are taken until some are
+	// answered. link opens where they are answered.
+	SendSignupRequestsEmail(toEmail, locale, organization, link string, waiting int, full bool) error
 	SendMagicLinkEmail(toEmail, locale, organization, linkURL, code string, isNewUser bool) error
 	// SendSignInChangeEmail tells the account's owner that how the account
 	// signs in changed. It carries no link and no secret: what changed, when,

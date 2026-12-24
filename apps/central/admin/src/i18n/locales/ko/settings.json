@@ -108,6 +108,10 @@
   "form": {
     "name": "이름",
     "nameShort": "이름은 두 글자 이상입니다",
+    "signupApproval": "가입 승인",
+    "approvalAuto": "없음 — 주소를 확인하면 바로 가입",
+    "approvalAdmin": "관리자 승인 — 한 사람씩 승인해야 가입",
+    "approvalHelp": "초대 없이 가입하는 사람에게만 적용합니다. 관리자나 담당자가 답합니다.",
     "signupMode": "초대 없는 가입",
     "signupClosed": "받지 않음 — 초대가 있어야 함",
     "signupDomains": "회사 도메인 — 아래 도메인의 주소만",

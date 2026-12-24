@@ -177,7 +177,7 @@ func TestSendwayEmailService_HtmlBody_PopulatedForEveryEmailType(t *testing.T) {
 			return svc.SendPasswordResetEmail("user@example.com", "", "", "https://app.example.com/reset-password?token=t")
 		}},
 		{"invitation", func() error {
-			return svc.SendInvitationEmail("user@example.com", "", "Alice", "Acme", "welcome", "https://app.example.com/invite?token=t")
+			return svc.SendInvitationEmail("user@example.com", "", "Alice", "Acme", "welcome", "https://app.example.com/invite?token=t", false)
 		}},
 		{"magic-link", func() error {
 			return svc.SendMagicLinkEmail("user@example.com", "", "", "https://app.example.com/magic?token=t", "BCDF-GHJK", false)
@@ -342,7 +342,7 @@ func TestSendwayEmailService_WritesEachMessageInTheLocaleItIsGiven(t *testing.T)
 			return svc.SendPasswordResetEmail("user@example.com", l, "", "https://app.example.com/reset-password?token=t")
 		},
 		"invitation": func(l string) error {
-			return svc.SendInvitationEmail("user@example.com", l, "Alice", "Acme", "", "https://app.example.com/invite?token=t")
+			return svc.SendInvitationEmail("user@example.com", l, "Alice", "Acme", "", "https://app.example.com/invite?token=t", false)
 		},
 		"magic link": func(l string) error {
 			return svc.SendMagicLinkEmail("user@example.com", l, "", "https://app.example.com/magic?token=t", "BCDF-GHJK", false)

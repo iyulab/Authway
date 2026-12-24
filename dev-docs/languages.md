@@ -53,7 +53,9 @@ the call that creates or resends an invitation can name the language
 in is refused (`400 invalid_request`, `field: locale`), never answered in
 another one. Every other mail is requested by the person who reads it, in their
 own language. Authway stores no language for a tenant, a user or an invitation:
-a resend that names none follows its own `Accept-Language`.
+a resend that names none follows its own `Accept-Language`. A sign-up request that
+waits for an [approval](sign-up-approval.md) is the exception: it keeps the
+language the person read, for the mail that answers them.
 
 Every implementation of Authway renders these same files, so a language is added
 once: a locale file with the same keys and the same `{{values}}`, and the

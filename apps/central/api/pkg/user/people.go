@@ -32,10 +32,12 @@ const (
 	PersonActive    = "active"
 	PersonSuspended = "suspended"
 	PersonInvited   = "invited"
+	PersonWaiting   = "waiting"
 )
 
 // Person is an account of the tenant, or an invitation nobody has accepted yet
-// (State is PersonInvited, and ID is the invitation's).
+// (State is PersonInvited, and ID is the invitation's), or a request to sign up
+// nobody has answered yet (PersonWaiting, and the request's).
 type Person struct {
 	ID            uuid.UUID  `json:"id"`
 	Email         string     `json:"email"`
@@ -43,7 +45,7 @@ type Person struct {
 	State         string     `json:"state"`
 	PeopleManager bool       `json:"people_manager"`
 	LastLoginAt   *time.Time `json:"last_login_at"`
-	// ExpiresAt is when an invitation stops working; nil for an account.
+	// ExpiresAt is when an invitation or a request ends; nil for an account.
 	ExpiresAt *time.Time `json:"expires_at"`
 	// LastPeopleManager says the account cannot be suspended, deleted or
 	// unmarked here: it is the only active people manager.
@@ -74,10 +76,15 @@ SELECT id, email, COALESCE(name, '') AS name, CASE WHEN active THEN 'active' ELS
 FROM users WHERE tenant_id = @tenant AND account_kind = 'person'
 UNION ALL
 SELECT id, email, '', 'invited', false, NULL, expires_at, false
-FROM invitations WHERE tenant_id = @tenant AND status = 'pending'`
+FROM invitations WHERE tenant_id = @tenant AND status = 'pending'
+UNION ALL
+SELECT id, email, name, 'waiting', false, NULL, expires_at, false
+FROM signup_requests r WHERE tenant_id = @tenant AND status = 'waiting' AND expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = r.tenant_id AND u.email = r.email)`
 
 // List returns a page of the tenant's people and how many match in all: the
-// one who asks first, then open invitations, then everyone by name.
+// one who asks first, then who waits for an answer, then open invitations, then
+// everyone by name.
 func (p *People) List(tenantID, asker uuid.UUID, q PeopleQuery) ([]Person, int64, error) {
 	args := map[string]any{
 		"tenant": tenantID, "asker": asker, "state": q.State,
@@ -91,7 +98,7 @@ func (p *People) List(tenantID, asker uuid.UUID, q PeopleQuery) ([]Person, int64
 	}
 	people := []Person{}
 	err := p.db.Raw("SELECT * "+matching+`
-		ORDER BY id = @asker DESC, state = 'invited' DESC, lower(COALESCE(NULLIF(name, ''), email)), id
+		ORDER BY id = @asker DESC, state = 'waiting' DESC, state = 'invited' DESC, lower(COALESCE(NULLIF(name, ''), email)), id
 		LIMIT @limit OFFSET @offset`, args).Scan(&people).Error
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list people: %w", err)
@@ -228,7 +235,7 @@ func (p *People) Delete(tenantID, id uuid.UUID) error {
 		if err := mayGo(tx, u); err != nil {
 			return err
 		}
-		if err := tx.Delete(&User{}, u.ID).Error; err != nil {
+		if err := remove(tx, u.ID).Error; err != nil {
 			return fmt.Errorf("failed to delete a person: %w", err)
 		}
 		return nil

@@ -78,6 +78,27 @@ describe('accepting an invitation', () => {
     expect(screen.queryByText(i18n.t('auth:invitation.title'))).toBeNull()
   })
 
+  it('where somebody approves each person, asks for a name and no password, and says that a mail comes', async () => {
+    let sent: unknown
+    server.use(
+      http.get(`${API}/api/v1/invitations/token/:token`, () =>
+        HttpResponse.json({ invitation: { ...invitation, inviter_name: 'system', self_requested: true, needs_approval: true }, password_min_length: 8 }),
+      ),
+      http.post(`${API}/api/v1/invitations/accept`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ next: 'approval_awaited' }, { status: 202 })
+      }),
+    )
+    renderAt('/invitation/accept?token=tok')
+    await user.type(await screen.findByLabelText(i18n.t('auth:signUp.nameLabel')), 'Kim Lee')
+    expect(document.querySelector('input[type="password"]')).toBeNull()
+    await user.click(screen.getByRole('button', { name: i18n.t('auth:signUp.confirmSubmit') }))
+    expect(await screen.findByText(i18n.t('auth:approvalAwaited.title'))).toBeInTheDocument()
+    expect(sent).toEqual({ token: 'tok', name: 'Kim Lee' })
+    // The link belongs to no sign-in: there is nothing to go back to.
+    expect(screen.queryByRole('button', { name: i18n.t('auth:approvalAwaited.back') })).toBeNull()
+  })
+
   it('for an application with nowhere to send them, names the application', async () => {
     await accept('/invitation/accept?token=tok', { ...invitation, client: { client_id: 'app-1', name: 'Filer Desktop' } })
     expect(screen.getByText(i18n.t('auth:invitation.success.signInFromNamedApp', { tenant: 'Acme', name: 'Filer Desktop' }))).toBeInTheDocument()

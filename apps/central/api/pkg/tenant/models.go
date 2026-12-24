@@ -30,6 +30,9 @@ type Tenant struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"deleted_at,omitempty" gorm:"index"`
+	// SignupRequestsToldAt is when those who answer the tenant's sign-up
+	// requests were last mailed that some wait (invitation.Requests).
+	SignupRequestsToldAt *time.Time `json:"-" gorm:"->"`
 }
 
 // TenantSettings contains tenant-specific configuration
@@ -58,6 +61,11 @@ type TenantSettings struct {
 	// AllowedDomains, or anyone. An address is proved first in every mode. Read
 	// it with Signup.
 	SignupMode string `json:"signup_mode" validate:"omitempty,oneof=closed domains open"`
+	// SignupApproval is whether signing up is enough (SignupApprovalAuto, also
+	// when it is empty) or an administrator looks at each person first
+	// (SignupApprovalAdmin). It says nothing of invitations. Read it with
+	// ApprovesSignup.
+	SignupApproval string `json:"signup_approval" validate:"omitempty,oneof=auto admin"`
 	// InviteScope is which addresses an administrator may invite or create an
 	// account for: those in AllowedDomains or any. Empty means "domains" when
 	// AllowedDomains names any, so that naming domains never lets more in than
@@ -90,6 +98,12 @@ const (
 	SignupModeDomains = "domains"
 	// SignupModeOpen lets a first sign-in make the account of any address.
 	SignupModeOpen = "open"
+
+	// SignupApprovalAuto makes the account of whoever may sign up.
+	SignupApprovalAuto = "auto"
+	// SignupApprovalAdmin makes a request of it, which someone who may invite
+	// answers; a yes is an invitation.
+	SignupApprovalAdmin = "admin"
 
 	// InviteScopeDomains keeps invitations to the tenant's allowed_domains.
 	InviteScopeDomains = "domains"
@@ -147,6 +161,12 @@ func (s TenantSettings) AllowsSignup(email string) bool {
 		return s.inDomains(email)
 	}
 	return false
+}
+
+// ApprovesSignup reports whether someone looks at each person who signs up.
+// Where nobody may, there is nothing to look at.
+func (s TenantSettings) ApprovesSignup() bool {
+	return s.SignupApproval == SignupApprovalAdmin && s.Signup() != SignupModeClosed
 }
 
 // AllowsInviting reports whether email may be invited, or have its account

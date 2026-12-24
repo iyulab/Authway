@@ -60,6 +60,9 @@ type AuthHandler struct {
 	// signupMode is how a tenant's people come to have an account (see
 	// AnnouncesSignupMode); nil answers closed, the default of every tenant.
 	signupMode func(tenantID uuid.UUID) string
+	// approvesSignup says whether somebody looks at each person who signs up
+	// (AnnouncesSignupApproval); nil answers no.
+	approvesSignup func(tenantID uuid.UUID) bool
 	// signupDomains are the email domains a person may sign up from
 	// (AnnouncesSignupDomains); nil names none.
 	signupDomains func(tenantID uuid.UUID) []string
@@ -85,6 +88,12 @@ func (h *AuthHandler) KeepsAPeopleManager(people *user.People) { h.people = peop
 // have an account, so that it can say who can sign in when someone cannot.
 func (h *AuthHandler) AnnouncesSignupMode(of func(tenantID uuid.UUID) string) {
 	h.signupMode = of
+}
+
+// AnnouncesSignupApproval tells the sign-in screen that signing up in a tenant
+// ends in a request, which somebody answers.
+func (h *AuthHandler) AnnouncesSignupApproval(of func(tenantID uuid.UUID) bool) {
+	h.approvesSignup = of
 }
 
 // AnnouncesSignupDomains tells the sign-in screen which addresses a person may

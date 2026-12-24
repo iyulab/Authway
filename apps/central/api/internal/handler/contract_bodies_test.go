@@ -69,6 +69,8 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"POST /api/v1/invitations/accept", invitation.AcceptInvitationRequest{}},
 		{"POST /api/v1/people/invitations", invitation.CreateInvitationRequest{}},
 		{"POST /api/v1/people/invitations/{id}/resend", invitation.ResendInvitationRequest{}},
+		{"POST /api/v1/signup-requests/{id}/approve", invitation.ApproveSignupRequest{}},
+		{"POST /api/v1/people/signup-requests/{id}/approve", invitation.ApproveSignupRequest{}},
 		{"PUT /api/v1/people/{id}", UpdatePersonRequest{}},
 		{"POST /api/v1/tenants", tenant.CreateTenantRequest{}},
 		{"PUT /api/v1/tenants/{id}", tenant.UpdateTenantRequest{}},

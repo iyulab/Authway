@@ -27,6 +27,7 @@ import {
   Pagination,
   Select,
 } from '@/components/ui'
+import SignupRequests from '@/components/SignupRequests'
 import { useTenantStore } from '@/stores/tenant'
 import { SUPPORTED_LANGUAGES, currentLanguage, type LanguageCode } from '@/i18n'
 
@@ -240,6 +241,8 @@ const InvitationsPage: React.FC = () => {
           {t('invite')}
         </Button>
       </div>
+
+      <SignupRequests key={selectedTenantId} tenantId={selectedTenantId} />
 
       {/* Status Filter */}
       <Card className="p-4">

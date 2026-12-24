@@ -46,6 +46,7 @@
     "groupUpdated": "그룹 수정",
     "groupDeleted": "그룹 삭제",
     "groupMemberAdded": "그룹에 사람 추가",
+    "signupRequested": "가입 신청",
     "groupMemberRemoved": "그룹에서 사람 제거",
     "clientCreated": "클라이언트 생성",
     "clientUpdated": "클라이언트 수정",

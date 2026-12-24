@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"time"
 
 	"authway/apps/central/api/pkg/audit"
@@ -26,6 +27,7 @@ type NewFeatureServices struct {
 	WebhookHandler      *webhook.Handler
 	InvitationService   invitation.Service
 	InvitationHandler   *invitation.Handler
+	SignupRequests      *invitation.Requests
 	PasswordlessService passwordless.Service
 }
 
@@ -37,7 +39,7 @@ func InitNewFeatureServices(
 	tenantService *tenant.Service,
 	emailService email.EmailService,
 	auditService audit.Service,
-	frontendURL string,
+	frontendURL, consoleURL string,
 	webhookAllowPrivateTargets bool,
 	atRest crypto.Cipher,
 	counters ephemeral.Store,
@@ -62,6 +64,8 @@ func InitNewFeatureServices(
 	invitationService := invitation.NewService(db, userService, tenantService, invitationEmailAdapter, logger, frontendURL)
 	invitationHandler := invitation.NewHandler(invitationService, logger)
 	invitationHandler.RecordTo(auditService)
+	signupRequests := invitation.NewRequests(db, emailService, logger, frontendURL, consoleURL)
+	invitationHandler.AnswersRequests(signupRequests)
 
 	// Passwordless Service
 	passwordlessEmailAdapter := &passwordlessEmailAdapterImpl{
@@ -78,6 +82,7 @@ func InitNewFeatureServices(
 		WebhookHandler:      webhookHandler,
 		InvitationService:   invitationService,
 		InvitationHandler:   invitationHandler,
+		SignupRequests:      signupRequests,
 		PasswordlessService: passwordlessService,
 	}
 }
@@ -98,8 +103,8 @@ func (s *NewFeatureServices) RegisterRoutes(v1 fiber.Router, jwtAuth, adminAuth,
 }
 
 // How long records that name people are kept once they have served:
-// webhook delivery records (with the receivers' answers) and invitations
-// that were accepted, revoked or expired. The audit log's is the tenant's
+// webhook delivery records (with the receivers' answers), and invitations and
+// sign-up requests that were answered or ran out. The audit log's is the tenant's
 // setting (tenant.DefaultAuditRetentionDays when it has none).
 const (
 	deliveryRetention         = 30 * 24 * time.Hour
@@ -115,6 +120,7 @@ func (s *NewFeatureServices) purgeExpiredRecords(logger *zap.Logger) {
 		{"audit entries", func() (int64, error) { return s.AuditService.PurgeExpired(tenant.DefaultAuditRetentionDays) }},
 		{"webhook deliveries", func() (int64, error) { return s.WebhookService.PurgeDeliveries(deliveryRetention) }},
 		{"closed invitations", func() (int64, error) { return s.InvitationService.PurgeClosed(closedInvitationRetention) }},
+		{"closed sign-up requests", func() (int64, error) { return s.SignupRequests.PurgeClosed(closedInvitationRetention) }},
 	} {
 		if count, err := job.purge(); err != nil {
 			logger.Error("Failed to remove expired records", zap.String("records", job.what), zap.Error(err))
@@ -150,6 +156,17 @@ func (s *NewFeatureServices) StartBackgroundCleanupTasks(logger *zap.Logger) {
 		}
 	}()
 
+	// Sign-up requests that ran out end, and those who answer them hear of new
+	// ones at most once a day; at start for what an instance scaled to zero missed.
+	go func() {
+		s.InvitationHandler.MaintainRequests(context.Background())
+		ticker := time.NewTicker(1 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			s.InvitationHandler.MaintainRequests(context.Background())
+		}
+	}()
+
 	// Cleanup expired magic links periodically
 	go func() {
 		ticker := time.NewTicker(1 * time.Hour)
@@ -174,8 +191,8 @@ type invitationEmailAdapterImpl struct {
 	emailService email.EmailService
 }
 
-func (a *invitationEmailAdapterImpl) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string) error {
-	return a.emailService.SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL)
+func (a *invitationEmailAdapterImpl) SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, approved bool) error {
+	return a.emailService.SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL, approved)
 }
 
 // passwordlessEmailAdapterImpl implements passwordless.EmailSender by delegating

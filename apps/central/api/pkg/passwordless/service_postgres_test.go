@@ -380,14 +380,14 @@ func TestVerifyMagicLink_IsSingleUse(t *testing.T) {
 	}
 }
 
-// TestMayProvision_FailsClosed pins the wiring contract: a service built without
+// TestAdmits_FailsClosed pins the wiring contract: a service built without
 // an invitation gate denies provisioning instead of falling back to "no policy".
-func TestMayProvision_FailsClosed(t *testing.T) {
+func TestAdmits_FailsClosed(t *testing.T) {
 	f := newFixture(t)
 	userService := user.NewService(f.db, zap.NewNop())
 	ungated := NewService(f.db, userService, nil, nil, zap.NewNop(), "http://localhost:3001", nil, nil, nil).(*service)
 
-	if ungated.mayProvision(f.tenant.ID, "anyone@example.com") {
+	if ungated.admits(f.tenant.ID, "anyone@example.com") != invitation.NotAdmitted {
 		t.Error("a missing invitation gate must deny provisioning, not allow it")
 	}
 }

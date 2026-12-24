@@ -13,7 +13,7 @@ export interface TermsDocument {
 
 /** What a login-flow endpoint tells the screen to do next. */
 export interface FlowStep {
-  next?: 'form' | 'redirect' | 'mfa' | 'terms' | 'email_sent' | 'passkey_offer'
+  next?: 'form' | 'redirect' | 'mfa' | 'terms' | 'email_sent' | 'passkey_offer' | 'approval_awaited'
   redirect_to?: string
   /** A sign-in accepted at a login domain may make a passkey for the host with this. */
   passkey_offer?: string
@@ -54,8 +54,9 @@ export function dropPasskeyOffer(): void {
 
 /**
  * The screen a step that is not finished goes on to — the second factor, the
- * documents the user's tenant asks them to accept, or the offer of a passkey
- * for the login domain the sign-in was accepted at — or undefined when the
+ * documents the user's tenant asks them to accept, the offer of a passkey for
+ * the login domain the sign-in was accepted at, or that they have to wait for
+ * an approval — or undefined when the
  * step is something else. `flow` is used when the step does not name its own.
  */
 export function nextScreen(step: FlowStep, flow?: string | null): string | undefined {
@@ -72,6 +73,7 @@ export function nextScreen(step: FlowStep, flow?: string | null): string | undef
   if (step.next === 'terms' && step.terms_challenge) {
     return `/terms?${new URLSearchParams({ flow: owner, terms_challenge: step.terms_challenge })}`
   }
+  if (step.next === 'approval_awaited') return `/approval-awaited?${new URLSearchParams({ flow: owner })}`
   return undefined
 }
 
@@ -125,6 +127,11 @@ export function submitSecondFactor(flow: string, mfaChallenge: string, code: str
 /** Mails the account the flow's provider sign-in led to a link that proves its address. */
 export function sendAddressProof(flow: string): Promise<FlowAnswer> {
   return answer(contract().POST('/api/v1/login-flows/{flow}/address-proof', flowParams(flow)))
+}
+
+/** Goes back to the application, which is told that the person waits for an approval. */
+export function leaveApprovalAwaited(flow: string): Promise<FlowAnswer> {
+  return answer(contract().POST('/api/v1/login-flows/{flow}/approval-awaited', flowParams(flow)))
 }
 
 export function requestMagicLink(flow: string, email: string): Promise<FlowAnswer> {

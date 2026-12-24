@@ -4,43 +4,46 @@ import (
 	"errors"
 	"testing"
 
+	"authway/apps/central/api/pkg/invitation"
+
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
 type stubGate struct {
-	invited bool
-	err     error
-	calls   int
+	answer invitation.Admission
+	err    error
+	calls  int
 }
 
-func (s *stubGate) MayProvision(uuid.UUID, string) (bool, error) {
+func (s *stubGate) Admits(uuid.UUID, string) (invitation.Admission, error) {
 	s.calls++
-	return s.invited, s.err
+	return s.answer, s.err
 }
 
 // The gate governs whether social sign-in may *create* an account. Every
 // answer other than a clean "yes, invited" must deny, because the failure mode
 // being guarded against is silently reopening self-registration.
-func TestMayProvision(t *testing.T) {
+func TestAdmits(t *testing.T) {
 	tenantID := uuid.New()
 	logger := zap.NewNop()
 
 	cases := []struct {
 		name string
 		gate InvitationGate
-		want bool
+		want invitation.Admission
 	}{
-		{"invited address is allowed", &stubGate{invited: true}, true},
-		{"uninvited address is denied", &stubGate{invited: false}, false},
-		{"lookup error denies (fails closed)", &stubGate{err: errors.New("db down")}, false},
-		{"unwired gate denies (fails closed)", nil, false},
+		{"invited address is allowed", &stubGate{answer: invitation.Admitted}, invitation.Admitted},
+		{"an address to approve is asked about", &stubGate{answer: invitation.ByApproval}, invitation.ByApproval},
+		{"uninvited address is denied", &stubGate{}, invitation.NotAdmitted},
+		{"lookup error denies (fails closed)", &stubGate{answer: invitation.Admitted, err: errors.New("db down")}, invitation.NotAdmitted},
+		{"unwired gate denies (fails closed)", nil, invitation.NotAdmitted},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := mayProvision(tc.gate, logger, tenantID, "someone@example.com"); got != tc.want {
-				t.Errorf("mayProvision = %v, want %v", got, tc.want)
+			if got := admits(tc.gate, logger, tenantID, "someone@example.com"); got != tc.want {
+				t.Errorf("admits = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -49,9 +52,9 @@ func TestMayProvision(t *testing.T) {
 // The tenant is part of the question: an invitation into one organisation must
 // not admit the same address to another. The gate receives both, so this pins
 // that the caller actually consults it rather than short-circuiting.
-func TestMayProvision_ConsultsGate(t *testing.T) {
-	gate := &stubGate{invited: true}
-	if !mayProvision(gate, zap.NewNop(), uuid.New(), "someone@example.com") {
+func TestAdmits_ConsultsGate(t *testing.T) {
+	gate := &stubGate{answer: invitation.Admitted}
+	if admits(gate, zap.NewNop(), uuid.New(), "someone@example.com") != invitation.Admitted {
 		t.Fatal("expected allow")
 	}
 	if gate.calls != 1 {

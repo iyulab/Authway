@@ -87,16 +87,19 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
   const [domains, setDomains] = useState<string[]>([])
   // Signing up by a link that asks for a password, rather than one that signs in.
   const [byPassword, setByPassword] = useState(false)
+  // Somebody looks at each person who signs up.
+  const [approved, setApproved] = useState(false)
 
   useLoad(
     useCallback(
       async (signal: AbortSignal) => {
         if (!signUp || !flow) return
         const res = await fetch(`${getConfig().apiUrl}/api/v1/login-flows/${encodeURIComponent(flow)}`, { signal })
-        const form = (await res.json()) as { signup_domains?: string[]; signup_link?: boolean }
+        const form = (await res.json()) as { signup_domains?: string[]; signup_link?: boolean; signup_approval?: string }
         if (signal.aborted) return
         setDomains(form.signup_domains ?? [])
         setByPassword(form.signup_link === true)
+        setApproved(form.signup_approval === 'admin')
       },
       [signUp, flow],
     ),
@@ -271,7 +274,7 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
           </p>
         )}
         {byPassword ? (
-          <p className="mt-4 text-sm text-gray-500">{t('auth:signUp.linkDescription')}</p>
+          <p className="mt-4 text-sm text-gray-500">{t(approved ? 'auth:signUp.approvalDescription' : 'auth:signUp.linkDescription')}</p>
         ) : (
           <>
             <p className="mt-4 text-sm text-gray-500">
@@ -306,7 +309,7 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
       <div className="text-center">
         {cardIcon('indigo', LINK_ICON)}
         <h2 className="mt-6 text-3xl font-extrabold text-gray-900">{t(signUp ? 'auth:signUp.title' : 'auth:magicLink.title')}</h2>
-        <p className="mt-2 text-sm text-gray-600">{t(byPassword ? 'auth:signUp.linkDescription' : signUp ? 'auth:signUp.description' : 'auth:magicLink.description')}</p>
+        <p className="mt-2 text-sm text-gray-600">{t(signUp && approved ? 'auth:signUp.approvalDescription' : byPassword ? 'auth:signUp.linkDescription' : signUp ? 'auth:signUp.description' : 'auth:magicLink.description')}</p>
         {allowedDomains && (
           <p className="mt-2 text-sm font-medium text-gray-900" data-testid="signup-domains">
             {t('auth:signUp.domains', { domains: allowedDomains })}

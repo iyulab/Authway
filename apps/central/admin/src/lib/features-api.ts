@@ -67,3 +67,13 @@ export const invitationsApi = {
 
   resend: (id: string) => send('post', '/api/v1/invitations/{id}/resend', { path: { id } }),
 }
+
+// The people who asked for an account where each one is approved.
+export const signupRequestsApi = {
+  list: (query?: Query<'get', '/api/v1/signup-requests'>) => send('get', '/api/v1/signup-requests', { query }),
+
+  // Sends an invitation; accept_url never comes: an installation without mail takes no requests.
+  approve: (id: string) => send('post', '/api/v1/signup-requests/{id}/approve', { path: { id } }),
+
+  refuse: (id: string) => send('post', '/api/v1/signup-requests/{id}/refuse', { path: { id } }),
+}

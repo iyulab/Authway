@@ -11,6 +11,7 @@ import (
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/crypto"
 	"authway/apps/central/api/pkg/emailaddr"
+	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/maillink"
 	"authway/apps/central/api/pkg/tokenhash"
 	"authway/apps/central/api/pkg/user"
@@ -26,8 +27,9 @@ type EmailSender interface {
 	SendMagicLinkEmail(toEmail, locale, organization, linkURL, code string, isNewUser bool) error
 }
 
-// InvitationGate reports whether a magic-link sign-in may create a new
-// account for (tenantID, email) — invited, or one the tenant lets sign up.
+// InvitationGate says whether a magic-link sign-in may create a new account
+// for (tenantID, email) — invited, or one the tenant lets sign up — or makes a
+// request of it.
 //
 // Onboarding is invitation-only by default (decision D-a/B), but this
 // endpoint is public and unauthenticated: without a gate, anyone who knows a
@@ -38,8 +40,13 @@ type EmailSender interface {
 // (tenant_id, email), that default also closes the arbitrary-tenant_id hole:
 // an attacker-chosen tenant has no matching invitation.
 type InvitationGate interface {
-	MayProvision(tenantID uuid.UUID, email string) (bool, error)
+	Admits(tenantID uuid.UUID, email string) (invitation.Admission, error)
 }
+
+// ErrAwaitsApproval is returned, with the link, by a verification that proved the
+// address of someone who has no account in a tenant whose administrators look
+// at each person first. The link is used up; the caller makes the request.
+var ErrAwaitsApproval = apierror.NewPublic("an administrator has to approve this address first")
 
 // Service provides passwordless authentication functionality
 type Service interface {
@@ -151,9 +158,6 @@ func displayCode(code string) string {
 
 var errInvalidCode = apierror.NewPublic("this code is not valid; check it, or ask for a new email")
 
-// mayProvision reports whether a user may be created for this address. It fails
-// closed on a missing gate or a lookup error: the safe answer to "is this
-// address allowed in?" is no.
 // organizationOf is the tenant's name for a mail, or "" without one.
 func (s *service) organizationOf(tenantID uuid.UUID) string {
 	if s.organization == nil {
@@ -162,17 +166,20 @@ func (s *service) organizationOf(tenantID uuid.UUID) string {
 	return s.organization(tenantID)
 }
 
-func (s *service) mayProvision(tenantID uuid.UUID, email string) bool {
+// admits says what a sign-in by this address, which has no account, comes to.
+// It fails closed on a missing gate or a lookup error: the safe answer to "is
+// this address allowed in?" is no.
+func (s *service) admits(tenantID uuid.UUID, email string) invitation.Admission {
 	if s.invitations == nil {
 		s.logger.Error("Invitation gate not wired; denying magic-link provisioning")
-		return false
+		return invitation.NotAdmitted
 	}
-	allowed, err := s.invitations.MayProvision(tenantID, email)
+	admission, err := s.invitations.Admits(tenantID, email)
 	if err != nil {
 		s.logger.Error("Provisioning check failed; denying provisioning", zap.Error(err))
-		return false
+		return invitation.NotAdmitted
 	}
-	return allowed
+	return admission
 }
 
 func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress, userAgent, locale, linkHost string) (*MagicLinkResponse, error) {
@@ -201,9 +208,9 @@ func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress,
 			ExpiresAt: expiresAt,
 		}, nil
 	} else if err != nil {
-		// No user yet — this link would provision one, which the
-		// invitation-only policy allows solely for an invited address.
-		if !s.mayProvision(tenantID, email) {
+		// No user yet — this link would provision one, or prove the address of
+		// someone an administrator looks at first; the tenant decides whose.
+		if s.admits(tenantID, email) == invitation.NotAdmitted {
 			// Deliberately indistinguishable from success: a differing response
 			// would turn this public endpoint into a membership oracle. No link
 			// is created, so there is nothing to verify later.
@@ -357,7 +364,11 @@ func (s *service) signIn(magicLink *MagicLink) (*MagicLink, *user.User, error) {
 		// Re-check at the moment of creation, not just at send time: the
 		// invitation may have been revoked or expired in between, and the link
 		// itself is not proof of eligibility.
-		if !s.mayProvision(magicLink.TenantID, magicLink.Email) {
+		switch s.admits(magicLink.TenantID, magicLink.Email) {
+		case invitation.Admitted:
+		case invitation.ByApproval:
+			return magicLink, nil, ErrAwaitsApproval
+		default:
 			return nil, nil, apierror.NewPublic("no account for this address; ask an administrator for an invitation")
 		}
 		createReq := &user.CreateUserRequest{

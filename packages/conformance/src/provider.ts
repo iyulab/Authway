@@ -94,6 +94,8 @@ export type LoginOutcome =
       consent: 'asked' | 'skipped' | 'none'
     }
   | { kind: 'rejected'; status: number; body: string }
+  /** The address is proved, and the person waits for somebody's approval (the login UI's screen says so). */
+  | { kind: 'approval_awaited'; attempt: LoginAttempt; flow: string }
   /**
    * The first factor passed and the user has a second one: the login screen
    * must ask for it before the flow goes on. `flow` is the flow the provider
@@ -861,6 +863,11 @@ export class Provider {
       const through = next.searchParams.get('provider')
       if (!owedFlow || !through) throw new Error(`The address step was opened without a flow or provider: ${next}`)
       return { kind: 'address_unproved', attempt, flow: owedFlow, provider: through }
+    }
+    if (next.pathname.endsWith('/approval-awaited')) {
+      const owedFlow = next.searchParams.get('flow')
+      if (!owedFlow) throw new Error(`The approval screen was opened without a flow: ${next}`)
+      return { kind: 'approval_awaited', attempt, flow: owedFlow }
     }
     if (next.pathname.endsWith('/terms')) {
       const owedFlow = next.searchParams.get('flow')

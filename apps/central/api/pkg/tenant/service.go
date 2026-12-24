@@ -113,6 +113,13 @@ func (s *Service) SignupMode(id uuid.UUID) string {
 	return t.Settings.Signup()
 }
 
+// ApprovesSignup reports whether an administrator looks at each person who
+// signs up in the tenant (TenantSettings.ApprovesSignup).
+func (s *Service) ApprovesSignup(id uuid.UUID) bool {
+	t, err := s.GetTenantByID(id)
+	return err == nil && t.Settings.ApprovesSignup()
+}
+
 // SignupDomains are the email domains a person may sign themselves up from in
 // the tenant: its allowed_domains where the mode is domains, nil in the others.
 func (s *Service) SignupDomains(id uuid.UUID) []string {

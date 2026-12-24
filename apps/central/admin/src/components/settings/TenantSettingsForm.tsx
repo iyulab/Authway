@@ -26,6 +26,7 @@ interface Draft {
   auditRetentionDays: string
   allowedDomains: string
   signupMode: string
+  signupApproval: string
   inviteScope: string
 }
 
@@ -41,6 +42,7 @@ const memberOf: Record<keyof Draft, string> = {
   auditRetentionDays: 'settings.audit_retention_days',
   allowedDomains: 'settings.allowed_domains',
   signupMode: 'settings.signup_mode',
+  signupApproval: 'settings.signup_approval',
   inviteScope: 'settings.invite_scope',
 }
 
@@ -54,6 +56,7 @@ const draftOf = (t: Tenant): Draft => ({
   auditRetentionDays: t.settings?.audit_retention_days ? String(t.settings.audit_retention_days) : '',
   allowedDomains: (t.settings?.allowed_domains ?? []).join('\n'),
   signupMode: t.settings?.signup_mode || 'closed',
+  signupApproval: t.settings?.signup_approval || 'auto',
   inviteScope: t.settings?.invite_scope || (t.settings?.allowed_domains?.length ? 'domains' : 'any'),
 })
 
@@ -98,6 +101,7 @@ export function settingsOf(d: Draft, current?: TenantSettings): TenantSettings {
     audit_retention_days: d.auditRetentionDays.trim() === '' ? 0 : Number(d.auditRetentionDays),
     allowed_domains: domainsOf(d),
     signup_mode: d.signupMode as TenantSettings['signup_mode'],
+    signup_approval: d.signupApproval as TenantSettings['signup_approval'],
     invite_scope: d.inviteScope as TenantSettings['invite_scope'],
   }
 }
@@ -172,6 +176,19 @@ const TenantSettingsForm: React.FC = () => {
             { value: 'open', label: t('form.signupOpen') },
           ]}
         />
+        {draft.signupMode !== 'closed' && (
+          <Select
+            label={t('form.signupApproval')}
+            value={draft.signupApproval}
+            onChange={set('signupApproval')}
+            error={errorAt('signupApproval')}
+            helperText={t('form.approvalHelp')}
+            options={[
+              { value: 'auto', label: t('form.approvalAuto') },
+              { value: 'admin', label: t('form.approvalAdmin') },
+            ]}
+          />
+        )}
         <Select
           label={t('form.inviteScope')}
           value={draft.inviteScope}

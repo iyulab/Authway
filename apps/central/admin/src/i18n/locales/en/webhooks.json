@@ -46,6 +46,7 @@
     "groupUpdated": "Group Updated",
     "groupDeleted": "Group Deleted",
     "groupMemberAdded": "Person Added to a Group",
+    "signupRequested": "Sign-up Requested",
     "groupMemberRemoved": "Person Removed from a Group",
     "clientCreated": "Client Created",
     "clientUpdated": "Client Updated",

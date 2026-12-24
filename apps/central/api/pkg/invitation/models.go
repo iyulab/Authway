@@ -3,6 +3,8 @@ package invitation
 import (
 	"time"
 
+	"authway/apps/central/api/pkg/tenant"
+
 	"github.com/google/uuid"
 )
 
@@ -60,6 +62,19 @@ type Invitation struct {
 	// application, proved when the link was sent; "" is the deployment's own
 	// screen. The token is redeemed only while the tenant still proves it.
 	LinkHost string `json:"-" gorm:"column:link_host;not null;default:''"`
+	// SignupRequestID is the sign-up request the invitation answers, when it
+	// answers one. The request may be gone.
+	SignupRequestID *uuid.UUID `json:"signup_request_id,omitempty" gorm:"column:signup_request_id;type:uuid"`
+}
+
+// allowedBy reports whether the tenant's settings still let the invitation in.
+// One that answers a sign-up request is held to who may sign up: the tenant let
+// the person ask, whomever it lets be invited.
+func (i *Invitation) allowedBy(s tenant.TenantSettings) bool {
+	if i.SignupRequestID != nil {
+		return s.AllowsSignup(i.Email)
+	}
+	return s.AllowsInviting(i.Email)
 }
 
 // IsExpired checks if the invitation has expired
@@ -74,7 +89,7 @@ func (i *Invitation) CanBeAccepted() bool {
 
 // CreateInvitationRequest represents the request to create an invitation
 type CreateInvitationRequest struct {
-	Email   string `json:"email" validate:"required,email"`
+	Email string `json:"email" validate:"required,email"`
 	// Message is the inviter's own words, shown in the mail.
 	Message string `json:"message" validate:"max=1000"`
 	// ClientID optionally names the application the invitation is for, by
@@ -87,6 +102,14 @@ type CreateInvitationRequest struct {
 	// has no strings for is refused, not answered in another. The handler
 	// replaces it with the locale the email is written in.
 	Locale string `json:"locale" validate:"omitempty,max=35"`
+}
+
+// ApproveSignupRequest is the optional body of an approval: what an invitation
+// takes, but the address and the application, which the request names. Without a
+// locale the mail is written in the language the person read when they asked.
+type ApproveSignupRequest struct {
+	Message string `json:"message" validate:"max=1000"`
+	Locale  string `json:"locale" validate:"omitempty,max=35"`
 }
 
 // ResendInvitationRequest is the optional body of a resend: the language of

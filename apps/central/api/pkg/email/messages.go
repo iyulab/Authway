@@ -1,6 +1,7 @@
 package email
 
 import (
+	"strconv"
 	"time"
 
 	"authway/packages/mail"
@@ -17,9 +18,17 @@ func resetMessage(locale, organization, link string) (mail.Message, error) {
 	return mail.Render("reset", locale, map[string]any{"link": link, "organization": organization})
 }
 
-func invitationMessage(locale, inviterName, tenantName, message, link string) (mail.Message, error) {
+func invitationMessage(locale, inviterName, tenantName, message, link string, approved bool) (mail.Message, error) {
 	return mail.Render("invitation", locale, map[string]any{
 		"link": link, "inviterName": inviterName, "tenantName": tenantName, "message": message,
+		// The person asked for the account: the mail says how to finish.
+		"signUp": approved, "approved": approved,
+	})
+}
+
+func signupRequestsMessage(locale, organization, link string, waiting int, full bool) (mail.Message, error) {
+	return mail.Render("signuprequests", locale, map[string]any{
+		"link": link, "organization": organization, "waiting": strconv.Itoa(waiting), "full": full,
 	})
 }
 

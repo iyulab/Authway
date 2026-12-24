@@ -31,6 +31,7 @@ with the session, or when the user signs out everywhere.
 | Email verification links | 6 hours, then removed within the hour (only a hash of the link is stored) |
 | Password reset links | 1 hour, then removed within the hour (hash only) |
 | Invitations | Valid for 7 days. Once accepted, revoked or expired, the invitation — the invited address, who invited, the message — is removed after 90 days |
+| Sign-up requests | Where a tenant approves each person: the address, the name their sign-in provider gave, the application they came from and the language they read, for 30 days. Once answered or run out, removed after 90 days |
 | Webhook delivery records | 30 days — each delivery's payload (ids only) and the receiver's answer |
 
 ## The audit log
@@ -54,7 +55,9 @@ past the tenant's own retention.
 
 - **Email** to the user's own address: verification and reset links, sign-in
   links and codes, and invitations (with the inviter's name, the tenant's name
-  and the inviter's message). The deployment chooses the mail service.
+  and the inviter's message). A tenant's people managers and console
+  administrators are mailed that sign-up requests wait, with how many and not
+  whose. The deployment chooses the mail service.
 - **Webhooks** to the addresses a tenant registers. A delivery carries ids —
   the event, the tenant, the resource and who acted — and no profile data
   ([webhooks](api/webhooks.md)). Authway keeps each delivery and the
@@ -85,6 +88,6 @@ or by an administrator:
   services, which remove what they keep about the user.
 
 What stays, for as long as above: the tenant's audit-log entries about the
-account, invitations sent to its address (the invitation's link to the
+account, the sign-up request it came from, invitations sent to its address (the invitation's link to the
 account is cleared), webhook delivery records (ids only), and the service's
 logs.

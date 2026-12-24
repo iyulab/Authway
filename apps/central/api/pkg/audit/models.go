@@ -47,6 +47,8 @@ const (
 	ActionInvitationCreated             AuditAction = "invitation.created"
 	ActionInvitationResent              AuditAction = "invitation.resent"
 	ActionInvitationRevoked             AuditAction = "invitation.revoked"
+	ActionSignupRequested               AuditAction = "signup.requested"
+	ActionSignupRefused                 AuditAction = "signup.refused"
 	ActionClientCreated                 AuditAction = "client.created"
 	ActionClientUpdated                 AuditAction = "client.updated"
 	ActionClientDeleted                 AuditAction = "client.deleted"
@@ -138,6 +140,8 @@ var Actions = []struct {
 	{ActionInvitationCreated, "Invitation sent"},
 	{ActionInvitationResent, "Invitation sent again"},
 	{ActionInvitationRevoked, "Invitation revoked"},
+	{ActionSignupRequested, "Person who proved their address asked for an account"},
+	{ActionSignupRefused, "Sign-up request refused"},
 	{ActionClientCreated, "OAuth client created"},
 	{ActionClientUpdated, "OAuth client updated"},
 	{ActionClientDeleted, "OAuth client deleted"},

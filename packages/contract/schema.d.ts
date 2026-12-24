@@ -567,13 +567,42 @@ export interface paths {
          *     where the login flow says `signup_link`. Following the link proves the
          *     address: it opens the screen that accepts an invitation, which reads
          *     `self_requested`, asks for a name and a password and makes the account
-         *     (POST /api/v1/invitations/accept). The answer is the same for every
-         *     address — one that may not sign up is sent nothing, and one that has an
+         *     (POST /api/v1/invitations/accept) — or, where somebody approves each
+         *     person, makes a request (`needs_approval`). The answer is the same for
+         *     every address — one that may not sign up is sent nothing, and one that has an
          *     account is sent the way back in to it. `403 signup_closed` where nobody
          *     signs up. Offered when capabilities.signup_link is true; elsewhere the
          *     emailed sign-in link makes the account.
          */
         post: operations["requestSignUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/login-flows/{flow}/approval-awaited": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go back to the application while an approval is awaited
+         * @description Where the tenant looks at each person who signs up
+         *     (`signup_approval: admin`), a first sign-in that proved the address
+         *     ends in a request (`next: approval_awaited`, or the login screen's
+         *     `/approval-awaited?flow=…` after a provider). This ends the login flow:
+         *     the application is answered `access_denied` with a description that
+         *     says an approval is awaited. The request stands either way.
+         */
+        post: operations["leaveApprovalAwaited"];
         delete?: never;
         options?: never;
         head?: never;
@@ -884,7 +913,8 @@ export interface paths {
          *     account_application_required`, a person without the mark `403
          *     people_manager_required`. The tenant is the caller's own; an id of
          *     another tenant, or of an account a program operates, is `404`. The one
-         *     who asks comes first, then open invitations, then everyone by name.
+         *     who asks comes first, then who waits for an answer, then open invitations,
+         *     then everyone by name.
          */
         get: operations["listPeople"];
         put?: never;
@@ -975,6 +1005,48 @@ export interface paths {
          *     manager may send a limited number in an hour (`429`).
          */
         post: operations["invitePerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/signup-requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let in someone who asked for an account
+         * @description As `POST /api/v1/signup-requests/{id}/approve`, with the manager as the
+         *     inviter and counted with the invitations the manager sends.
+         */
+        post: operations["approvePersonRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/signup-requests/{id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse someone who asked for an account; they are not told */
+        post: operations["refusePersonRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2465,6 +2537,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/signup-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The requests that wait, the oldest first */
+        get: operations["listSignupRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/signup-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One request, whatever became of it */
+        get: operations["getSignupRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/signup-requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let the person in, by sending them an invitation
+         * @description The invitation is held to `signup_mode` when it is used, not to
+         *     `invite_scope`: a tenant that has closed sign-up since lets them in no
+         *     more.
+         */
+        post: operations["approveSignupRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/signup-requests/{id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse the person, who is not told */
+        post: operations["refuseSignupRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations/{id}": {
         parameters: {
             query?: never;
@@ -3290,6 +3441,18 @@ export interface webhooks {
 export interface components {
     schemas: {
         /**
+         * @description The address is proved, and the tenant looks at each person who signs
+         *     up: a request was passed on to its administrators, and a mail comes
+         *     when it is approved. The answer is the same for an address that asked
+         *     before, or was refused. Going back to the application is POST
+         *     /api/v1/login-flows/{flow}/approval-awaited.
+         */
+        ApprovalAwaited: {
+            /** @constant */
+            next: "approval_awaited";
+            flow: string;
+        };
+        /**
          * @description The sign-in is done and accepted, at a client's login domain (see
          *     `login_domain` on the client). Before going on to `redirect_to`, the
          *     screen there may offer to make a passkey for that host — a passkey made
@@ -3594,6 +3757,8 @@ export interface components {
          * @enum {string}
          */
         SignupMode: "closed" | "domains" | "open";
+        /** @enum {string} */
+        SignupApproval: "" | "auto" | "admin";
         /**
          * @description The answer to a request for an emailed link (a password reset, a new
          *     verification link): the same whether or not the address has an account.
@@ -3641,6 +3806,13 @@ export interface components {
              *     say who may sign up. Left out otherwise.
              */
             signup_domains?: string[];
+            /**
+             * @description `admin` where signing up makes a request that somebody has to
+             *     approve, for the screen to say so; otherwise `auto`. Left out by a
+             *     provider without it.
+             * @enum {string}
+             */
+            signup_approval?: "auto" | "admin";
             /**
              * @description The test accounts that may be chosen instead of signing in
              *     (POST /api/v1/login-flows/{flow}/test-account). Only from an
@@ -3769,6 +3941,12 @@ export interface components {
              */
             self_requested?: boolean;
             /**
+             * @description `true` when somebody approves the person first
+             *     (`signup_approval: admin`): the screen asks for a name and no
+             *     password, and accepting makes a sign-up request. Left out otherwise.
+             */
+            needs_approval?: boolean;
+            /**
              * @description The application to send the person to once they have accepted.
              *     The one the invitation names; when it names none, the tenant's
              *     only live, enabled, non-system client with an https
@@ -3805,10 +3983,28 @@ export interface components {
             tenant_name?: string;
             accepted_at?: null | string;
             accepted_by?: null | string;
+            /** @description The sign-up request it answers. Left out for an invitation nobody asked for. */
+            signup_request_id?: string;
             client?: components["schemas"]["InvitationApp"];
             expires_at: string;
             created_at: string;
             updated_at: string;
+        };
+        /** @description Someone who proved their address and asked for an account. */
+        SignupRequest: {
+            id: string;
+            tenant_id: string;
+            email: string;
+            /** @description What they or their sign-in provider call them; empty when none is known. */
+            name: string;
+            /** @enum {string} */
+            status: "waiting" | "approved" | "refused" | "expired";
+            /** @description The application they came from. */
+            client?: components["schemas"]["InvitationApp"];
+            created_at: string;
+            /** @description When it stops waiting. */
+            expires_at: string;
+            answered_at: null | string;
         };
         /**
          * @description The claims a provider adds to the tokens it issues, beyond those OAuth
@@ -4094,7 +4290,7 @@ export interface components {
          *     lists only the events it sends.
          * @enum {string}
          */
-        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "group.created" | "group.updated" | "group.deleted" | "group.member_added" | "group.member_removed" | "test" | "*";
+        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "group.created" | "group.updated" | "group.deleted" | "group.member_added" | "group.member_removed" | "signup.requested" | "test" | "*";
         /**
          * @description The JSON body of a delivery. `id` is unique per event and the same on
          *     every retry of it. `data` names what the event is about and who caused
@@ -4125,7 +4321,7 @@ export interface components {
          */
         WebhookEventRef: {
             /**
-             * @description For a resource, user, client or group. For an actor, the audit log's
+             * @description For a resource, user, client, group or signup_request. For an actor, the audit log's
              *     actor_type: user, api_key, admin_session, service_client or system.
              */
             type: string;
@@ -4281,6 +4477,15 @@ export interface components {
              */
             signup_mode?: "" | "closed" | "domains" | "open";
             /**
+             * @description Whether signing up is enough to have an account: `auto` (also when
+             *     it is absent or empty), or `admin` — a person `signup_mode` lets in
+             *     makes a request once their address is proved, and somebody who may
+             *     invite approves or refuses it (/api/v1/signup-requests). An
+             *     invitation needs no approval. Going back to `auto` approves nobody
+             *     who waits.
+             */
+            signup_approval?: components["schemas"]["SignupApproval"];
+            /**
              * @description Who can be invited, or have an account created by an administrator:
              *     `domains`, only an address in `allowed_domains`; `any`, anyone. An
              *     invitation to another address is refused
@@ -4304,8 +4509,9 @@ export interface components {
             automation_accounts?: boolean;
         };
         /**
-         * @description A row of the people page: an account, or an invitation nobody accepted
-         *     yet (state invited, and the id is the invitation's).
+         * @description A row of the people page: an account, an invitation nobody accepted
+         *     yet (state invited, and the id is the invitation's), or a request to
+         *     sign up that waits for an answer (state waiting, and the request's).
          */
         Person: {
             id: string;
@@ -4313,12 +4519,12 @@ export interface components {
             /** @description Empty when none is known. */
             name: string;
             /** @enum {string} */
-            state: "active" | "invited" | "suspended";
+            state: "active" | "invited" | "suspended" | "waiting";
             people_manager: boolean;
             /** @description The only active people manager, who cannot be suspended, deleted or unmarked here. */
             last_people_manager: boolean;
             last_login_at: null | string;
-            /** @description When an invitation's link stops working. */
+            /** @description When an invitation's link stops working or a request stops waiting. */
             expires_at: null | string;
             /** @description The tenant's groups the person is in, by name. Left out by an installation without groups (capabilities.groups). */
             groups?: {
@@ -4478,6 +4684,8 @@ export interface components {
             magic_link: boolean;
             mfa: string[];
             signup_modes: string[];
+            /** @description The values a tenant's `signup_approval` takes. Left out by a provider that has no approval of sign-ups. */
+            signup_approvals?: string[];
             /** @description A signed-in user can delete their own account (DELETE /api/v1/profile/me). */
             account_deletion: boolean;
             /** @description Claims an administrator stores for a user go into the user's tokens (/api/v1/users/{id}/claims). */
@@ -5595,6 +5803,31 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    leaveApprovalAwaited: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redirect"];
+                };
+            };
+            400: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+        };
+    };
     sendAddressProof: {
         parameters: {
             query?: never;
@@ -5656,7 +5889,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"];
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"] | components["schemas"]["ApprovalAwaited"];
                 };
             };
             400: components["responses"]["Error"];
@@ -5701,7 +5934,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"];
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["MFARequired"] | components["schemas"]["TermsRequired"] | components["schemas"]["PasskeyOffer"] | components["schemas"]["ApprovalAwaited"];
                 };
             };
             400: components["responses"]["Error"];
@@ -5911,7 +6144,7 @@ export interface operations {
     listPeople: {
         parameters: {
             query?: {
-                state?: "" | "active" | "invited" | "suspended";
+                state?: "" | "active" | "invited" | "suspended" | "waiting";
                 /** @description Looked for in names and addresses. */
                 q?: string;
                 limit?: number;
@@ -6118,6 +6351,76 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    approvePersonRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Shown in the mail. */
+                    message?: string;
+                    /** @description The language of the mail; without it, the one the person signed up in. */
+                    locale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Approved, and the invitation mailed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /**
+             * @description Answered already or run out (code signup_request_answered), the
+             *     tenant no longer lets the address sign up (signup_not_allowed), or
+             *     the address has an account (user_already_member)
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    refusePersonRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     cancelPersonInvitation: {
@@ -6947,6 +7250,24 @@ export interface operations {
                             id: string;
                             email: string;
                         };
+                    };
+                };
+            };
+            /**
+             * @description The link proved the address of someone who signs up, and somebody
+             *     approves each person (`needs_approval`): no account was made, and a
+             *     mail comes when it is approved. A password that was sent is not
+             *     kept. The answer is the same for an address that asked before or was
+             *     refused.
+             */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        next: "approval_awaited";
                     };
                 };
             };
@@ -8941,6 +9262,160 @@ export interface operations {
                 };
             };
             429: components["responses"]["Error"];
+        };
+    };
+    listSignupRequests: {
+        parameters: {
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup_requests: components["schemas"]["SignupRequest"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getSignupRequest: {
+        parameters: {
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup_request: components["schemas"]["SignupRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    approveSignupRequest: {
+        parameters: {
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Shown in the mail. */
+                    message?: string;
+                    /** @description The language of the mail; without it, the one the person signed up in. */
+                    locale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Approved, and the invitation mailed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitation: components["schemas"]["AdminInvitation"];
+                        message?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /**
+             * @description Answered already or run out (code signup_request_answered), the
+             *     tenant no longer lets the address sign up (signup_not_allowed), or
+             *     the address has an account (user_already_member)
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["Error"];
+        };
+    };
+    refuseSignupRequest: {
+        parameters: {
+            query?: {
+                /** @description The tenant the call acts on. The X-Tenant-ID header says the same; the query wins when both are given. */
+                tenant_id?: components["parameters"]["TenantQuery"];
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getAdminInvitation: {

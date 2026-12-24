@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { getConfig } from '../config'
 import { contract, type Schemas } from '../utils/contract'
+import { ApprovalAwaited } from './ApprovalAwaitedPage'
 
 /** What every tenant asks of a password; a tenant may ask for more. */
 const LEAST_PASSWORD_LENGTH = 8
@@ -67,7 +68,7 @@ function providerError(t: TFunction, reason: string): string {
  * when they are known, the rest — so only the organization is certain.
  */
 type InvitationDetails = Pick<Schemas['Invitation'], 'tenant_name'> &
-  Partial<Pick<Schemas['Invitation'], 'email' | 'inviter_name' | 'message' | 'sign_in_with' | 'client' | 'self_requested'>>
+  Partial<Pick<Schemas['Invitation'], 'email' | 'inviter_name' | 'message' | 'sign_in_with' | 'client' | 'self_requested' | 'needs_approval'>>
 
 /**
  * Where a person who accepted an invitation for an application goes next:
@@ -109,6 +110,8 @@ const AcceptInvitationPage: React.FC = () => {
   const [searchParams] = useSearchParams()
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  // The address is proved, and somebody approves the person before they have an account.
+  const [awaited, setAwaited] = useState(false)
 
   const token = searchParams.get('token') ?? ''
   const flow = searchParams.get('flow')
@@ -175,7 +178,7 @@ const AcceptInvitationPage: React.FC = () => {
 
   const acceptMutation = useMutation({
     mutationFn: async (data: AcceptFormData) => {
-      const { data: accepted, error: refusal, response } = await contract().POST('/api/v1/invitations/accept', {
+      const { error: refusal, response } = await contract().POST('/api/v1/invitations/accept', {
         body: {
           token,
           name: `${data.firstName} ${data.lastName}`.trim(),
@@ -191,9 +194,14 @@ const AcceptInvitationPage: React.FC = () => {
         if (refusal?.code === 'password_breached') throw new Error(t('auth:validation.passwordBreached'))
         throw new Error(problemMessage(refusal, t('common:errorOccurred')))
       }
-      return accepted
+      return response.status
     },
-    onSuccess: () => {
+    onSuccess: (status) => {
+      // Approving each person was turned on after the form was shown.
+      if (status === 202) {
+        setAwaited(true)
+        return
+      }
       setSuccess(true)
       setError(null)
       // Only a sign-in an app started has somewhere to go on to. An invitation
@@ -211,10 +219,22 @@ const AcceptInvitationPage: React.FC = () => {
     },
   })
 
+  const askForApproval = useMutation({
+    mutationFn: async (name: string) => {
+      const { error: refusal, response } = await contract().POST('/api/v1/invitations/accept', { body: { token, name } })
+      if (!response.ok) throw new Error(problemMessage(refusal, t('common:errorOccurred')))
+      return response.status
+    },
+    onSuccess: () => setAwaited(true),
+    onError: (err: Error) => setError(err.message),
+  })
+
   const onSubmit = (data: AcceptFormData) => {
     setError(null)
     acceptMutation.mutate(data)
   }
+
+  if (awaited) return <ApprovalAwaited />
 
   const shell = (children: React.ReactNode) => (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 relative">
@@ -282,6 +302,37 @@ const AcceptInvitationPage: React.FC = () => {
           </p>
         )}
       </div>
+    )
+  }
+
+  if (invitation.needs_approval) {
+    return shell(
+      <form
+        className="space-y-6"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setError(null)
+          askForApproval.mutate(String(new FormData(e.currentTarget).get('name') ?? '').trim())
+        }}
+      >
+        <div className="text-center">
+          <h2 className="text-3xl font-extrabold text-gray-900">{t('auth:signUp.confirmTitle')}</h2>
+          <p className="mt-2 text-sm text-gray-600">{t('auth:signUp.confirmSubtitle', { tenant: invitation.tenant_name })}</p>
+          <p className="mt-2 font-medium text-gray-900">{invitation.email}</p>
+        </div>
+        {error && <div role="alert" className="rounded-md bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+        <div>
+          <label htmlFor="name" className="block text-sm font-medium text-gray-700">{t('auth:signUp.nameLabel')}</label>
+          <input id="name" name="name" type="text" autoComplete="name" maxLength={200} required className={inputClass} />
+        </div>
+        <button
+          type="submit"
+          disabled={askForApproval.isPending}
+          className="w-full flex justify-center py-2 px-4 rounded-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
+        >
+          {t('auth:signUp.confirmSubmit')}
+        </button>
+      </form>
     )
   }
 

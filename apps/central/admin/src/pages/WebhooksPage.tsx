@@ -40,6 +40,7 @@ const WEBHOOK_EVENTS = [
   { value: 'user.mfa_disabled', key: 'userMfaDisabled' },
   { value: 'user.suspended', key: 'userSuspended' },
   { value: 'user.reactivated', key: 'userReactivated' },
+  { value: 'signup.requested', key: 'signupRequested' },
   { value: 'group.created', key: 'groupCreated' },
   { value: 'group.updated', key: 'groupUpdated' },
   { value: 'group.deleted', key: 'groupDeleted' },

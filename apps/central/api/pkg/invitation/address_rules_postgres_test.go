@@ -45,7 +45,7 @@ func TestCreate_RefusesAnAddressOutsideTheDomainsTheTenantAllows(t *testing.T) {
 // A tenant of a company lets its own people in and invites its partners: a
 // first sign-in from outside makes an account only for an invited address, and
 // an invitation stops counting when the tenant narrows whom it may invite.
-func TestMayProvision_SignUpByDomainAndPartnersByInvitation(t *testing.T) {
+func TestAdmits_SignUpByDomainAndPartnersByInvitation(t *testing.T) {
 	db := setupPostgres(t)
 	svc, ts, _ := newTestService(t, db)
 	gate := NewGate(db)
@@ -56,7 +56,7 @@ func TestMayProvision_SignUpByDomainAndPartnersByInvitation(t *testing.T) {
 	holds := func(when string, want map[string]bool) {
 		t.Helper()
 		for email, may := range want {
-			if got, err := gate.MayProvision(tn.ID, email); err != nil || got != may {
+			if got, err := gate.Admits(tn.ID, email); err != nil || (got == Admitted) != may {
 				t.Errorf("%s, %s: got %v (%v), want %v", when, email, got, err, may)
 			}
 		}

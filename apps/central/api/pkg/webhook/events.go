@@ -30,7 +30,7 @@ type EventGroup struct {
 }
 
 // EventRef points at a resource or an actor. A resource's Type is "user",
-// "client" or "group". An actor's Type is what the audit log records as actor_type —
+// "client", "group" or "signup_request". An actor's Type is what the audit log records as actor_type —
 // "user", "api_key", "admin_session", "service_client" or "system" — and its
 // ID is empty when the actor has none (the system, or the deployment's key).
 type EventRef struct {
@@ -61,6 +61,7 @@ var auditEvents = map[audit.AuditAction]EventType{
 	audit.ActionGroupDeleted:          EventGroupDeleted,
 	audit.ActionGroupMemberAdded:      EventGroupMemberAdded,
 	audit.ActionGroupMemberRemoved:    EventGroupMemberRemoved,
+	audit.ActionSignupRequested:       EventSignupRequested,
 }
 
 // FromAudit returns a function that sends the webhook event, if any, for an

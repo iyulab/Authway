@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -70,7 +71,8 @@ type accounts interface {
 //     account at the same provider. (Another account at the same provider is
 //     added by the signed-in user from their own account, not by a sign-in.)
 //  3. With no such account, one is created if the tenant admits the address
-//     (invited, or open signup), and linked.
+//     (invited, or open signup), and linked. A tenant that approves each
+//     person gets a request instead (AwaitsApproval).
 //
 // After the first sign-in the link identifies the account, so a later change
 // of address at the provider neither loses the account nor reaches another.
@@ -119,7 +121,11 @@ func resolveAccount(users accounts, gate InvitationGate, logger *zap.Logger, ten
 	case errors.Is(err, user.ErrUserNotFound):
 		// Onboarding is invitation-only by default: a first sign-in may
 		// create an account only for an address the tenant admits.
-		if !mayProvision(gate, logger, tenantID, id.Email) {
+		switch admits(gate, logger, tenantID, id.Email) {
+		case invitation.Admitted:
+		case invitation.ByApproval:
+			return nil, &AwaitsApproval{Email: id.Email, Name: id.Name}
+		default:
 			logger.Warn("Social sign-in denied for uninvited address", zap.String("email", id.Email))
 			return nil, ErrNotInvited
 		}

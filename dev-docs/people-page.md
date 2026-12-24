@@ -46,8 +46,9 @@ a parameter; an id of another tenant is not found.
 
 | Act | Rule |
 |---|---|
-| List | Accounts of people and pending invitations in one list: name, address, state, last sign-in. Searched and paged by the server. Accounts programs operate are left out |
+| List | Accounts of people, pending invitations and people who asked for an account in one list: name, address, state, last sign-in. Searched and paged by the server. Accounts programs operate are left out |
 | Invite | An address, and an application when the tenant has more than one. The tenant's allowed domains hold. Resend, cancel |
+| Approve, refuse | Someone who [asked for an account](sign-up-approval.md). Approving is inviting. The buttons are on the row, as it is what the person came for; refusing asks first |
 | Suspend, lift | Suspending ends the sessions at once |
 | Delete | As an administrator's deletion. Needs a recent sign-in |
 | Send a password reset | Mails the person. The manager never sees the link |

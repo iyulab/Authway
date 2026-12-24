@@ -57,6 +57,8 @@ func (h *PeopleHandler) RegisterRoutes(v1 fiber.Router, signedIn, sendLimit fibe
 	people.Post("/invitations", sendLimit, h.invitations.CreateInvitation)
 	people.Post("/invitations/:id/resend", sendLimit, h.invitations.ResendInvitation)
 	people.Delete("/invitations/:id", h.invitations.RevokeInvitation)
+	people.Post("/signup-requests/:id/approve", sendLimit, h.invitations.ApproveRequest)
+	people.Post("/signup-requests/:id/refuse", h.invitations.RefuseRequest)
 	people.Get("/groups", h.editsGroups, h.groups.Groups.List)
 	people.Put("/:id/groups/:group", h.editsGroups, h.addToGroup)
 	people.Delete("/:id/groups/:group", h.editsGroups, h.removeFromGroup)
@@ -157,9 +159,9 @@ func (h *PeopleHandler) setGroup(c *fiber.Ctx, in bool) error {
 func (h *PeopleHandler) List(c *fiber.Ctx) error {
 	q := user.PeopleQuery{State: c.Query("state"), Text: c.Query("q"), Limit: c.QueryInt("limit", 50), Offset: max(c.QueryInt("offset", 0), 0)}
 	switch q.State {
-	case "", user.PersonActive, user.PersonInvited, user.PersonSuspended:
+	case "", user.PersonActive, user.PersonInvited, user.PersonSuspended, user.PersonWaiting:
 	default:
-		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_request", "state must be one of active, invited, suspended", fiber.Map{"field": "state"})
+		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_request", "state must be one of active, invited, suspended, waiting", fiber.Map{"field": "state"})
 	}
 	if q.Limit < 1 {
 		q.Limit = 50

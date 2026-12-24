@@ -68,6 +68,7 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //     the sign-in) complete a login flow
 //   - mfa: second factors a user can enrol
 //   - signup_modes: the values a tenant's signup_mode accepts
+//   - signup_approvals: the values a tenant's signup_approval accepts
 //   - account_deletion: a signed-in user can delete their own account
 //     (DELETE /api/v1/profile/me)
 //   - custom_claims: claims stored for a user by an administrator or a
@@ -128,6 +129,7 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"magic_link":                     true,
 		"mfa":                            []string{"totp"},
 		"signup_modes":                   []string{tenant.SignupModeClosed, tenant.SignupModeDomains, tenant.SignupModeOpen},
+		"signup_approvals":               []string{tenant.SignupApprovalAuto, tenant.SignupApprovalAdmin},
 		"account_deletion":               true,
 		"custom_claims":                  true,
 		"backchannel_logout":             true,

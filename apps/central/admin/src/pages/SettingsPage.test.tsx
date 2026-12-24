@@ -88,7 +88,7 @@ describe('settings', () => {
     const user = userEvent.setup()
     const tenant = {
       id: 't1', name: 'Tenant', slug: 'tenant', active: true, description: 'old',
-      settings: { password_min_length: 10, session_timeout: 60, allowed_domains: ['a.example'], signup_mode: 'closed', invite_scope: 'domains' },
+      settings: { password_min_length: 10, session_timeout: 60, allowed_domains: ['a.example'], signup_mode: 'closed', invite_scope: 'domains', signup_approval: 'admin' },
     }
     vi.spyOn(tenantsApi, 'get').mockResolvedValue(answer(tenant))
     const update = vi.spyOn(tenantsApi, 'update').mockResolvedValue(answer({ ...tenant, description: '' }))
@@ -118,7 +118,7 @@ describe('settings', () => {
       {
         name: 'Tenant',
         description: '',
-        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, people_managers_edit_groups: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'domains', invite_scope: 'any' },
+        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, people_managers_edit_groups: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'domains', signup_approval: 'admin', invite_scope: 'any' },
       },
     ])
   })

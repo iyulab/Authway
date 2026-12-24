@@ -37,6 +37,7 @@ const (
 	EventGroupDeleted        EventType = "group.deleted"
 	EventGroupMemberAdded    EventType = "group.member_added"
 	EventGroupMemberRemoved  EventType = "group.member_removed"
+	EventSignupRequested     EventType = "signup.requested"
 	EventTypeTest            EventType = "test"
 
 	// EventAll subscribes a webhook to every event.
@@ -67,6 +68,7 @@ var Events = []struct {
 	{EventGroupDeleted, "A group was deleted, and with it who was in it"},
 	{EventGroupMemberAdded, "A user was added to a group"},
 	{EventGroupMemberRemoved, "A user was removed from a group"},
+	{EventSignupRequested, "Someone asked for an account that has to be approved"},
 	{EventTypeTest, "Sent by the test endpoint"},
 	{EventAll, "Every event"},
 }

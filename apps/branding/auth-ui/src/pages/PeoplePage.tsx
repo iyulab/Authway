@@ -6,9 +6,9 @@ import { problemMessage } from '../utils/problem'
 import { PersonGroups, type PersonGroup } from '../components/PersonGroups'
 import { httpsUrl, refusal, useAccountSession } from './accountSession'
 
-type State = 'active' | 'invited' | 'suspended'
+type State = 'active' | 'invited' | 'suspended' | 'waiting'
 
-/** One row of GET /api/v1/people: an account, or an invitation nobody accepted yet. */
+/** One row of GET /api/v1/people: an account, an invitation nobody accepted yet, or a request to sign up. */
 interface Person {
   id: string
   email: string
@@ -32,10 +32,10 @@ interface Organization {
 }
 
 /** An act that asks first, by what the dialog says. */
-type Question = { act: 'suspend' | 'name' | 'unname' | 'delete'; person: Person }
+type Question = { act: 'suspend' | 'name' | 'unname' | 'delete' | 'refuse'; person: Person }
 
 const PAGE = 50
-const TABS = ['all', 'active', 'invited', 'suspended'] as const
+const TABS = ['all', 'active', 'waiting', 'invited', 'suspended'] as const
 const BUTTON = 'rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed'
 const PRIMARY = 'rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed'
 const DANGER = 'rounded-lg bg-red-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed'
@@ -44,6 +44,7 @@ const BADGE: Record<State, string> = {
   active: 'bg-emerald-50 text-emerald-700',
   invited: 'bg-amber-50 text-amber-800',
   suspended: 'bg-red-50 text-red-700',
+  waiting: 'bg-indigo-100 text-indigo-800',
 }
 
 /**
@@ -190,8 +191,18 @@ const PeoplePage: React.FC = () => {
     if (answer) invited(p.email, answer)
   }
 
+  const approve = async (p: Person) => {
+    setError(null)
+    const answer = await send('POST', `/signup-requests/${p.id}/approve`, {}, setError)
+    if (answer) invited(p.email, answer)
+  }
+
   const confirm = async () => {
     const { act: what, person } = question!
+    if (what === 'refuse') {
+      if (await act('POST', `/signup-requests/${person.id}/refuse`)) setQuestion(null)
+      return
+    }
     const change = { suspend: { active: false }, name: { people_manager: true }, unname: { people_manager: false }, delete: undefined }[what]
     if (await act(what === 'delete' ? 'DELETE' : 'PUT', `/${person.id}`, change)) setQuestion(null)
   }
@@ -340,19 +351,29 @@ const PeoplePage: React.FC = () => {
                 </div>
                 {p.name && <div className="text-[13px] break-all text-gray-500">{p.email}</div>}
                 {!!p.groups?.length && <Groups of={p.groups} label={t('people:groups.title')} />}
+                {p.state === 'waiting' && (
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" disabled={busy} aria-label={`${t('people:approve')} ${named(p)}`} className={PRIMARY} onClick={() => void approve(p)}>
+                      {t('people:approve')}
+                    </button>
+                    <button type="button" disabled={busy} aria-label={`${t('people:refuse')} ${named(p)}`} className={BUTTON} onClick={() => ask('refuse', p)}>
+                      {t('people:refuse')}
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="col-start-1 sm:col-start-auto">
                 <span className={`inline-block rounded-full px-2.5 py-0.5 text-[13px] ${BADGE[p.state]}`}>{t(`people:state.${p.state}`)}</span>
               </div>
               <div className="col-start-1 text-[13px] text-gray-500 sm:col-start-auto">
-                {p.state === 'invited'
-                  ? t('people:until', { date: day(p.expires_at!) })
+                {p.state === 'invited' || p.state === 'waiting'
+                  ? t(p.state === 'invited' ? 'people:until' : 'people:waitsUntil', { date: day(p.expires_at!) })
                   : p.last_login_at
                     ? t('people:lastSignIn', { date: moment(p.last_login_at).replace(/\s/g, '\u00a0') })
                     : t('people:never')}
               </div>
               <div className="col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto">
-                <Menu label={t('people:actsFor', { name: named(p) })} open={menu === p.id} onToggle={(open) => setMenu(open ? p.id : null)}>
+                {p.state !== 'waiting' && <Menu label={t('people:actsFor', { name: named(p) })} open={menu === p.id} onToggle={(open) => setMenu(open ? p.id : null)}>
                   {p.state === 'invited' ? (
                     <>
                       <Item onClick={() => void resend(p)}>{mails ? t('people:resend') : t('people:newLink')}</Item>
@@ -391,7 +412,7 @@ const PeoplePage: React.FC = () => {
                       </Item>
                     </>
                   )}
-                </Menu>
+                </Menu>}
               </div>
             </li>
           ))}
@@ -446,7 +467,7 @@ const PeoplePage: React.FC = () => {
                 {t('auth:account.signInAgainButton')}
               </button>
             ) : (
-              <button type="button" disabled={busy} className={question.act === 'delete' ? DANGER : PRIMARY} onClick={() => void confirm()}>
+              <button type="button" disabled={busy} className={question.act === 'delete' || question.act === 'refuse' ? DANGER : PRIMARY} onClick={() => void confirm()}>
                 {t(`people:${question.act}`)}
               </button>
             )}

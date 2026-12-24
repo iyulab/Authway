@@ -18,7 +18,8 @@
     "all": "All",
     "active": "Active",
     "invited": "Invited",
-    "suspended": "Suspended"
+    "suspended": "Suspended",
+    "waiting": "Asked to join"
   },
   "count_one": "{{count}} person",
   "count_other": "{{count}} people",
@@ -36,6 +37,9 @@
   "unname": "Remove as manager",
   "suspend": "Suspend",
   "suspendNote": "Blocks signing in and ends current sessions",
+  "approve": "Approve",
+  "refuse": "Refuse",
+  "waitsUntil": "Waits until {{date}}",
   "restore": "Lift the suspension",
   "delete": "Delete",
   "last": "The last manager cannot be changed",
@@ -46,6 +50,10 @@
   "retry": "Try again",
   "denied": "Only your company’s managers can use this page. Ask one of them if you need to.",
   "ask": {
+    "refuse": {
+      "title": "Refuse {{name}}?",
+      "body": "They are not told, and cannot ask again for 30 days. You can still invite them."
+    },
     "delete": {
       "title": "Delete the account of {{name}}?",
       "body": "This cannot be undone. To block someone for a while, suspend them."

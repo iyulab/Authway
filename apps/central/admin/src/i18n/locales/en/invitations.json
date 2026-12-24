@@ -67,6 +67,19 @@
     "resent": "Invitation resent successfully",
     "resendFailed": "Failed to resend invitation"
   },
+  "requests": {
+    "title": "Sign-up requests ({{total}})",
+    "help": "They proved their address. Approving sends an invitation; a refusal is not mailed.",
+    "asked": "Asked {{date}}",
+    "approve": "Approve",
+    "refuse": "Refuse",
+    "refuseTitle": "Refuse {{email}}?",
+    "refuseBody": "They are not told, and cannot ask again for 30 days. You can still invite them.",
+    "approved": "Invitation sent",
+    "refused": "Request refused",
+    "failed": "This could not be done",
+    "loadFailed": "Failed to load the sign-up requests."
+  },
   "handOver": {
     "title": "Give the person this link",
     "body": "This installation sends no mail. Give this link to <strong>{{email}}</strong> yourself — it is shown only now. Sending the invitation again makes a new link.",

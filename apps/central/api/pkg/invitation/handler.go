@@ -32,6 +32,9 @@ type Handler struct {
 	// links checks an invitation's token before it is read or accepted
 	// (ChecksLinksWith); nil lets every request through.
 	links LinkGuard
+	// requests are the sign-up requests of tenants that approve each one
+	// (AnswersRequests).
+	requests *Requests
 }
 
 // LinkGuard decides whether a mail link's token may be redeemed, and from
@@ -87,20 +90,9 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 		return err
 	}
 
-	// Who invites: a console account is the inviter, recorded and named in
-	// the mail, though it is a user of the system tenant. The admin key and a
-	// console session have no user behind them and invite as the system actor
-	// — a NULL inviter_id, and so does a tenant's service credential (the
-	// admin middleware has bound it to its own tenant). A signed-in user of
-	// the tenant is its inviter.
-	var by Inviter
-	isAdminConsole, _ := c.Locals("is_admin_console").(bool)
-	if account, ok := c.Locals("actor_id").(uuid.UUID); ok && c.Locals("actor_type") == "console_user" {
-		by = Inviter{UserID: &account, Console: true}
-	} else if person, ok := c.Locals("user_id").(uuid.UUID); ok {
-		by = Inviter{UserID: &person}
-	} else if !isAdminConsole && c.Locals("actor_type") != "service_client" {
-		return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "unauthorized - user_id required")
+	by, ok := inviterOf(c)
+	if !ok {
+		return refuseNobody(c)
 	}
 
 	var req CreateInvitationRequest
@@ -120,23 +112,7 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 	invitation, err := h.service.Create(tenantID, by, &req)
 	if err != nil {
 		h.logger.Warn("Failed to create invitation", zap.Error(err), zap.String("email", req.Email))
-		switch {
-		case errors.Is(err, ErrAlreadyMember):
-			return apierror.RefuseWith(c, fiber.StatusConflict, "user_already_member", err.Error(), fiber.Map{"field": "email"})
-		case errors.Is(err, ErrAlreadyInvited):
-			return apierror.RefuseWith(c, fiber.StatusConflict, "invitation_already_pending", err.Error(), fiber.Map{"field": "email"})
-		case errors.Is(err, ErrTenantNotFound):
-			return apierror.Refuse(c, fiber.StatusNotFound, "not_found", err.Error())
-		case errors.Is(err, ErrAddressNotAllowed):
-			return apierror.RefuseWith(c, fiber.StatusBadRequest, "email_domain_not_allowed", err.Error(), fiber.Map{"field": "email"})
-		case errors.Is(err, ErrUnknownClient):
-			return apierror.RefuseWith(c, fiber.StatusBadRequest, "unknown_client", err.Error(), fiber.Map{"field": "client_id"})
-		}
-		var pub *apierror.Public
-		if errors.As(err, &pub) {
-			return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", pub.Error())
-		}
-		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "failed to create invitation")
+		return refuseInvitation(c, err)
 	}
 
 	h.record(c, invitation, audit.ActionInvitationCreated)
@@ -144,6 +120,55 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 		"invitation": invitation,
 		"message":    "invitation sent successfully",
 	})
+}
+
+// inviterOf is who invites with this request; false when nobody signed in does.
+func inviterOf(c *fiber.Ctx) (Inviter, bool) {
+	// A console account is the inviter, recorded and named in
+	// the mail, though it is a user of the system tenant. The admin key and a
+	// console session have no user behind them and invite as the system actor
+	// — a NULL inviter_id, and so does a tenant's service credential (the
+	// admin middleware has bound it to its own tenant). A signed-in user of
+	// the tenant is its inviter.
+	var by Inviter
+	isAdminConsole, _ := c.Locals("is_admin_console").(bool)
+	if account, ok := c.Locals("actor_id").(uuid.UUID); ok && c.Locals("actor_type") == "console_user" {
+		by = Inviter{UserID: &account, Console: true}
+	} else if person, ok := c.Locals("user_id").(uuid.UUID); ok {
+		by = Inviter{UserID: &person}
+	} else if !isAdminConsole && c.Locals("actor_type") != "service_client" {
+		return Inviter{}, false
+	}
+	return by, true
+}
+
+func refuseNobody(c *fiber.Ctx) error {
+	return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "unauthorized - user_id required")
+}
+
+// refuseInvitation answers why an invitation was not made.
+func refuseInvitation(c *fiber.Ctx, err error) error {
+	switch {
+	case errors.Is(err, ErrAlreadyMember):
+		return apierror.RefuseWith(c, fiber.StatusConflict, "user_already_member", err.Error(), fiber.Map{"field": "email"})
+	case errors.Is(err, ErrAlreadyInvited):
+		return apierror.RefuseWith(c, fiber.StatusConflict, "invitation_already_pending", err.Error(), fiber.Map{"field": "email"})
+	case errors.Is(err, ErrTenantNotFound), errors.Is(err, ErrRequestNotFound):
+		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, ErrRequestAnswered):
+		return apierror.Refuse(c, fiber.StatusConflict, "signup_request_answered", err.Error())
+	case errors.Is(err, ErrSignupNotAllowed):
+		return apierror.Refuse(c, fiber.StatusConflict, "signup_not_allowed", err.Error())
+	case errors.Is(err, ErrAddressNotAllowed):
+		return apierror.RefuseWith(c, fiber.StatusBadRequest, "email_domain_not_allowed", err.Error(), fiber.Map{"field": "email"})
+	case errors.Is(err, ErrUnknownClient):
+		return apierror.RefuseWith(c, fiber.StatusBadRequest, "unknown_client", err.Error(), fiber.Map{"field": "client_id"})
+	}
+	var pub *apierror.Public
+	if errors.As(err, &pub) {
+		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", pub.Error())
+	}
+	return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "failed to create invitation")
 }
 
 // ListInvitations lists all invitations for the tenant
@@ -432,4 +457,11 @@ func (h *Handler) RegisterRoutes(app fiber.Router, acceptLimit, adminMiddleware,
 	protected.Get("/:id", h.GetInvitation)
 	protected.Delete("/:id", h.RevokeInvitation)
 	protected.Post("/:id/resend", sendLimit, h.ResendInvitation)
+
+	// Who may invite answers those who ask.
+	requests := app.Group("/signup-requests", adminMiddleware)
+	requests.Get("/", h.ListRequests)
+	requests.Get("/:id", h.GetRequest)
+	requests.Post("/:id/approve", sendLimit, h.ApproveRequest)
+	requests.Post("/:id/refuse", h.RefuseRequest)
 }

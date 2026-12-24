@@ -27,11 +27,11 @@
     "relogin": "For your security, you will need to sign in again on all devices after resetting your password."
   },
   "invitation": {
-    "subject": "{{#signUp}}Authway - Finish signing up to {{tenantName}}{{/signUp}}{{^signUp}}Authway - Invitation to {{tenantName}}{{/signUp}}",
-    "heading": "{{#signUp}}👋 Finish signing up{{/signUp}}{{^signUp}}📨 Workspace invitation{{/signUp}}",
-    "invited": "{{#signUp}}You asked for an account at {{tenantName}}.{{/signUp}}{{^signUp}}{{inviterName}} invited you to the {{tenantName}} workspace.{{/signUp}}",
-    "intro": "{{#signUp}}Click the button below to choose a password. Your address is confirmed by opening this link.{{/signUp}}{{^signUp}}Click the button below to accept the invitation.{{/signUp}}",
-    "button": "{{#signUp}}Finish signing up{{/signUp}}{{^signUp}}Accept invitation{{/signUp}}",
+    "subject": "{{#signUp}}{{#needsApproval}}Authway - Confirm your address for {{tenantName}}{{/needsApproval}}{{^needsApproval}}Authway - Finish signing up to {{tenantName}}{{/needsApproval}}{{/signUp}}{{^signUp}}Authway - Invitation to {{tenantName}}{{/signUp}}",
+    "heading": "{{#signUp}}{{#needsApproval}}👋 Confirm your address{{/needsApproval}}{{^needsApproval}}👋 Finish signing up{{/needsApproval}}{{/signUp}}{{^signUp}}📨 Workspace invitation{{/signUp}}",
+    "invited": "{{#signUp}}{{#approved}}Your request for an account at {{tenantName}} was approved.{{/approved}}{{^approved}}You asked for an account at {{tenantName}}.{{/approved}}{{/signUp}}{{^signUp}}{{inviterName}} invited you to the {{tenantName}} workspace.{{/signUp}}",
+    "intro": "{{#signUp}}{{#needsApproval}}Click the button below to confirm your address. An administrator then approves the account, and we email you again.{{/needsApproval}}{{^needsApproval}}Click the button below to choose a password. Your address is confirmed by opening this link.{{/needsApproval}}{{/signUp}}{{^signUp}}Click the button below to accept the invitation.{{/signUp}}",
+    "button": "{{#signUp}}{{#needsApproval}}Confirm address{{/needsApproval}}{{^needsApproval}}Finish signing up{{/needsApproval}}{{/signUp}}{{^signUp}}Accept invitation{{/signUp}}",
     "linkLabel": "{{#signUp}}Sign-up link:{{/signUp}}{{^signUp}}Invitation link:{{/signUp}}",
     "messageLabel": "Message:",
     "notRequested": "{{#signUp}}If you did not ask for this, you can ignore this email: no account is made.{{/signUp}}{{^signUp}}If you were not expecting this invitation, you can ignore this email.{{/signUp}}"
@@ -45,6 +45,14 @@
     "codeIntro": "If you are reading this email on a different device, enter the code below on the screen where you started signing in:",
     "textCode": "If you are reading this email on a different device, enter this code on the screen where you started signing in: {{code}}",
     "expiry": "The link and the code expire after a short time and can be used only once."
+  },
+  "signuprequests": {
+    "subject": "Authway - People are waiting for an account{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "👋 People are waiting for an account",
+    "what": "People proved their address and asked for an account at {{organization}}. Each one waits until somebody approves or refuses. Waiting now: {{waiting}}",
+    "full": "There is no room for more. New requests are not taken until some are answered.",
+    "button": "See who is waiting",
+    "often": "You get this mail at most once a day."
   },
   "signinchange": {
     "subject": "Authway - How you sign in changed{{#organization}} ({{organization}}){{/organization}}",

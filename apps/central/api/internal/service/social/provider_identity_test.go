@@ -15,6 +15,7 @@ import (
 
 	"authway/apps/central/api/internal/config"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -78,7 +79,7 @@ func TestMicrosoftSignIn_UnverifiedAddressDoesNotReachAnExistingAccount(t *testi
 	victim := accounts.add(tenantID, victimEmail)
 
 	svc := NewMicrosoftService(&config.MicrosoftOAuthConfig{ClientID: "ms-app", TenantID: "common"},
-		accounts, &stubGate{invited: true}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
+		accounts, &stubGate{answer: invitation.Admitted}, oneTenantClients{tenantID: tenantID}, zap.NewNop())
 	svc.httpClient = providerResponses{
 		"/oauth2/v2.0/token":     `{"access_token":"at","id_token":"` + unsignedIDToken(t, map[string]any{"sub": "attacker-sub", "email": victimEmail}) + `"}`,
 		"graph.microsoft.com/v1": `{"id":"attacker-object-id","mail":"` + victimEmail + `","displayName":"Mallory"}`,

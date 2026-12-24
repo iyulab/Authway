@@ -38,12 +38,16 @@ func (s *slowSender) deliver() error {
 
 func (s *slowSender) SendVerificationEmail(string, string, string, string) error  { return s.deliver() }
 func (s *slowSender) SendPasswordResetEmail(string, string, string, string) error { return s.deliver() }
-func (s *slowSender) SendInvitationEmail(string, string, string, string, string, string) error {
+func (s *slowSender) SendInvitationEmail(string, string, string, string, string, string, bool) error {
 	return s.deliver()
 }
 func (s *slowSender) SendMagicLinkEmail(string, string, string, string, string, bool) error {
 	return s.deliver()
 }
+func (s *slowSender) SendSignupRequestsEmail(string, string, string, string, int, bool) error {
+	return nil
+}
+
 func (s *slowSender) SendSignInChangeEmail(string, string, string, SignInChange, string, time.Time) error {
 	return s.deliver()
 }
@@ -258,7 +262,7 @@ func (l *localeSender) SendPasswordResetEmail(_, locale, _, _ string) error {
 	l.note("reset", locale)
 	return nil
 }
-func (l *localeSender) SendInvitationEmail(_, locale, _, _, _, _ string) error {
+func (l *localeSender) SendInvitationEmail(_, locale, _, _, _, _ string, _ bool) error {
 	l.note("invitation", locale)
 	return nil
 }
@@ -266,6 +270,10 @@ func (l *localeSender) SendMagicLinkEmail(_, locale, _, _, _ string, _ bool) err
 	l.note("magic_link", locale)
 	return nil
 }
+func (l *localeSender) SendSignupRequestsEmail(string, string, string, string, int, bool) error {
+	return nil
+}
+
 func (l *localeSender) SendSignInChangeEmail(_, locale, _ string, _ SignInChange, _ string, _ time.Time) error {
 	l.note("sign_in_change", locale)
 	return nil
@@ -279,7 +287,7 @@ func TestAsync_HandsTheLocaleOfEachMessageOn(t *testing.T) {
 	a := NewAsync(inner, zap.NewNop(), 1, 8)
 	_ = a.SendVerificationEmail("a@example.com", "ko", "", "t")
 	_ = a.SendPasswordResetEmail("a@example.com", "en", "", "t")
-	_ = a.SendInvitationEmail("a@example.com", "ko-KR", "Alice", "Acme", "", "https://example.com/i")
+	_ = a.SendInvitationEmail("a@example.com", "ko-KR", "Alice", "Acme", "", "https://example.com/i", false)
 	_ = a.SendMagicLinkEmail("a@example.com", "en-US,en;q=0.9", "", "https://example.com/l", "BCDF-GHJK", false)
 	_ = a.SendSignInChangeEmail("a@example.com", "ko-KR,ko;q=0.9", "", ChangePasskeyAdded, "", time.Time{})
 

@@ -2,8 +2,8 @@
 
 **Question:** when a tenant lets people ask for an account but wants to look at
 each one first, what is kept while they wait, and what does a yes do?
-**Level:** L3 · **Status:** designed, not built (`signup_mode` and
-`invite_scope`, which it stands on, are) · **Source:** this page
+**Level:** L3 · **Status:** built in both editions; the single-tenant
+one has no events · **Source:** this page
 
 A tenant says who may sign up (`signup_mode`) and who may be invited
 (`invite_scope`). A third setting, `signup_approval`, says whether signing up is
@@ -49,7 +49,8 @@ flowchart TD
   an address somebody else typed, and a stranger cannot fill the list with other
   people's.
 - It holds the address, the name the person or their provider gave, the
-  application they came from, and when. No password and no provider account: a
+  application they came from, the language they read (so that the mail that
+  approves is in it), and when. No password and no provider account: a
   person who waits has nothing to sign in with, and there is nothing to clean up
   after a refusal.
 - One request waits per address. Asking again while it waits changes nothing.
@@ -74,13 +75,20 @@ flowchart TD
 ## Rules
 
 - Approving is inviting, with the same permission, the same audit entry and the
-  same mail. It names the request it answers.
+  same mail. It names the request it answers, and replaces an open invitation
+  the address already has. Inviting an address that waits answers its request.
 - An invitation that answers a request is checked against `signup_mode` when it
   is used, not `invite_scope`: the tenant let the person ask, and a tenant that
   has since closed sign-up lets them in no more.
+- A person who asked again after a refusal, or finds no room, reads what everyone
+  who waits reads.
 - Changing `signup_approval` to `auto` approves nobody who waits. Each request
   is still answered by a person, or runs out.
+- Removing an account removes the requests of its address with it.
 - An installation that sends no mail offers no sign-up, and so no approval.
+- Where people have only passwords, the link they ask for proves the address and
+  asks for a name; the password is chosen from the invitation, after the
+  approval. An address there keeps one request, the latest.
 
 ## Not taken
 
@@ -92,11 +100,3 @@ flowchart TD
 - **Rules that approve by themselves** (a domain approved, others looked at).
   The mode already says who needs nobody's yes; two lists of the same kind would
   disagree.
-
-## Order of building
-
-1. The request, its limits and its end, and the setting, in the contract.
-2. Approve and refuse for administrators, people managers and service
-   credentials, with the event and the mail.
-3. The screens: the person's, the people page's, the console's.
-4. The single-tenant edition.
