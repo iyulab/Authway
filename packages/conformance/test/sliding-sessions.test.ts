@@ -15,7 +15,8 @@ describe.skipIf(!(await base.offers('multi_tenant')))('a session that is used', 
     for (const id of tenants) await base.admin(`/api/v1/tenants/${id}`, { method: 'DELETE' })
   })
 
-  const usedAfterItsLength = async (sliding_sessions: boolean, keepsCookies = false) => {
+  /** Signs in, and answers with what goes on from there: the session used once, then again after its length. */
+  const signIn = async (sliding_sessions: boolean, keepsCookies = false) => {
     const slug = `conformance-sliding-${randomToken(6).toLowerCase()}`
     const made = await base.admin('/api/v1/tenants', {
       method: 'POST',
@@ -31,23 +32,27 @@ describe.skipIf(!(await base.offers('multi_tenant')))('a session that is used', 
     const signedIn = await provider.login(app, user)
     if (signedIn.kind !== 'code') throw new Error(`Signing in failed: ${JSON.stringify(signedIn)}`)
     signedIn.browser.keepsCookies = keepsCookies
-    try {
-      await wait(35)
-      expect((await provider.silentAuthorize(signedIn.browser, app)).kind).toBe('code')
-      await wait(35)
-      return await provider.silentAuthorize(signedIn.browser, app)
-    } finally {
-      await provider.deleteUser(signedIn.sub)
-      await provider.deleteClient(app)
+    return async () => {
+      try {
+        await wait(35)
+        expect((await provider.silentAuthorize(signedIn.browser, app)).kind).toBe('code')
+        await wait(35)
+        return await provider.silentAuthorize(signedIn.browser, app)
+      } finally {
+        await provider.deleteUser(signedIn.sub)
+        await provider.deleteClient(app)
+      }
     }
   }
 
   it('goes on in a tenant with sliding sessions, and ends on time in another', { timeout: 150_000 }, async () => {
-    const [sliding, fixed, copied] = await Promise.all([
-      usedAfterItsLength(true),
-      usedAfterItsLength(false),
-      usedAfterItsLength(false, true),
-    ])
+    // The waits overlap; the sign-ins, and so the uses, come one after another:
+    // an authorization server on an in-memory store refuses writes that collide.
+    const used = []
+    for (const [slides, keepsCookies] of [[true, false], [false, false], [false, true]]) {
+      used.push((await signIn(slides, keepsCookies))())
+    }
+    const [sliding, fixed, copied] = await Promise.all(used)
     expect(sliding.kind, JSON.stringify(sliding)).toBe('code')
     expect(fixed).toEqual({ kind: 'error', error: 'login_required' })
     // Nor does it go on for whoever copied its cookie, which knows no end.
