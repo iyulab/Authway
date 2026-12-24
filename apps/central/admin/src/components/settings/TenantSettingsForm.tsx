@@ -22,6 +22,7 @@ interface Draft {
   passwordMinLength: string
   sessionTimeout: string
   sessionCounts: string
+  peopleManagersGroups: string
   auditRetentionDays: string
   allowedDomains: string
   signupMode: string
@@ -36,6 +37,7 @@ const memberOf: Record<keyof Draft, string> = {
   passwordMinLength: 'settings.password_min_length',
   sessionTimeout: 'settings.session_timeout',
   sessionCounts: 'settings.sliding_sessions',
+  peopleManagersGroups: 'settings.people_managers_edit_groups',
   auditRetentionDays: 'settings.audit_retention_days',
   allowedDomains: 'settings.allowed_domains',
   signupMode: 'settings.signup_mode',
@@ -48,6 +50,7 @@ const draftOf = (t: Tenant): Draft => ({
   passwordMinLength: t.settings?.password_min_length ? String(t.settings.password_min_length) : '',
   sessionTimeout: t.settings?.session_timeout ? String(t.settings.session_timeout) : '',
   sessionCounts: t.settings?.sliding_sessions ? 'use' : 'signin',
+  peopleManagersGroups: t.settings?.people_managers_edit_groups ? 'edit' : 'see',
   auditRetentionDays: t.settings?.audit_retention_days ? String(t.settings.audit_retention_days) : '',
   allowedDomains: (t.settings?.allowed_domains ?? []).join('\n'),
   signupMode: t.settings?.signup_mode || 'closed',
@@ -91,6 +94,7 @@ export function settingsOf(d: Draft, current?: TenantSettings): TenantSettings {
     password_min_length: d.passwordMinLength.trim() === '' ? 0 : Number(d.passwordMinLength),
     session_timeout: d.sessionTimeout.trim() === '' ? 0 : Number(d.sessionTimeout),
     sliding_sessions: d.sessionCounts === 'use',
+    people_managers_edit_groups: d.peopleManagersGroups === 'edit',
     audit_retention_days: d.auditRetentionDays.trim() === '' ? 0 : Number(d.auditRetentionDays),
     allowed_domains: domainsOf(d),
     signup_mode: d.signupMode as TenantSettings['signup_mode'],
@@ -204,6 +208,16 @@ const TenantSettingsForm: React.FC = () => {
           options={[
             { value: 'signin', label: t('form.sessionFromSignIn') },
             { value: 'use', label: t('form.sessionFromUse') },
+          ]}
+        />
+        <Select
+          label={t('form.peopleManagersGroups')}
+          value={draft.peopleManagersGroups}
+          onChange={set('peopleManagersGroups')}
+          error={errorAt('peopleManagersGroups')}
+          options={[
+            { value: 'see', label: t('form.groupsSee') },
+            { value: 'edit', label: t('form.groupsEdit') },
           ]}
         />
         <Input

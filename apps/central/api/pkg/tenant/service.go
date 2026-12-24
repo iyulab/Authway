@@ -148,6 +148,13 @@ func (s *Service) SlidingSessions(id uuid.UUID) bool {
 	return err == nil && t.Settings.SlidingSessions
 }
 
+// PeopleManagersEditGroups reports whether the tenant lets its people managers
+// change who is in its groups; false when it cannot be read.
+func (s *Service) PeopleManagersEditGroups(id uuid.UUID) bool {
+	t, err := s.GetTenantByID(id)
+	return err == nil && t.Settings.PeopleManagersEditGroups
+}
+
 // PasswordMinLength is the least password length the tenant asks of its
 // users (its password_min_length setting), or zero when it asks for none or
 // cannot be read — the rule every tenant gets then stands alone.

@@ -103,6 +103,45 @@ describe('PeoplePage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('shows the groups people are in, and lets a manager change them only where the organization does', async () => {
+    const design = { id: 'g2', name: 'Design' }
+    people = [person('ann', { name: 'Ann', groups: [{ id: 'g1', name: 'Development' }] })]
+    const page = render(<PeoplePage />)
+    expect(await row('Ann')).toHaveTextContent('Development')
+    await user.click(screen.getByRole('button', { name: 'Manage Ann' }))
+    expect(screen.queryByRole('menuitem', { name: 'Groups' })).not.toBeInTheDocument()
+    page.unmount()
+
+    organization = { ...organization, edits_groups: true }
+    server.use(http.get(`${API}/people/groups`, () => HttpResponse.json({ groups: [design, { id: 'g1', name: 'Development' }], total: 25 })))
+    answers('put', '/ann/groups/g2', () => new HttpResponse(null, { status: 204 }))
+    let refuses = true
+    answers('delete', '/ann/groups/g1', () => (refuses ? problem(403, 'groups_not_editable') : new HttpResponse(null, { status: 204 })))
+    render(<PeoplePage />)
+    await row('Ann')
+    await choose('Ann', 'Groups')
+    const box = (name: string) => screen.findByRole('checkbox', { name })
+    expect(await box('Development')).toBeChecked()
+    expect(screen.getByText(/^23 more/)).toBeInTheDocument()
+    await user.click(await box('Design'))
+    await waitFor(async () => expect(await box('Design')).toBeEnabled())
+    expect(await box('Design')).toBeChecked()
+    // What the server refuses does not stay on the screen.
+    await user.click(await box('Development'))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(await box('Development')).toBeChecked()
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(['PUT /ann/groups/g2', 'DELETE /ann/groups/g1'])
+    // A group taken away keeps its place, to be ticked again.
+    refuses = false
+    await user.click(await box('Development'))
+    await waitFor(async () => expect(await box('Development')).toBeEnabled())
+    expect(screen.getAllByRole('checkbox')[0]).toBe(await box('Development'))
+    expect(await box('Development')).not.toBeChecked()
+    const before = asked.length
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before))
+  })
+
   it('invites with the only application, without asking which', async () => {
     answers('post', '/invitations', () => HttpResponse.json({ message: 'ok' }, { status: 201 }))
     render(<PeoplePage />)

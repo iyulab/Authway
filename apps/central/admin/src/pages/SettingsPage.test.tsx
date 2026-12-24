@@ -108,6 +108,7 @@ describe('settings', () => {
     await user.selectOptions(screen.getByLabelText('초대 없는 가입'), 'domains')
     await user.selectOptions(screen.getByLabelText('초대할 수 있는 주소'), 'any')
     await user.selectOptions(screen.getByLabelText('세션 기간을 세는 때'), 'use')
+    await user.selectOptions(screen.getByLabelText('사람 담당자와 그룹'), 'edit')
     await user.clear(screen.getByLabelText('설명'))
     await user.click(screen.getByRole('button', { name: '저장' }))
 
@@ -117,7 +118,7 @@ describe('settings', () => {
       {
         name: 'Tenant',
         description: '',
-        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'domains', invite_scope: 'any' },
+        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, people_managers_edit_groups: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'domains', invite_scope: 'any' },
       },
     ])
   })

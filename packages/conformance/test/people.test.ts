@@ -43,9 +43,9 @@ describe('the people page', { timeout: 60_000 }, () => {
       headers: { Authorization: `Bearer ${as}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    const template = path.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '{id}')
+    const template = path.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '{id}').replace(/(\/groups\/).+/, '$1{group}')
     await conform(method, `/api/v1/people${template}`, res.clone())
-    return { status: res.status, body: (await res.json()) as Record<string, any> }
+    return { status: res.status, body: (res.status === 204 ? {} : await res.json()) as Record<string, any> }
   }
   const find = async (email: string): Promise<Person | undefined> =>
     ((await call('GET', `?q=${encodeURIComponent(email)}`)).body.people as Person[]).find((p) => p.email === email)
@@ -128,6 +128,43 @@ describe('the people page', { timeout: 60_000 }, () => {
     expect(sent.status).toBe(202)
     expect(JSON.stringify(sent.body)).not.toContain('token')
     await waitForLink(config.mailApi, bo.email, '/reset-password')
+  })
+
+  it('shows the groups people are in, and changes them only where the tenant lets managers', async (ctx) => {
+    if (!(await provider.offers('groups'))) return ctx.skip()
+    const tenant = await provider.tenantId()
+    const admin = async (method: string, path: string, body?: unknown) => {
+      const res = await provider.admin(`/api/v1${path}`, { method, headers: { 'X-Tenant-ID': tenant }, ...(body ? { body: JSON.stringify(body) } : {}) })
+      expect(res.ok, `${method} ${path} ${res.status}`).toBe(true)
+      return res.status === 204 ? undefined : ((await res.json()) as any)
+    }
+    const { settings } = await admin('GET', `/tenants/${tenant}`)
+    const lets = (people_managers_edit_groups: boolean) => admin('PUT', `/tenants/${tenant}`, { settings: { ...settings, people_managers_edit_groups } })
+    const name = `Crew ${randomToken(4)}`
+    const group = await admin('POST', '/groups', { name })
+    const groupsOf = async () => ((await find(bo.email)) as Person & { groups: { id: string; name: string }[] }).groups
+    try {
+      await admin('PUT', `/groups/${group.id}/members/${boSub}`)
+      expect(await groupsOf()).toEqual([{ id: group.id, name }])
+      expect((await call('GET', '/organization')).body.edits_groups).toBe(false)
+      for (const [method, path] of [['GET', '/groups'], ['PUT', `/${boSub}/groups/${group.id}`], ['DELETE', `/${boSub}/groups/${group.id}`]]) {
+        expect(await call(method, path)).toMatchObject({ status: 403, body: { code: 'groups_not_editable' } })
+      }
+
+      await lets(true)
+      expect((await call('GET', '/organization')).body.edits_groups).toBe(true)
+      expect((await call('GET', `/groups?q=${encodeURIComponent(name)}`)).body).toMatchObject({ total: 1, groups: [{ id: group.id }] })
+      expect((await call('DELETE', `/${boSub}/groups/${group.id}`)).status).toBe(204)
+      expect(await groupsOf()).toEqual([])
+      expect((await call('PUT', `/${boSub}/groups/${group.id}`)).status).toBe(204)
+      expect(await groupsOf()).toHaveLength(1)
+      const nobody = '7f9c2a40-0000-4000-8000-000000000001'
+      expect((await call('PUT', `/${nobody}/groups/${group.id}`)).status).toBe(404)
+      expect((await call('PUT', `/${boSub}/groups/${nobody}`)).status).toBe(404)
+    } finally {
+      await lets(false)
+      await admin('DELETE', `/groups/${group.id}`)
+    }
   })
 
   it('keeps the last manager, and lets one of two go', async () => {

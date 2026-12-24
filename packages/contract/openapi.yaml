@@ -1148,7 +1148,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [name, me, applications, sends_mail]
+                required: [name, me, applications, sends_mail, edits_groups]
                 properties:
                   name: { type: string, description: The tenant's name. }
                   me: { type: string, description: The caller's own id. }
@@ -1167,8 +1167,70 @@ paths:
                       answers with the link (`accept_url`), and there is no
                       password reset to send.
                     type: boolean
+                  edits_groups:
+                    description: |
+                      Whether the manager may put people in the tenant's
+                      groups and take them out (the tenant's setting
+                      `people_managers_edit_groups`).
+                    type: boolean
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/people/groups:
+    get:
+      tags: [account]
+      operationId: listPeopleGroups
+      summary: The tenant's groups, for a people manager who may change who is in them
+      description: |
+        As `GET /api/v1/groups`. Where the tenant does not let its people
+        managers change its groups, this and the two changes are `403
+        groups_not_editable`.
+      security: [{ userToken: [] }]
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string }, description: 'Only groups whose name holds this text, whatever its case.' }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups, total, limit, offset]
+                properties:
+                  groups: { type: array, items: { $ref: '#/components/schemas/Group' } }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/people/{id}/groups/{group}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: group, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [account]
+      operationId: addPersonToGroup
+      summary: Put a person in a group of the tenant
+      security: [{ userToken: [] }]
+      responses:
+        '204': { description: They are in it }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [account]
+      operationId: removePersonFromGroup
+      summary: Take a person out of a group of the tenant
+      security: [{ userToken: [] }]
+      responses:
+        '204': { description: They are not in it }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/people/invitations:
     post:
@@ -6445,6 +6507,12 @@ components:
             after the user signed in. Off or absent, a session ends when its
             sign-in said. An installation without session settings ignores it.
           type: boolean
+        people_managers_edit_groups:
+          description: |
+            The tenant's people managers may put people in its groups and take
+            them out, on the people page. Off or absent, they only see them: an
+            application may give a group a great deal.
+          type: boolean
         allowed_domains:
           description: |
             The email domains `signup_mode` and `invite_scope` speak of when
@@ -6502,6 +6570,15 @@ components:
         last_people_manager: { type: boolean, description: 'The only active people manager, who cannot be suspended, deleted or unmarked here.' }
         last_login_at: { type: ['null', string] }
         expires_at: { type: ['null', string], description: When an invitation's link stops working. }
+        groups:
+          description: The tenant's groups the person is in, by name. Left out by an installation without groups (capabilities.groups).
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
 
     User:
       type: object

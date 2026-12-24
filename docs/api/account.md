@@ -477,6 +477,10 @@ present only for a manager, tells your application whether to show the link.
   named. An administrator is not held to this.
 - Deleting a person and changing who manages people need a recent sign-in.
 - Each act is in the tenant's audit log with the manager as the actor.
+- The page shows the [groups](groups.md) a person is in. A manager changes them
+  only where the tenant's setting `people_managers_edit_groups` is on (console:
+  Settings); it is off by default, since an application may give a group a great
+  deal.
 - An installation that sends no mail shows the manager the invitation's link
   once, to hand over. An account made from such a link has
   `email_verified: false`: nobody proved the address.

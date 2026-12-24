@@ -2,7 +2,7 @@
 
 **Question:** how do the applications of one tenant share one answer to "who is
 in the development team", and learn when it changes?
-**Level:** L3 · **Status:** the API, the scope and claim, the events and the console's pages are built in the multi-tenant edition; the people page and the single-tenant edition are not. The console's screen is the mock-up `dev-docs/groups.html` (open it in a browser) · **Source:** this page
+**Level:** L3 · **Status:** the API, the scope and claim, the events and the screens are built in the multi-tenant edition; the single-tenant edition is not. The console's screen is the mock-up `dev-docs/groups.html` (open it in a browser) · **Source:** this page
 
 A tenant with two applications keeps the same team twice. When a person moves or
 leaves, each application has to be told, and the one that was forgotten goes on
@@ -109,9 +109,10 @@ when it is told.
 ## Who edits them on a screen
 
 The console has a page for the tenant's groups. The [people page](people-page.md)
-shows a person's groups and lets a people manager change them only where the
-tenant allows it: an application may give a group a great deal, and naming
-someone to invite people is not consent to that. Both screens start as a mock-up.
+shows a person's groups and lets a people manager change them, their own
+included, only where the tenant allows it (`people_managers_edit_groups`, off by
+default): an application may give a group a great deal, and naming someone to
+invite people is not consent to that. Both screens start as a mock-up.
 
 ## Both editions
 

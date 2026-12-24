@@ -46,6 +46,10 @@ type TenantSettings struct {
 	// from the sign-in, up to a limit counted from the sign-in. It concerns
 	// the sessions opened while it is on.
 	SlidingSessions bool `json:"sliding_sessions"`
+	// PeopleManagersEditGroups lets the tenant's people managers put people in
+	// its groups and take them out. An application may give a group a great
+	// deal, so it is not part of being one.
+	PeopleManagersEditGroups bool `json:"people_managers_edit_groups"`
 	// AllowedDomains are the email domains SignupMode and InviteScope speak of
 	// when they are "domains". Accounts that already exist are not affected.
 	AllowedDomains []string `json:"allowed_domains" validate:"omitempty,dive,fqdn"`

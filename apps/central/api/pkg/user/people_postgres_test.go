@@ -143,6 +143,22 @@ func TestPeople_List(t *testing.T) {
 			t.Error("an account a program operates is listed")
 		}
 	}
+	for _, name := range []string{"beta", "Alpha"} {
+		id := uuid.New()
+		if err := db.Exec(`INSERT INTO groups (id, tenant_id, name, description) VALUES (?, ?, ?, '')`, id, tenantID, name).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec(`INSERT INTO group_members (group_id, tenant_id, user_id) VALUES (?, ?, ?)`, id, tenantID, other.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	all = list(PeopleQuery{})
+	if in := all[3].Groups; len(in) != 2 || in[0].Name != "Alpha" || in[1].Name != "beta" {
+		t.Errorf("the groups of a person in two are %+v", in)
+	}
+	if all[0].Groups == nil || len(all[0].Groups) != 0 || len(all[1].Groups) != 0 {
+		t.Errorf("a person in none and an invitation have %+v and %+v", all[0].Groups, all[1].Groups)
+	}
 	if got := list(PeopleQuery{Text: "0%"}); len(got) != 1 || got[0].ID != other.ID {
 		t.Errorf("searching for a percent sign found %+v", got)
 	}

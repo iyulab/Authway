@@ -52,6 +52,7 @@ a parameter; an id of another tenant is not found.
 | Delete | As an administrator's deletion. Needs a recent sign-in |
 | Send a password reset | Mails the person. The manager never sees the link |
 | Name or remove a manager | Needs a recent sign-in |
+| Put a person in a group, take them out | Only where the tenant allows it, off by default; otherwise the page shows a person's [groups](groups.md) and changes none. Making and naming groups stays with an administrator |
 
 Clients, webhooks, tenant settings and audit logs have no route here, so there is
 nothing to hide in the screen. Every act is recorded with the manager as the
@@ -71,5 +72,7 @@ there. The account made from such a link keeps its address unproved
       ones that take something away ask first.
 - [ ] The last manager's row says why its acts are off.
 - [ ] With one application none is asked for; with two one is chosen.
+- [ ] A person's groups show under their name; where the tenant allows it, a box
+      ticked in the row's Groups window puts them in at once.
 - [ ] Without mail the link is shown once, with a button to copy it.
 - [ ] Korean and English, by keyboard alone, and at 375 pixels wide.

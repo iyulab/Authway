@@ -63,6 +63,17 @@
       "body": "They keep their account and lose only this page."
     }
   },
+  "groups": {
+    "title": "Groups",
+    "of": "Groups of {{name}}",
+    "body": "A tick puts them in at once, and clearing it takes them out. What a group may do is for each application to say.",
+    "find": "Find a group by name",
+    "none": "No group matches.",
+    "noneYet": "There are no groups yet. An administrator makes them.",
+    "more": "{{number}} more. Type a name to find one.",
+    "loadFailed": "The groups could not be loaded.",
+    "close": "Close"
+  },
   "signInAgain": "This change asks you to sign in again. Then do it once more.",
   "no": "Cancel",
   "done": "Done."

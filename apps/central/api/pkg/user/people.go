@@ -48,6 +48,14 @@ type Person struct {
 	// LastPeopleManager says the account cannot be suspended, deleted or
 	// unmarked here: it is the only active people manager.
 	LastPeopleManager bool `json:"last_people_manager"`
+	// Groups are the tenant's groups the account is in, by name.
+	Groups []PersonGroup `json:"groups" gorm:"-"`
+}
+
+// PersonGroup is a group as the people page shows it.
+type PersonGroup struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 // PeopleQuery asks for a page of a tenant's people. State and Text are empty
@@ -88,7 +96,36 @@ func (p *People) List(tenantID, asker uuid.UUID, q PeopleQuery) ([]Person, int64
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list people: %w", err)
 	}
+	if err := p.withGroups(tenantID, people); err != nil {
+		return nil, 0, err
+	}
 	return people, total, nil
+}
+
+func (p *People) withGroups(tenantID uuid.UUID, people []Person) error {
+	at := make(map[uuid.UUID]int, len(people))
+	ids := make([]uuid.UUID, len(people))
+	for i := range people {
+		people[i].Groups = []PersonGroup{}
+		at[people[i].ID], ids[i] = i, people[i].ID
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var in []struct {
+		UserID, ID uuid.UUID
+		Name       string
+	}
+	err := p.db.Raw(`SELECT m.user_id, g.id, g.name FROM group_members m JOIN groups g ON g.id = m.group_id
+		WHERE m.tenant_id = ? AND m.user_id IN ? ORDER BY lower(g.name)`, tenantID, ids).Scan(&in).Error
+	if err != nil {
+		return fmt.Errorf("failed to list the groups people are in: %w", err)
+	}
+	for _, m := range in {
+		i := at[m.UserID]
+		people[i].Groups = append(people[i].Groups, PersonGroup{ID: m.ID, Name: m.Name})
+	}
+	return nil
 }
 
 // Get returns a person's account in the tenant, ErrUserNotFound for any other.

@@ -61,6 +61,11 @@
 - **Groups in the console** — a page lists a tenant's groups, and a group's page
   adds people found by name or address, removes them (with an undo), and renames
   or deletes the group. `GET /api/v1/groups` takes `q`, some of a name.
+- **Groups on the people page** — a people manager sees the groups each person is
+  in and, where the tenant sets `people_managers_edit_groups` (console:
+  Settings; off by default), puts people in them and takes them out
+  (`/api/v1/people/{id}/groups/{group}`). An application may give a group a
+  great deal, so being a people manager alone does not allow it.
 - **Users are searched, not just looked up** — `POST /api/v1/users/search`
   takes `text`, some of a name or an address, in pages, as well as a whole
   `email`; its answer says how many there are (`total`). The console's user list

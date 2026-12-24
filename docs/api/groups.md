@@ -56,6 +56,10 @@ The claims say what was so at the authorization, and tokens refreshed later keep
 them. To act sooner, listen to the events. In a token got by exchanging a
 [delegation](delegation.md) there is no `groups`.
 
+On a screen, an administrator changes groups in the console, and the tenant's
+[people managers](account.md#the-people-page) on the people page, where the
+tenant's setting `people_managers_edit_groups` is on.
+
 ## 3. When something changes
 
 [Webhook events](webhooks.md): `group.created`, `group.updated` and

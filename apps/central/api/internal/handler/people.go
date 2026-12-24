@@ -7,6 +7,7 @@ import (
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/group"
 	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/user"
@@ -31,10 +32,19 @@ type PeopleHandler struct {
 	organization func(tenantID uuid.UUID) string
 	audits       audit.Service
 	logger       *zap.Logger
+	groups       PeopleGroups
 }
 
-func NewPeopleHandler(people *user.People, users user.Service, clients client.Service, invitations *invitation.Handler, mail *EmailHandler, hc *hydra.Client, organization func(uuid.UUID) string, audits audit.Service, logger *zap.Logger) *PeopleHandler {
-	return &PeopleHandler{people: people, users: users, clients: clients, invitations: invitations, mail: mail, hydra: hc, organization: organization, audits: audits, logger: logger}
+// PeopleGroups is what the page does with the tenant's groups.
+type PeopleGroups struct {
+	Groups *group.Handler
+	// Editable says whether the tenant lets its people managers change who is
+	// in its groups.
+	Editable func(tenantID uuid.UUID) bool
+}
+
+func NewPeopleHandler(people *user.People, users user.Service, clients client.Service, invitations *invitation.Handler, mail *EmailHandler, hc *hydra.Client, organization func(uuid.UUID) string, groups PeopleGroups, audits audit.Service, logger *zap.Logger) *PeopleHandler {
+	return &PeopleHandler{people: people, users: users, clients: clients, invitations: invitations, mail: mail, hydra: hc, organization: organization, groups: groups, audits: audits, logger: logger}
 }
 
 // RegisterRoutes puts the page's calls under /people. signedIn authenticates
@@ -47,6 +57,9 @@ func (h *PeopleHandler) RegisterRoutes(v1 fiber.Router, signedIn, sendLimit fibe
 	people.Post("/invitations", sendLimit, h.invitations.CreateInvitation)
 	people.Post("/invitations/:id/resend", sendLimit, h.invitations.ResendInvitation)
 	people.Delete("/invitations/:id", h.invitations.RevokeInvitation)
+	people.Get("/groups", h.editsGroups, h.groups.Groups.List)
+	people.Put("/:id/groups/:group", h.editsGroups, h.addToGroup)
+	people.Delete("/:id/groups/:group", h.editsGroups, h.removeFromGroup)
 	people.Put("/:id", h.Update)
 	people.Delete("/:id", h.Delete)
 	people.Post("/:id/password-reset", h.SendPasswordReset)
@@ -100,8 +113,37 @@ func (h *PeopleHandler) Organization(c *fiber.Ctx) error {
 		"applications": applications,
 		// An invitation and a password reset go by mail. Where there is none
 		// (sends_mail false) inviting answers with the link instead.
-		"sends_mail": true,
+		"sends_mail":   true,
+		"edits_groups": h.groups.Editable(me.TenantID),
 	})
+}
+
+// editsGroups lets a call through where the tenant lets its people managers
+// change its groups.
+func (h *PeopleHandler) editsGroups(c *fiber.Ctx) error {
+	if !h.groups.Editable(managerOf(c).TenantID) {
+		return apierror.Refuse(c, fiber.StatusForbidden, "groups_not_editable", "An administrator of the organization keeps its groups.")
+	}
+	return c.Next()
+}
+
+// addToGroup handles PUT /api/v1/people/:id/groups/:group.
+func (h *PeopleHandler) addToGroup(c *fiber.Ctx) error { return h.setGroup(c, true) }
+
+// removeFromGroup handles DELETE /api/v1/people/:id/groups/:group.
+func (h *PeopleHandler) removeFromGroup(c *fiber.Ctx) error { return h.setGroup(c, false) }
+
+func (h *PeopleHandler) setGroup(c *fiber.Ctx, in bool) error {
+	id, ok := h.named(c)
+	groupID, err := uuid.Parse(c.Params("group"))
+	if !ok || err != nil {
+		return h.notFound(c)
+	}
+	me := managerOf(c)
+	if _, err := h.people.Get(me.TenantID, id); err != nil {
+		return h.refused(c, "read a person", err)
+	}
+	return h.groups.Groups.SetMember(c, me.TenantID, groupID, id, in)
 }
 
 // List handles GET /api/v1/people?state=&q=&limit=&offset=.

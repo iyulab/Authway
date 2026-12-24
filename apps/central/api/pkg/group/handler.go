@@ -1,7 +1,6 @@
 package group
 
 import (
-	"context"
 	"errors"
 	"strconv"
 
@@ -225,26 +224,36 @@ func (h *Handler) Members(c *fiber.Ctx) error {
 
 // AddMember handles PUT /api/v1/groups/:id/members/:user.
 func (h *Handler) AddMember(c *fiber.Ctx) error {
-	return h.member(c, h.store.Add, audit.ActionGroupMemberAdded)
+	return h.member(c, true)
 }
 
 // RemoveMember handles DELETE /api/v1/groups/:id/members/:user.
 func (h *Handler) RemoveMember(c *fiber.Ctx) error {
-	return h.member(c, h.store.Remove, audit.ActionGroupMemberRemoved)
+	return h.member(c, false)
 }
 
-func (h *Handler) member(c *fiber.Ctx, act func(ctx context.Context, tenantID, id, userID uuid.UUID) (bool, error), action audit.AuditAction) error {
+func (h *Handler) member(c *fiber.Ctx, in bool) error {
 	tenantID, ids, err := h.target(c, "id", "user")
 	if err != nil {
 		return err
 	}
-	changed, err := act(c.Context(), tenantID, ids[0], ids[1])
+	return h.SetMember(c, tenantID, ids[0], ids[1], in)
+}
+
+// SetMember puts an account in a group or takes it out, records it, and writes
+// the answer.
+func (h *Handler) SetMember(c *fiber.Ctx, tenantID, id, userID uuid.UUID, in bool) error {
+	act, action := h.store.Remove, audit.ActionGroupMemberRemoved
+	if in {
+		act, action = h.store.Add, audit.ActionGroupMemberAdded
+	}
+	changed, err := act(c.Context(), tenantID, id, userID)
 	if err != nil {
 		return h.refuse(c, err)
 	}
 	// Saying again what is so already changes nothing, and is not recorded.
 	if changed {
-		h.record(c, tenantID, action, ids[0], map[string]any{audit.DetailUserID: ids[1].String()})
+		h.record(c, tenantID, action, id, map[string]any{audit.DetailUserID: userID.String()})
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }

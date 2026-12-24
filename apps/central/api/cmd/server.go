@@ -440,9 +440,10 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	people := user.NewPeople(db)
 	authHandler.KeepsAPeopleManager(people)
 	groups := group.NewStore(db)
+	groupHandler := group.NewHandler(groups, tenantService, newFeatureServices.AuditService, zapLogger)
 	authHandler.TellsGroups(groups.Claims)
 	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService).NamesPeopleManagers(people)
-	peopleHandler := handler.NewPeopleHandler(people, userService, clientService, newFeatureServices.InvitationHandler, emailHandler, hydraClient, tenantService.Name, newFeatureServices.AuditService, zapLogger)
+	peopleHandler := handler.NewPeopleHandler(people, userService, clientService, newFeatureServices.InvitationHandler, emailHandler, hydraClient, tenantService.Name, handler.PeopleGroups{Groups: groupHandler, Editable: tenantService.PeopleManagersEditGroups}, newFeatureServices.AuditService, zapLogger)
 	mfaHandler := handler.NewMFAHandler(mfaService, userService, zapLogger, newFeatureServices.AuditService, hydraClient)
 
 	// The authorization server sends the browser here to start a login; it is
@@ -731,7 +732,6 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Delete("/users/:id", adminAuth, userHandler.Delete)
 
 	// Groups of a tenant's people, told to its applications (dev-docs/groups.md).
-	groupHandler := group.NewHandler(groups, tenantService, auditService, zapLogger)
 	groupsReadAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:read")
 	groupsWriteAuth := adminHandler.GetClientAuth(hydraClient, serviceClientService, "admin.groups:write")
 	v1.Get("/groups", groupsReadAuth, groupHandler.List)

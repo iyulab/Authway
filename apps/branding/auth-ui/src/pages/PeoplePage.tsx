@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useLoad } from '../utils/useLoad'
 import { problemMessage } from '../utils/problem'
+import { PersonGroups, type PersonGroup } from '../components/PersonGroups'
 import { httpsUrl, refusal, useAccountSession } from './accountSession'
 
 type State = 'active' | 'invited' | 'suspended'
@@ -17,6 +18,8 @@ interface Person {
   last_people_manager: boolean
   last_login_at: string | null
   expires_at: string | null
+  /** Absent where the installation has no groups. */
+  groups?: PersonGroup[]
 }
 
 /** What GET /api/v1/people/organization answers. */
@@ -25,6 +28,7 @@ interface Organization {
   me: string
   applications: { client_id: string; name: string }[]
   sends_mail: boolean
+  edits_groups?: boolean
 }
 
 /** An act that asks first, by what the dialog says. */
@@ -71,6 +75,7 @@ const PeoplePage: React.FC = () => {
   const [link, setLink] = useState<{ email: string; url: string } | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
+  const [grouping, setGrouping] = useState<Person | null>(null)
   const [needsSignIn, setNeedsSignIn] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState('')
@@ -334,6 +339,7 @@ const PeoplePage: React.FC = () => {
                   {p.id === organization.me && <Mark>{t('people:you')}</Mark>}
                 </div>
                 {p.name && <div className="text-[13px] break-all text-gray-500">{p.email}</div>}
+                {!!p.groups?.length && <Groups of={p.groups} label={t('people:groups.title')} />}
               </div>
               <div className="col-start-1 sm:col-start-auto">
                 <span className={`inline-block rounded-full px-2.5 py-0.5 text-[13px] ${BADGE[p.state]}`}>{t(`people:state.${p.state}`)}</span>
@@ -356,6 +362,16 @@ const PeoplePage: React.FC = () => {
                     </>
                   ) : (
                     <>
+                      {organization.edits_groups && (
+                        <Item
+                          onClick={() => {
+                            setMenu(null)
+                            setGrouping(p)
+                          }}
+                        >
+                          {t('people:groups.title')}
+                        </Item>
+                      )}
                       {mails && p.state === 'active' && <Item onClick={() => void act('POST', `/${p.id}/password-reset`)}>{t('people:reset')}</Item>}
                       {p.state === 'active' && !p.people_manager && <Item onClick={() => ask('name', p)}>{t('people:name')}</Item>}
                       {p.state === 'active' && p.people_manager && (
@@ -389,6 +405,30 @@ const PeoplePage: React.FC = () => {
         </button>
       )}
 
+      {grouping && (
+        <Dialog
+          title={t('people:groups.of', { name: named(grouping) })}
+          onClose={() => {
+            setGrouping(null)
+            reload()
+          }}
+        >
+          <PersonGroups person={grouping} call={call} />
+          <div className="mt-5 flex justify-end">
+            <button
+              type="button"
+              className={PRIMARY}
+              onClick={() => {
+                setGrouping(null)
+                reload()
+              }}
+            >
+              {t('people:groups.close')}
+            </button>
+          </div>
+        </Dialog>
+      )}
+
       {question && (
         <Dialog title={t(`people:ask.${question.act}.title`, { name: named(question.person) })} onClose={() => setQuestion(null)}>
           <p className="text-sm text-gray-700">{needsSignIn ? t('people:signInAgain') : t(`people:ask.${question.act}.body`)}</p>
@@ -419,6 +459,18 @@ const PeoplePage: React.FC = () => {
 
 const Mark: React.FC<React.PropsWithChildren> = ({ children }) => (
   <span className="ml-1.5 rounded-md bg-indigo-100 px-1.5 py-px text-xs font-semibold text-indigo-800">{children}</span>
+)
+
+/** The groups a person is in, the first few by name. */
+const Groups: React.FC<{ of: PersonGroup[]; label: string }> = ({ of, label }) => (
+  <div title={of.map((g) => g.name).join(', ')} className="mt-0.5 text-[13px] break-words text-gray-500">
+    <span className="sr-only">{label}: </span>
+    {of
+      .slice(0, 3)
+      .map((g) => g.name)
+      .join(' · ')}
+    {of.length > 3 && ` +${of.length - 3}`}
+  </div>
 )
 
 const Item: React.FC<React.PropsWithChildren<{ onClick: () => void; danger?: boolean; disabled?: boolean; note?: string }>> = ({ onClick, danger, disabled, note, children }) => (

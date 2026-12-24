@@ -912,6 +912,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's groups, for a people manager who may change who is in them
+         * @description As `GET /api/v1/groups`. Where the tenant does not let its people
+         *     managers change its groups, this and the two changes are `403
+         *     groups_not_editable`.
+         */
+        get: operations["listPeopleGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Put a person in a group of the tenant */
+        put: operations["addPersonToGroup"];
+        post?: never;
+        /** Take a person out of a group of the tenant */
+        delete: operations["removePersonFromGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/invitations": {
         parameters: {
             query?: never;
@@ -4210,6 +4253,12 @@ export interface components {
              */
             sliding_sessions?: boolean;
             /**
+             * @description The tenant's people managers may put people in its groups and take
+             *     them out, on the people page. Off or absent, they only see them: an
+             *     application may give a group a great deal.
+             */
+            people_managers_edit_groups?: boolean;
+            /**
              * @description The email domains `signup_mode` and `invite_scope` speak of when
              *     they are `domains`. A domain matches exactly — a subdomain is a
              *     different domain. Accounts that already exist are not affected.
@@ -4264,6 +4313,11 @@ export interface components {
             last_login_at: null | string;
             /** @description When an invitation's link stops working. */
             expires_at: null | string;
+            /** @description The tenant's groups the person is in, by name. Left out by an installation without groups (capabilities.groups). */
+            groups?: {
+                id: string;
+                name: string;
+            }[];
         };
         User: {
             id: string;
@@ -5912,11 +5966,98 @@ export interface operations {
                          *     password reset to send.
                          */
                         sends_mail: boolean;
+                        /**
+                         * @description Whether the manager may put people in the tenant's
+                         *     groups and take them out (the tenant's setting
+                         *     `people_managers_edit_groups`).
+                         */
+                        edits_groups: boolean;
                     };
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listPeopleGroups: {
+        parameters: {
+            query?: {
+                /** @description Only groups whose name holds this text, whatever its case. */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["Group"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addPersonToGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They are in it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removePersonFromGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They are not in it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     invitePerson: {
