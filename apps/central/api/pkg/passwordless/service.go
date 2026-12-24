@@ -46,7 +46,8 @@ type Service interface {
 	// SendMagicLink emails a link that signs email in to loginFlow. An
 	// address that may not sign in gets the same answer and no link.
 	// locale is the language of the email (a tag or an Accept-Language value).
-	SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress, userAgent, locale string) (*MagicLinkResponse, error)
+	// linkHost is the host the link opens at, "" for the deployment's screen.
+	SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress, userAgent, locale, linkHost string) (*MagicLinkResponse, error)
 	// VerifyMagicLink consumes the token: it marks the link used and may
 	// provision a user. It is not idempotent and must never back a GET.
 	VerifyMagicLink(token string) (*MagicLink, *user.User, error)
@@ -174,7 +175,7 @@ func (s *service) mayProvision(tenantID uuid.UUID, email string) bool {
 	return allowed
 }
 
-func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress, userAgent, locale string) (*MagicLinkResponse, error) {
+func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress, userAgent, locale, linkHost string) (*MagicLinkResponse, error) {
 	email = emailaddr.Normalize(email)
 	token, err := generateToken()
 	if err != nil {
@@ -239,6 +240,7 @@ func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress,
 		TokenHash:  tokenhash.Hash(token),
 		TokenType:  tokenType,
 		LoginFlow:  loginFlow,
+		LinkHost:   linkHost,
 		CodeSealed: sealedCode,
 		IPAddress:  ipAddress,
 		UserAgent:  userAgent,
@@ -249,7 +251,11 @@ func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress,
 	}
 	// frontendURL is the auth UI, not the API — this link is opened by a
 	// human, and the page redeems the token only when they confirm.
-	linkURL := maillink.MagicLink(s.frontendURL, token, displayCode(code))
+	base := s.frontendURL
+	if linkHost != "" {
+		base = "https://" + linkHost
+	}
+	linkURL := maillink.MagicLink(base, token, displayCode(code))
 	if s.emailSender != nil {
 		isNewUser := tokenType == TokenTypeRegister
 		// A link that could not be handed to the sender gets the same answer

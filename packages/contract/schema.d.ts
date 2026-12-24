@@ -5180,13 +5180,13 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     redeemMagicLink: {
         parameters: {
             query?: never;
             header?: never;
-            403: components["responses"]["Error"];
             path?: never;
             cookie?: never;
         };
@@ -5202,13 +5202,13 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             429: components["responses"]["TooManyRequests"];
         };
     };
     changeOwnPassword: {
         parameters: {
             query?: never;
-            403: components["responses"]["Error"];
             header?: never;
             path?: never;
             cookie?: never;

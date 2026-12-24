@@ -8,6 +8,7 @@ import (
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
+	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passwordless"
 	"authway/apps/central/api/pkg/user"
@@ -23,6 +24,21 @@ const nextEmailSent = "email_sent"
 type MagicLinkFlowHandler struct {
 	auth  *AuthHandler
 	links passwordless.Service
+	guard LinkGuard
+}
+
+// ChecksLinksWith has a link redeemed only while its tenant proves the host
+// it opens at, and only by a page there or on the deployment's own origins.
+func (h *MagicLinkFlowHandler) ChecksLinksWith(g LinkGuard) *MagicLinkFlowHandler {
+	h.guard = g
+	return h
+}
+
+func (h *MagicLinkFlowHandler) checkLink(c *fiber.Ctx, link *passwordless.MagicLink) error {
+	if h.guard == nil {
+		return nil
+	}
+	return h.guard.Check(c.Context(), link.TenantID, link.LinkHost, c.Get(fiber.HeaderOrigin), c.BaseURL())
 }
 
 func NewMagicLinkFlowHandler(auth *AuthHandler, links passwordless.Service) *MagicLinkFlowHandler {
@@ -62,7 +78,7 @@ func (h *MagicLinkFlowHandler) Send(c *fiber.Ctx) error {
 	// A request refused above sends nothing.
 	middleware.IncrementRateLimitOnFailure(c)
 
-	if _, err := h.links.SendMagicLink(cl.TenantID, strings.TrimSpace(req.Email), flow, c.IP(), c.Get("User-Agent"), mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage))); err != nil {
+	if _, err := h.links.SendMagicLink(cl.TenantID, strings.TrimSpace(req.Email), flow, c.IP(), c.Get("User-Agent"), mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.auth.loginHostOf(c.Context(), cl, loginReq.RequestURL)); err != nil {
 		h.auth.logger.Error("Failed to issue magic link", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "The sign-in link could not be issued. Try again shortly.")
 	}
@@ -86,6 +102,9 @@ func (h *MagicLinkFlowHandler) Inspect(c *fiber.Ctx) error {
 	if err != nil || link.LoginFlow == "" {
 		return c.JSON(fiber.Map{"valid": false, "detail": apierror.Message(err, "This sign-in link is not valid.")})
 	}
+	if err := h.checkLink(c, link); err != nil {
+		return logindomain.RefuseLink(c, err)
+	}
 	// The flow lets the page tell whether it is the browser that started the
 	// sign-in — only that one can finish it with the link; another one shows
 	// the code to type there instead.
@@ -99,6 +118,13 @@ func (h *MagicLinkFlowHandler) Redeem(c *fiber.Ctx) error {
 	var req magicLinkTokenRequest
 	if err := c.BodyParser(&req); err != nil || req.Token == "" {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "token is required")
+	}
+	// Checked before the link is used up: a page that may not redeem it does
+	// not spend it either.
+	if found, err := h.links.InspectMagicLink(req.Token); err == nil {
+		if err := h.checkLink(c, found); err != nil {
+			return logindomain.RefuseLink(c, err)
+		}
 	}
 	link, u, err := h.links.VerifyMagicLink(req.Token)
 	if err != nil {

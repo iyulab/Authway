@@ -775,6 +775,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MagicLinkInspection' }
         '400': { $ref: '#/components/responses/Error' }
+        # As for redeeming: codes link_lapsed and origin_not_allowed.
+        '403': { $ref: '#/components/responses/Error' }
 
   /api/v1/magic-links/redeem:
     post:
@@ -797,6 +799,10 @@ paths:
                   - $ref: '#/components/schemas/PasskeyOffer'
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '400': { $ref: '#/components/responses/Error' }
+        # The link was sent to a login domain the tenant no longer proves (code
+        # link_lapsed), or the page is neither at that host nor on the
+        # deployment (code origin_not_allowed); the link is not used up.
+        '403': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/password:
     post:

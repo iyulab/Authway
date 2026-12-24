@@ -31,6 +31,9 @@ type MagicLink struct {
 	// LoginFlow is the login flow the link signs in to. Redeeming the link
 	// completes that flow, so the application receives ordinary OAuth tokens.
 	LoginFlow string `json:"-" gorm:"column:login_flow"`
+	// LinkHost is the host the link opens at: the login domain of the flow's
+	// application when it was sent, "" for the deployment's own screen.
+	LinkHost string `json:"-" gorm:"column:link_host;not null;default:''"`
 	// CodeSealed is the code the email carries alongside the link, sealed with
 	// the at-rest key: typed into the screen that started the sign-in, it does
 	// what the link does, for a reader who opened the mail on another device.

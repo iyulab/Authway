@@ -156,7 +156,7 @@ func TestSendMagicLink_UninvitedAddress_IssuesNoToken(t *testing.T) {
 	f := newFixture(t)
 	email := fmt.Sprintf("stranger-%s@example.com", uuid.New().String()[:8])
 
-	resp, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "")
+	resp, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", "")
 	if err != nil {
 		t.Fatalf("response must not reveal that the address is uninvited, got error: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestMagicLink_InvitedAddress_ProvisionsUser(t *testing.T) {
 	}
 	defer f.db.Exec(`DELETE FROM invitations WHERE id = ?`, inv.ID)
 
-	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if n := f.linkCount(t, email); n != 1 {
@@ -219,7 +219,7 @@ func TestVerifyMagicLink_RevokedInvitation_Denies(t *testing.T) {
 	}
 	defer f.db.Exec(`DELETE FROM invitations WHERE id = ?`, inv.ID)
 
-	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	token := f.lastToken(t)
@@ -249,7 +249,7 @@ func TestSendMagicLink_ExistingUser_IsUnaffected(t *testing.T) {
 	}
 	defer f.db.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
 
-	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if n := f.linkCount(t, email); n != 1 {
@@ -284,11 +284,11 @@ func TestSendMagicLink_RefusedMail_AnswersLikeUninvited(t *testing.T) {
 	stranger := fmt.Sprintf("stranger-%s@example.com", uuid.New().String()[:8])
 	f.sender.refuse = errors.New("mail queue is full")
 
-	got, err := f.svc.SendMagicLink(f.tenant.ID, member, "flow-1", "127.0.0.1", "test", "")
+	got, err := f.svc.SendMagicLink(f.tenant.ID, member, "flow-1", "127.0.0.1", "test", "", "")
 	if err != nil {
 		t.Fatalf("send to member with refused mail: %v — must answer as if sent", err)
 	}
-	want, err := f.svc.SendMagicLink(f.tenant.ID, stranger, "flow-1", "127.0.0.1", "test", "")
+	want, err := f.svc.SendMagicLink(f.tenant.ID, stranger, "flow-1", "127.0.0.1", "test", "", "")
 	if err != nil {
 		t.Fatalf("send to stranger: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestInspectMagicLink_DoesNotConsume(t *testing.T) {
 		t.Fatalf("invite: %v", err)
 	}
 	defer f.db.Exec(`DELETE FROM invitations WHERE id = ?`, inv.ID)
-	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	token := f.lastToken(t)
@@ -354,7 +354,7 @@ func TestVerifyMagicLink_IsSingleUse(t *testing.T) {
 		t.Fatalf("invite: %v", err)
 	}
 	defer f.db.Exec(`DELETE FROM invitations WHERE id = ?`, inv.ID)
-	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	token := f.lastToken(t)
@@ -402,7 +402,7 @@ func TestSendMagicLink_IsWrittenInTheLocaleOfTheRequest(t *testing.T) {
 	}
 	defer f.db.Exec(`DELETE FROM invitations WHERE id = ?`, inv.ID)
 
-	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "ko"); err != nil {
+	if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "ko", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if f.sender.lastLocale != "ko" {
@@ -427,7 +427,7 @@ func TestVerifyMagicLink_LeavesAnAccountItCannotSignInTo(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.db.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
-			if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+			if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			token := f.lastToken(t)
@@ -441,7 +441,7 @@ func TestVerifyMagicLink_LeavesAnAccountItCannotSignInTo(t *testing.T) {
 				t.Errorf("err %v, the address counts as proved: %v", err, err == nil && after.EmailVerified)
 			}
 			f.sender.lastLinkURL = ""
-			if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+			if _, err := f.svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			if f.sender.lastLinkURL != "" {
@@ -474,7 +474,7 @@ func TestVerifyMagicLink_FailsWhenTheProvedAddressCannotBeRecorded(t *testing.T)
 	}
 	svc := NewService(f.db, users, f.invitation, f.sender, zap.NewNop(), "http://localhost:3001", cipher, func(uuid.UUID) string { return "" },
 		func(*user.User) (*user.User, bool, error) { return nil, false, errors.New("database unavailable") })
-	if _, err := svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", ""); err != nil {
+	if _, err := svc.SendMagicLink(f.tenant.ID, email, "flow-1", "127.0.0.1", "test", "", ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if _, _, err := svc.VerifyMagicLink(f.lastToken(t)); err == nil {

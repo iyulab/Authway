@@ -80,11 +80,12 @@ flowchart LR
   reset page there. The host is read from what the server holds (the
   invitation's client, the client the request names, in whose tenant the
   account was found), never from the page, and only while the proof holds
-  when the mail is sent. The invitation or reset remembers it.
+  when the mail is sent. The invitation or reset remembers it. An emailed
+  sign-in link opens at the host its sign-in is at, by the same rule.
 - What stays on the deployment's screen: device codes (a device's client is
   known only once its code is typed there), the error screen for a request that
   names no flow, the other pages a mail link opens (verify an address, an
-  emailed sign-in, an invitation that names no client, a reset asked without
+  invitation that names no client, a reset asked without
   one), and the end of an invitation accepted with a provider, which the
   provider returns to the deployment's screen.
 - Removing a host clears it from the clients that named it.
@@ -117,8 +118,8 @@ flowchart LR
   login screen links to, and the public documents. A proved host is admitted to
   those, from a browser, without cookies — the flow id is the credential, as it
   is from the deployment's own screen, which sends none either.
-- On the accept and reset pages a mail link opened it calls the routes that
-  read and redeem the link's token. A token is redeemed only while its tenant
+- On the accept, reset and emailed sign-in pages a mail link opened it calls
+  the routes that read and redeem the link's token. A token is redeemed only while its tenant
   still proves the host its link was sent to, whoever presents it: the host
   holds the token, so a host whose proof lapsed, or that another tenant took,
   redeems nothing even without a browser. A browser page redeems it only
@@ -153,9 +154,9 @@ stateDiagram-v2
   deployment's and stays closed to the host, so a passkey for the host is made
   on the host's own sign-in screen: once a sign-in there has done every step and
   is accepted, the screen offers to make one before it moves on to the
-  application. Only a sign-in the host's own page finished is offered one: an
-  emailed link opens on the deployment's page and a provider returns through
-  the server, and neither can run a ceremony for the host. The answer carries a single-use offer, valid for minutes and
+  application. Only a sign-in the host's own page finished is offered one: a
+  provider returns through the server, which cannot run a ceremony for the
+  host. The answer carries a single-use offer, valid for minutes and
   bound to that flow, account and host; it is the only thing that lets the page
   make a passkey, and the sign-in does not wait on it. The person may skip; the
   next sign-in at the host offers again.

@@ -71,7 +71,8 @@ var loginScreenPaths = []string{
 }
 
 // mailLinkPaths are the routes the pages a mail link opens call with the
-// link's one-time token: an invitation's accept page and the reset page.
+// link's one-time token: an invitation's accept page, the reset page and the
+// emailed sign-in's.
 // Such a link opens at the login domain of the application it was sent
 // for; the handler then lets a page there redeem only its own tenant's
 // tokens (logindomain.OriginGuard).
@@ -80,6 +81,7 @@ var mailLinkPaths = []string{
 	"/api/v1/invitations/accept",
 	"/api/v1/email/verify-reset-token",
 	"/api/v1/email/reset-password",
+	"/api/v1/magic-links/",
 }
 
 // CORS decides which pages may call the API from a browser:

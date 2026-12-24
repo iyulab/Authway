@@ -15,13 +15,13 @@ design behind it is `dev-docs/login-domains.md`.
 |---|---|
 | Sign-in, consent, and a sign-out the application asks for, for a client that names a proved host | `https://<your host>/…?flow=<id>` |
 | A sign-out that names no client, device codes (the device's client is known only once its code is typed), the error screen of a request that names no flow | The deployment's address |
-| The page an invitation's email links to, when the invitation names a client with a proved host; the page a password reset's email links to, when the reset was asked from that client's sign-in screen | `https://<your host>/invitation/accept?token=…` · `https://<your host>/reset-password?token=…` |
-| The other pages an email links to (verify an address, an emailed sign-in, an invitation that names no client, a reset asked elsewhere), and the last step of an invitation accepted with Google | The deployment's address |
+| The page an invitation's email links to, when the invitation names a client with a proved host; the page a password reset's email links to, when the reset was asked from that client's sign-in screen; the page an emailed sign-in links to | `https://<your host>/invitation/accept?token=…` · `https://<your host>/reset-password?token=…` · `https://<your host>/magic-link?token=…` |
+| The other pages an email links to (verify an address, an invitation that names no client, a reset asked elsewhere), and the last step of an invitation accepted with Google | The deployment's address |
 
 - **Your host has passkeys of its own.** A passkey belongs to the host it was
   made at, so one made on the deployment's screen does not work on yours. Once
-  a person signs in on your host's screen itself (a password, or a code from
-  an emailed sign-in), the screen offers to make a passkey for your host before
+  a person signs in on your host's screen itself (a password, an emailed
+  link or its code), the screen offers to make a passkey for your host before
   going on to your application; from then on it signs them in there. Only an account that has
   a way in of its own is offered one, and such a passkey is never its only way
   in. It stops working if your host's proof lapses, and is deleted when you
@@ -172,8 +172,8 @@ named it open the deployment's screen again.
 | `502 lookup_failed` | The host's DNS could not be read | Try again later |
 | `400 login_domain_not_registered` | A client names a host its tenant has not registered | Register the host first |
 | `403 insufficient_scope` | The caller is not an owner of the tenant — or, for the tenant whose accounts sign in to the console, not an operator | Ask an owner, or an operator |
-| `403 link_lapsed` | An invitation or reset link sent to your host after the host stopped being proved (its record is gone, or another tenant proved it) | Prove the host again, or send a new invitation or reset |
-| `403 origin_not_allowed` | An accept or reset page that is neither at the host the link was sent to nor on the deployment | Open the link from the mail |
+| `403 link_lapsed` | An invitation, reset or sign-in link sent to your host after the host stopped being proved (its record is gone, or another tenant proved it) | Prove the host again, or send a new link |
+| `403 origin_not_allowed` | An accept, reset or emailed sign-in page that is neither at the host the link was sent to nor on the deployment | Open the link from the mail |
 
 ## Other installations
 

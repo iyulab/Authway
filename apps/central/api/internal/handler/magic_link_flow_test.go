@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/logindomain"
 	"authway/apps/central/api/pkg/passwordless"
 	"authway/apps/central/api/pkg/user"
 )
@@ -23,13 +25,14 @@ type fakeLinks struct {
 	sentEmail  string
 	sentFlow   string
 	sentLocale string
+	sentHost   string
 	link       *passwordless.MagicLink
 	user       *user.User
 	redeemed   bool
 }
 
-func (f *fakeLinks) SendMagicLink(tenantID uuid.UUID, email, loginFlow, _, _, locale string) (*passwordless.MagicLinkResponse, error) {
-	f.sentTenant, f.sentEmail, f.sentFlow, f.sentLocale = tenantID, email, loginFlow, locale
+func (f *fakeLinks) SendMagicLink(tenantID uuid.UUID, email, loginFlow, _, _, locale, linkHost string) (*passwordless.MagicLinkResponse, error) {
+	f.sentTenant, f.sentEmail, f.sentFlow, f.sentLocale, f.sentHost = tenantID, email, loginFlow, locale, linkHost
 	return &passwordless.MagicLinkResponse{}, nil
 }
 
@@ -186,4 +189,64 @@ func TestMagicLink_SendCarriesTheLanguageOfTheRequest(t *testing.T) {
 			t.Errorf("Accept-Language %q: link sent in %q, want %q", header, links.sentLocale, want)
 		}
 	}
+}
+
+// A sign-in link asked from an application with a proved login domain opens at
+// that host, and is redeemed only there or on the deployment's own pages, and
+// only while the host is proved; a page that may not use it does not spend it.
+func TestMagicLink_OpensAtTheLoginDomain(t *testing.T) {
+	const host = "login.acme.test"
+	u := buildTestUser(t, "unused", false)
+	cl := &client.Client{Active: true, ID: uuid.New(), TenantID: u.TenantID, ClientID: testClientID, LoginDomain: host, EnabledAuthProviders: []string{"magic_link"}}
+	hydraClient, _ := newTestHydraServer(t)
+	auth := NewAuthHandler(newFakeUserService(u), newFakeClientService(cl), fakeClaimsService{}, &fakeMFAService{}, hydraClient, zap.NewNop(), nil, newTestRedisClient(t), allowedSignInMethods{}, SignInPolicy{})
+	auth.OpensScreensAt(provedHosts{host: u.TenantID})
+	links := &fakeLinks{
+		link: &passwordless.MagicLink{Email: u.Email, TenantID: u.TenantID, LoginFlow: "flow-1=", LinkHost: host, ExpiresAt: time.Now().Add(time.Minute)},
+		user: u,
+	}
+	guard := &answeringGuard{}
+	h := NewMagicLinkFlowHandler(auth, links).ChecksLinksWith(guard)
+	app := fiber.New()
+	app.Post("/login-flows/:flow/magic-link", h.Send)
+	app.Post("/magic-links/inspect", h.Inspect)
+	app.Post("/magic-links/redeem", h.Redeem)
+	post := func(path, body string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "https://"+host)
+		res, err := app.Test(req, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode
+	}
+
+	if status := post("/login-flows/flow-1=/magic-link", `{"email":"a@example.com"}`); status != 200 || links.sentHost != host {
+		t.Fatalf("send: status %d, link host %q", status, links.sentHost)
+	}
+	guard.answer = logindomain.ErrLinkLapsed
+	if status := post("/magic-links/inspect", `{"token":"tok"}`); status != 403 {
+		t.Errorf("inspect after the host lapsed: %d", status)
+	}
+	if status := post("/magic-links/redeem", `{"token":"tok"}`); status != 403 || links.redeemed {
+		t.Errorf("redeem after the host lapsed: %d, used up %v", status, links.redeemed)
+	}
+	guard.answer = nil
+	if status := post("/magic-links/redeem", `{"token":"tok"}`); status != 200 {
+		t.Errorf("redeem at the host: %d", status)
+	}
+	if guard.host != host || guard.origin != "https://"+host {
+		t.Errorf("the guard was asked about %q from %q", guard.host, guard.origin)
+	}
+}
+
+type answeringGuard struct {
+	answer       error
+	host, origin string
+}
+
+func (g *answeringGuard) Check(_ context.Context, _ uuid.UUID, host, origin, _ string) error {
+	g.host, g.origin = host, origin
+	return g.answer
 }

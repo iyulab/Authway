@@ -415,7 +415,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	}
 	authHandler.AcceptsTickets(signInTickets, tenantService.AutomationAccounts, passkeyCount)
 	authHandler.OpensScreensAt(loginDomains)
-	// A mail link of an invitation or a reset asked from an application with
+	// A mail link of an invitation, a sign-in or a reset asked from an application with
 	// a proved login domain opens at that host. Its token is redeemed only
 	// while the tenant still proves the host, from a page there or on the
 	// deployment's own origins.
@@ -581,7 +581,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Emailed sign-in links: sent from the login screen, redeemed from the
 	// link's landing page in the same browser.
-	magicLinkHandler := handler.NewMagicLinkFlowHandler(authHandler, newFeatureServices.PasswordlessService)
+	magicLinkHandler := handler.NewMagicLinkFlowHandler(authHandler, newFeatureServices.PasswordlessService).ChecksLinksWith(mailLinks)
 	v1.Post("/login-flows/:flow/magic-link", ratelimitmw.MagicLinkRateLimit(signInState), magicLinkHandler.Send)
 	v1.Post("/login-flows/:flow/address-proof", mailLimit, emailHandler.SendAddressProof)
 	v1.Post("/magic-links/inspect", magicLinkHandler.Inspect)

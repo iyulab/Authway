@@ -51,8 +51,13 @@
 - **The system tenant may have login domains** — the tenant whose accounts sign
   in to the console was refused them (`403 not_allowed`), although an
   organization may use the same accounts for its own applications. An operator
-  or the admin key registers, proves and removes them; the console and the
-  account screen stay on the deployment's own screen.
+  or the admin key registers, proves and removes them; the account screen
+  stays on the deployment's own, and so does a console served nowhere else.
+- **An emailed sign-in link opens at the login domain** — it opened on the
+  deployment's screen even when the sign-in had begun at the client's own host.
+  It now opens at that host while its proof holds, and is redeemed only while it
+  does (`403 link_lapsed`). A login screen of your own copy at the host needs the
+  `/magic-link` page, which the login UI has.
 
 ### Fixed
 

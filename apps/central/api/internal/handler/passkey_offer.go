@@ -101,8 +101,8 @@ func (h *AuthHandler) OffersHostPasskeys(offers *PasskeyOfferStore, list func(uu
 // flow may be offered a passkey for the host its screen is at, and records the
 // offer. "" when it may not: passkeys are not set up, the flow's client does
 // not offer them or its screen is not at a proved login domain, the request
-// did not come from the host's own page (an emailed link opens on the
-// deployment's, where no ceremony for the host can run), the person came in by
+// did not come from the host's own page (no ceremony for the host can run
+// anywhere else), the person came in by
 // a ticket or has no way in of their own, or already has a passkey for the
 // host.
 func (h *AuthHandler) hostPasskeyOffer(c *fiber.Ctx, flow string, u *user.User, method signInMethod, redirectTo string) string {
