@@ -3,7 +3,7 @@
 **Question:** how does a program that builds or tests an application — a coding
 agent, a pipeline — get accounts, sign-ins and access tokens on a production
 installation without a person at every step, and without the administration key?
-**Level:** L3 · **Baseline:** `a343216` (`apps/central/api`) · **Source:** this page; behavior is pinned by the conformance
+**Level:** L3 · **Baseline:** `f994a39` (`apps/central/api`) · **Source:** this page; behavior is pinned by the conformance
 scenarios for agent access and ticket exchange, and the contract is
 `packages/contract/openapi.yaml`
 
