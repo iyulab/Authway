@@ -98,6 +98,7 @@ func resolveAccount(users accounts, gate InvitationGate, logger *zap.Logger, ten
 		return nil, ErrEmailNotVerified
 	}
 
+	joined := false
 	account, err := users.GetByEmailAndTenant(tenantID, id.Email)
 	switch {
 	case err == nil:
@@ -133,6 +134,7 @@ func resolveAccount(users accounts, gate InvitationGate, logger *zap.Logger, ten
 		if err != nil {
 			return nil, fmt.Errorf("failed to create user: %w", err)
 		}
+		joined = true
 		logger.Info("Created an account from a social sign-in",
 			zap.String("provider", id.Provider), zap.String("user_id", account.ID.String()), zap.String("tenant_id", tenantID.String()))
 	default:
@@ -157,6 +159,13 @@ func resolveAccount(users accounts, gate InvitationGate, logger *zap.Logger, ten
 	}
 	account.EmailVerified = true
 	account.NoteLinked(id.Provider, id.Subject)
+
+	if joined {
+		// The person is in either way; an invitation left open only expires later.
+		if err := gate.Joined(tenantID, account.ID, id.Email); err != nil {
+			logger.Error("An invitation stays open after its person joined", zap.String("user_id", account.ID.String()), zap.Error(err))
+		}
+	}
 
 	if id.Picture != "" && account.AvatarURL == nil {
 		if _, err := users.Update(account.ID, &user.UpdateUserRequest{AvatarURL: &id.Picture}); err != nil {

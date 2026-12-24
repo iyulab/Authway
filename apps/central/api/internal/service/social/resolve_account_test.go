@@ -212,12 +212,29 @@ func TestResolveAccount(t *testing.T) {
 
 	t.Run("an invited address gets a linked, verified account", func(t *testing.T) {
 		accounts := newFakeAccounts()
-		got, err := resolveAccount(accounts, &stubGate{answer: invitation.Admitted}, zap.NewNop(), tenantID, verified)
+		gate := &stubGate{answer: invitation.Admitted}
+		got, err := resolveAccount(accounts, gate, zap.NewNop(), tenantID, verified)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got.SubjectAt("google") != "g-1" || !got.EmailVerified || got.Name == nil || *got.Name != "Vic" {
 			t.Errorf("created %+v, want it linked, verified and named", got)
+		}
+		if len(gate.joined) != 1 || gate.joined[0] != got.ID {
+			t.Errorf("invitations closed for %v, want for the new account", gate.joined)
+		}
+		if _, err := resolveAccount(accounts, gate, zap.NewNop(), tenantID, verified); err != nil || len(gate.joined) != 1 {
+			t.Errorf("a later sign-in: %v, closed for %v; want nothing closed again", err, gate.joined)
+		}
+	})
+
+	t.Run("a sign-in that accepts its invitation afterwards finds it open", func(t *testing.T) {
+		gate := &stubGate{answer: invitation.Admitted}
+		if _, err := resolveAccount(newFakeAccounts(), leavesOpen{gate}, zap.NewNop(), tenantID, verified); err != nil {
+			t.Fatal(err)
+		}
+		if len(gate.joined) != 0 {
+			t.Error("the invitation was closed before the caller could accept it")
 		}
 	})
 

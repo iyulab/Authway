@@ -14,6 +14,12 @@ type stubGate struct {
 	answer invitation.Admission
 	err    error
 	calls  int
+	joined []uuid.UUID
+}
+
+func (s *stubGate) Joined(_, userID uuid.UUID, _ string) error {
+	s.joined = append(s.joined, userID)
+	return nil
 }
 
 func (s *stubGate) Admits(uuid.UUID, string) (invitation.Admission, error) {

@@ -34,6 +34,25 @@ describe.skipIf(!(await provider.offers('magic_link')))('sign-in with an emailed
     if (outcome.kind === 'code') subjects.add(outcome.sub)
   })
 
+  // An invited person need not open the invitation: their address is what was
+  // invited. Once they are in, nobody is told they are still awaited.
+  it('lets an invited person in without the invitation, which is then accepted', async () => {
+    const email = `conformance-${randomToken(6).toLowerCase()}@example.test`
+    const created = await provider.admin('/api/v1/invitations', { method: 'POST', body: JSON.stringify({ email }) })
+    expect(created.status, await created.clone().text()).toBe(201)
+
+    const outcome = await provider.continueWithMagicLink(await provider.startLogin(client), email)
+    expect(outcome.kind, JSON.stringify(outcome)).toBe('code')
+    if (outcome.kind === 'code') subjects.add(outcome.sub)
+
+    const listed = async (status: string) => {
+      const res = await provider.admin(`/api/v1/invitations?status=${status}&limit=100`)
+      return ((await res.json()) as { invitations: { email: string }[] }).invitations.some((i) => i.email === email)
+    }
+    expect(await listed('accepted')).toBe(true)
+    expect(await listed('pending')).toBe(false)
+  })
+
   // A request that may send mail must not tell a caller whether the address
   // belongs to anyone: a registered address and an unknown one get the same
   // status and the same body.

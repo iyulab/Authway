@@ -62,6 +62,9 @@ type Service interface {
 	// (Gate.Admits). Auto-provisioning paths (magic link, social login) use it
 	// to enforce the onboarding policy.
 	Admits(tenantID uuid.UUID, email string) (Admission, error)
+	// Joined closes the open invitations of an address whose account such a
+	// path just made (Gate.Joined).
+	Joined(tenantID, userID uuid.UUID, email string) error
 	GetByToken(token string) (*Invitation, error)
 	// AcceptInvitedUser accepts the pending invitation id for a user who has
 	// shown, by a provider that verified it, that they hold the address it was
@@ -377,6 +380,10 @@ func (s *service) PasswordMinLength(tenantID uuid.UUID) int {
 // whichever way a caller reaches it.
 func (s *service) Admits(tenantID uuid.UUID, email string) (Admission, error) {
 	return NewGate(s.db).Admits(tenantID, email)
+}
+
+func (s *service) Joined(tenantID, userID uuid.UUID, email string) error {
+	return NewGate(s.db).Joined(tenantID, userID, email)
 }
 
 func (s *service) GetByToken(token string) (*Invitation, error) {

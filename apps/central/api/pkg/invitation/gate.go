@@ -72,6 +72,21 @@ func (g *Gate) Admits(tenantID uuid.UUID, email string) (Admission, error) {
 	return NotAdmitted, nil
 }
 
+// Joined closes the open invitations of an address whose account was just made
+// without one being accepted: the person came in by a mailed sign-in link or a
+// provider. What the invitation was for has happened, so it is accepted, by them.
+// None open is no error.
+func (g *Gate) Joined(tenantID, userID uuid.UUID, email string) error {
+	now := time.Now()
+	err := g.db.Model(&Invitation{}).
+		Where("tenant_id = ? AND email = ? AND status = ? AND expires_at > ?", tenantID, emailaddr.Normalize(email), StatusPending, now).
+		Updates(map[string]any{"status": StatusAccepted, "accepted_at": now, "accepted_user_id": userID}).Error
+	if err != nil {
+		return fmt.Errorf("failed to close the invitations of a new member: %w", err)
+	}
+	return nil
+}
+
 // settings reads the tenant's settings directly — Gate depends on nothing but
 // a database read (see the type doc above), and a tenant lookup by ID is the
 // same shape of dependency HasValidInvitation already has. A tenant that is

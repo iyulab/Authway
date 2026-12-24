@@ -24,7 +24,16 @@ import (
 // Satisfied by invitation.Service and invitation.Gate.
 type InvitationGate interface {
 	Admits(tenantID uuid.UUID, email string) (invitation.Admission, error)
+	// Joined closes the open invitations of an address whose account was made.
+	Joined(tenantID, userID uuid.UUID, email string) error
 }
+
+// leavesOpen is the gate of a sign-in that accepts an invitation by itself
+// afterwards (HandleCallbackForInvitation's caller): an invitation is accepted
+// once, so it must not be closed on the way there.
+type leavesOpen struct{ InvitationGate }
+
+func (leavesOpen) Joined(uuid.UUID, uuid.UUID, string) error { return nil }
 
 // admits says what a social sign-in without an account comes to. It fails
 // closed on a missing gate or a lookup error: the safe answer to "is this

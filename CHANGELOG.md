@@ -178,6 +178,11 @@
 
 ### Fixed
 
+- **An invited person who comes in another way has accepted** — someone invited
+  who signed in with an emailed link or a provider, without opening the
+  invitation, got their account while the invitation stayed `pending` until it
+  expired. It is now `accepted`, by them.
+
 - **A session ends on the server too** — the authorization server leaves the
   end of a session to the browser, which drops its cookie; a copy of the cookie
   went on signing in after the tenant's `session_timeout`, for up to 30 days.

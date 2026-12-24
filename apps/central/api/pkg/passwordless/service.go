@@ -41,6 +41,8 @@ type EmailSender interface {
 // an attacker-chosen tenant has no matching invitation.
 type InvitationGate interface {
 	Admits(tenantID uuid.UUID, email string) (invitation.Admission, error)
+	// Joined closes the open invitations of an address whose account was made.
+	Joined(tenantID, userID uuid.UUID, email string) error
 }
 
 // ErrAwaitsApproval is returned, with the link, by a verification that proved the
@@ -382,6 +384,10 @@ func (s *service) signIn(magicLink *MagicLink) (*MagicLink, *user.User, error) {
 		}
 		if err := s.markEmailVerified(u); err != nil {
 			return nil, nil, err
+		}
+		// The person is in either way; an invitation left open only expires later.
+		if err := s.invitations.Joined(magicLink.TenantID, u.ID, magicLink.Email); err != nil {
+			s.logger.Error("An invitation stays open after its person joined", zap.String("user_id", u.ID.String()), zap.Error(err))
 		}
 		s.logger.Info("Created user via magic link", zap.String("user_id", u.ID.String()), zap.String("email", u.Email))
 	} else {

@@ -293,7 +293,11 @@ func (g *GoogleService) HandleCallbackForInvitation(ctx context.Context, code, s
 	if account, err := g.userService.GetByEmailAndTenant(tenantID, identity.Email); err == nil && !account.Active {
 		return nil, user.RefusedAt(account.ID, ErrInvitationAccountSuspended)
 	}
-	return resolveAccount(g.userService, g.invitations, g.logger, tenantID, identity)
+	gate := g.invitations
+	if gate != nil {
+		gate = leavesOpen{gate}
+	}
+	return resolveAccount(g.userService, gate, g.logger, tenantID, identity)
 }
 
 // ReadIdentity exchanges the code and reads who Google says signed in, with
