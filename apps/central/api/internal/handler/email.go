@@ -56,6 +56,7 @@ type EmailHandler struct {
 	links       LinkGuard
 	// addressProofs: see ProvesAddressesFor.
 	addressProofs *addressProofs
+	ways          *user.AddressProofs
 }
 
 // NewEmailHandler creates a new email handler
@@ -483,9 +484,17 @@ func (h *EmailHandler) ResetPassword(c *fiber.Ctx) error {
 
 	// The reset link reached the account's address: using it proves the
 	// address as a verification mail would.
+	// It is also the first proof: what was added to the account before may be
+	// someone else's, so sessions end first and the other ways in go. If that
+	// fails the link stays unused and the person can repeat the reset.
 	if resetUser != nil && !resetUser.EmailVerified {
-		if err := h.userSvc.UpdateEmailVerified(reset.UserID, true); err != nil {
-			h.logger.Error("Failed to mark the address verified after a password reset", zap.Error(err))
+		err := h.endSessions(reset.UserID)
+		if err == nil {
+			err = h.ways.ClaimByReset(reset.UserID)
+		}
+		if err != nil {
+			h.logger.Error("Failed to hand the account to its mailbox after a password reset", zap.String("user_id", reset.UserID.String()), zap.Error(err))
+			return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "The reset could not be finished. Open the link again.")
 		}
 	}
 

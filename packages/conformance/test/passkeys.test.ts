@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Authenticator } from '../src/authenticator.js'
 import { loadConfig } from '../src/config.js'
 import { conform } from '../src/contract.js'
+import { waitForLink } from '../src/mail.js'
 import { PasskeyDevice } from '../src/passkey.js'
 import { randomToken } from '../src/pkce.js'
 import { Provider, type LoginOutcome, type TestClient, type TestUser } from '../src/provider.js'
@@ -307,6 +308,41 @@ describe('passkeys', () => {
       if (copied.kind === 'rejected') expect(copied.status).toBe(401)
     } finally {
       await call(accountToken, 'DELETE', `/${registered.id}`)
+    }
+  })
+
+  // An administrator can make an account before anyone has proved its address,
+  // and whoever is let into it can add a passkey. When the mailbox then resets
+  // the password, the account is its owner's alone.
+  it('does not outlive the first proof of the account’s address', async (ctx) => {
+    if (!offered) ctx.skip()
+    const email = `conformance-${randomToken(6)}@example.test`
+    const made = await provider.admin('/api/v1/users', { method: 'POST', body: JSON.stringify({ email, name: 'Unproved' }) })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const { id } = ((await made.json()) as { user: { id: string } }).user
+    try {
+      const issued = await provider.admin(`/api/v1/users/${id}/sign-in-tickets`, { method: 'POST', body: JSON.stringify({ client_id: account.clientId }) })
+      expect(issued.status, await issued.clone().text()).toBe(201)
+      const { ticket } = (await issued.json()) as { ticket: string }
+      const before = await provider.continueWithTicket(await provider.startLogin(account), ticket)
+      if (before.kind !== 'code') throw new Error(`The ticket did not sign in: ${JSON.stringify(before)}`)
+      await register(new PasskeyDevice(origin), before.tokens.access_token)
+
+      const post = (path: string, body: unknown) =>
+        fetch(`${config.api}/api/v1/email${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      expect((await post('/forgot-password', { email })).status).toBe(200)
+      const link = await waitForLink(config.mailApi, email, '/reset-password')
+      const password = `Cf-${randomToken(12)}`
+      expect((await post('/reset-password', { token: link.searchParams.get('token'), new_password: password })).status).toBe(200)
+
+      // The token from before is dead, and the passkey with it.
+      expect((await fetch(`${config.api}/api/v1/users/passkeys`, { headers: { Authorization: `Bearer ${before.tokens.access_token}` } })).status).toBe(401)
+      const after = await provider.login(account, { email, password })
+      if (after.kind !== 'code') throw new Error(`The new password did not sign in: ${JSON.stringify(after)}`)
+      expect(after.sub).toBe(id)
+      expect(await (await call(after.tokens.access_token, 'GET', '')).json()).toEqual({ passkeys: [] })
+    } finally {
+      await provider.deleteUser(id)
     }
   })
 

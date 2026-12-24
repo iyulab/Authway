@@ -547,7 +547,10 @@ export interface paths {
          *     link is used the same sign-in is continued by starting the provider
          *     again (`…/social/{provider}`), and the provider account is then linked.
          *     `next: form` means the address has been proved meanwhile. A flow that
-         *     waits for no address is `400 invalid_flow`.
+         *     waits for no address is `400 invalid_flow`. Sessions open on the
+         *     account end before the mail goes. An account that already signs in with
+         *     a passkey or a provider account is `409 account_in_use`: its person
+         *     signs in that way and connects the provider from the account screen.
          */
         post: operations["sendAddressProof"];
         delete?: never;
@@ -4907,6 +4910,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             410: components["responses"]["Error"];
             429: components["responses"]["TooManyRequests"];
         };

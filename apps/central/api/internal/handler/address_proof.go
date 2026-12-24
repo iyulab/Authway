@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"strings"
 	"time"
@@ -71,9 +72,22 @@ func (s *SocialHandler) askForAddressProof(c *fiber.Ctx, provider, flow string, 
 // ProvesAddressesFor lets the handler mail the account a provider sign-in is
 // waiting for (SendAddressProof). store is the one the social handler keeps
 // its state in.
-func (h *EmailHandler) ProvesAddressesFor(store ephemeral.Store) *EmailHandler {
-	h.addressProofs = &addressProofs{store}
+// ways says what else signs in to an account, and clears it when a reset is the
+// first proof of the address.
+func (h *EmailHandler) ProvesAddressesFor(store ephemeral.Store, ways *user.AddressProofs) *EmailHandler {
+	h.addressProofs, h.ways = &addressProofs{store}, ways
 	return h
+}
+
+// endSessions ends every session of the account. Applications that could not
+// be told are logged: the sessions ended all the same.
+func (h *EmailHandler) endSessions(account uuid.UUID) error {
+	err := h.hydraClient.RevokeUserSessions(account.String())
+	if errors.Is(err, hydra.ErrApplicationsNotNotified) {
+		h.logger.Warn("Ended an account's sessions, but not every application was told", zap.String("user_id", account.String()), zap.Error(err))
+		return nil
+	}
+	return err
 }
 
 // SendAddressProof mails the account the flow's provider sign-in led to a link
@@ -83,7 +97,10 @@ func (h *EmailHandler) ProvesAddressesFor(store ephemeral.Store) *EmailHandler {
 // a verification link. Whoever set that password did so before anyone proved
 // the address, so it may not be the mailbox's owner: the reset proves the
 // address and replaces the password, where a verification alone would leave
-// them a way into the account.
+// them a way into the account (ResetPassword removes what else was added). An
+// account that signs in with a passkey or a provider account is mailed nothing:
+// someone uses it already. Sessions open on the account end before the mail
+// goes, so that none can add a way in while the link is on its way.
 //
 // POST /api/v1/login-flows/:flow/address-proof
 func (h *EmailHandler) SendAddressProof(c *fiber.Ctx) error {
@@ -110,6 +127,18 @@ func (h *EmailHandler) SendAddressProof(c *fiber.Ctx) error {
 	// Proved meanwhile, in another tab or by an earlier mail: go on.
 	if u.EmailVerified {
 		return c.JSON(fiber.Map{"next": "form"})
+	}
+	inUse, err := h.ways.InUse(u.ID)
+	if err != nil {
+		h.logger.Error("Failed to read how an account signs in", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "The mail could not be sent. Try again shortly.")
+	}
+	if inUse {
+		return apierror.Refuse(c, fiber.StatusConflict, "account_in_use", "This account already signs in another way. Sign in that way, then connect the provider from the account screen.")
+	}
+	if err := h.endSessions(u.ID); err != nil {
+		h.logger.Error("Failed to end an account's sessions before proving its address", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusBadGateway, "authorization_server_unavailable", "The authorization server is unavailable. Try again shortly.")
 	}
 	kind, send := "verification", h.sendVerification
 	if u.PasswordHash != "" {

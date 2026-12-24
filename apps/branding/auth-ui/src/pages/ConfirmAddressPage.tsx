@@ -33,6 +33,8 @@ const ConfirmAddressPage: React.FC = () => {
         setNotice(t('auth:confirmAddress.proved'))
       } else if (answer.code === 'invalid_flow' || answer.code === 'flow_expired') {
         setEnded(true)
+      } else if (answer.code === 'account_in_use') {
+        setError(t('auth:confirmAddress.inUse'))
       } else if (answer.code === 'too_many_requests') {
         setError(t('auth:confirmAddress.tooMany'))
       } else {

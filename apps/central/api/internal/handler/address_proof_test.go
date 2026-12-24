@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/internal/service/social"
@@ -49,6 +51,12 @@ func loginEngine(t *testing.T) *hydra.Client {
 			_, _ = w.Write([]byte(`{"redirect_to":"https://app.example.com/callback?error=access_denied"}`))
 		case r.Method == http.MethodGet && r.URL.Query().Get("login_challenge") == "flow-1", r.Method == http.MethodGet && r.URL.Query().Get("challenge") == "flow-1":
 			_, _ = w.Write([]byte(`{"challenge":"flow-1","client":{"client_id":"app"}}`))
+		case strings.Contains(r.URL.Path, "/sessions"):
+			if r.Method == http.MethodGet {
+				_, _ = w.Write([]byte(`[]`))
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -103,6 +111,56 @@ func TestFailedSocialSignIn_AsksForTheAddressProofOnlyWhereItHelps(t *testing.T)
 	}
 }
 
+// link connects a provider account, as a person inside the account would.
+func link(t *testing.T, db *gorm.DB, u *user.User) {
+	t.Helper()
+	if err := db.Exec(`INSERT INTO user_identities (id, tenant_id, user_id, provider, subject) VALUES (?, ?, ?, 'google', ?)`,
+		uuid.New(), u.TenantID, u.ID, uuid.NewString()).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A reset that is the first proof of the address leaves whoever used the
+// account before no way back in; one for an address already proved takes
+// nothing from its owner.
+func TestResetPassword_FirstProofRemovesWhatWasAddedBefore(t *testing.T) {
+	for name, proved := range map[string]bool{"first proof": false, "already proved": true} {
+		t.Run(name, func(t *testing.T) {
+			db, u, users, repo := resetFixture(t)
+			link(t, db, u)
+			if err := db.Exec(`UPDATE users SET email_verified = ? WHERE id = ?`, proved, u.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			reset, err := repo.CreatePasswordReset(u.ID, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ways := user.NewAddressProofs(db)
+			h := (&EmailHandler{emailRepo: repo, userSvc: users, hydraClient: loginEngine(t), validator: validator.New(), logger: zap.NewNop()}).ProvesAddressesFor(newTestRedisClient(t), ways)
+			req := httptest.NewRequest("POST", "/api/v1/email/reset-password", strings.NewReader(`{"token":"`+reset.Token+`","new_password":"a new password 22"}`))
+			req.Header.Set("Content-Type", "application/json")
+			res, err := emailApp(h).Test(req, -1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if raw, _ := io.ReadAll(res.Body); res.StatusCode != 200 {
+				t.Fatalf("status %d %s", res.StatusCode, raw)
+			}
+			after, err := users.GetByID(u.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept, err := ways.InUse(u.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !after.EmailVerified || kept != proved {
+				t.Errorf("verified %v, provider account kept %v; want verified and kept %v", after.EmailVerified, kept, proved)
+			}
+		})
+	}
+}
+
 // The mail goes to the account the flow led to and to no other: a flow that
 // waits for none sends nothing. An account with a password is mailed a reset,
 // since whoever set the password had not proved the address.
@@ -113,6 +171,13 @@ func TestSendAddressProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, bare.ID) })
+
+	inUse, err := users.Create(withPassword.TenantID, &user.CreateUserRequest{Email: "used-" + uuid.NewString()[:8] + "@example.com", Name: "Used"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, inUse.ID) })
+	link(t, db, inUse)
 
 	for name, tc := range map[string]struct {
 		account  *user.User
@@ -126,6 +191,7 @@ func TestSendAddressProof(t *testing.T) {
 		"a password":               {account: withPassword, flow: "flow-1", status: 200, answer: map[string]any{"next": "email_sent", "mail": "password_reset"}, mail: []string{"password_reset to " + withPassword.Email}},
 		"a flow waiting for none":  {flow: "flow-1", status: 400},
 		"an unknown flow":          {account: bare, flow: "flow-2", status: 400},
+		"someone signs in already":  {account: inUse, flow: "flow-1", status: 409},
 		"an address proved by now": {account: bare, flow: "flow-1", verified: true, status: 200, answer: map[string]any{"next": "form"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -139,7 +205,7 @@ func TestSendAddressProof(t *testing.T) {
 				}
 			}
 			h := (&EmailHandler{emailRepo: repo, emailSvc: mailer, userSvc: users, hydraClient: loginEngine(t), logger: zap.NewNop(), frontendURL: testFrontendURL,
-				clientSvc: newFakeClientService(&client.Client{ClientID: "app", TenantID: withPassword.TenantID})}).ProvesAddressesFor(store)
+				clientSvc: newFakeClientService(&client.Client{ClientID: "app", TenantID: withPassword.TenantID})}).ProvesAddressesFor(store, user.NewAddressProofs(db))
 			app := fiber.New()
 			app.Post("/login-flows/:flow/address-proof", h.SendAddressProof)
 			res, err := app.Test(httptest.NewRequest("POST", "/login-flows/"+tc.flow+"/address-proof", nil), int(20*time.Second/time.Millisecond))

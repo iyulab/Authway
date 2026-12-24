@@ -68,7 +68,11 @@ was used.
    a link sent to the account the flow led to, never to an address or an account
    the caller names, and the same sign-in then goes on. An account that already
    has a password is sent a reset rather than a verification, because whoever
-   set that password had not proved the address. Otherwise the person signs in to
+   set that password had not proved the address. Whoever used an account before
+   its mailbox proved it may be someone else, so nothing of theirs stays: its
+   sessions end before the mail goes, and a reset that is the first proof
+   removes the passkeys and provider accounts added until then. An account that
+   signs in with either is not offered the mail. Otherwise the person signs in to
    the account first and adds the provider account from the account screen. A
    suspended account is refused before anything is linked to it.
 4. **A token an application holds is not the person.** A way to sign in that the

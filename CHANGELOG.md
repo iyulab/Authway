@@ -9,6 +9,8 @@
   (`/confirm-address`, `POST /api/v1/login-flows/{flow}/address-proof`), and
   the person continues the same sign-in. An account that already has a password
   is sent a password reset, since whoever set it had not proved the address.
+  Sessions open on the account end first. An account that already signs in with
+  a passkey or another provider account is not offered this.
   A login screen of your own needs the `/confirm-address` page.
   `docs/FEATURES.md` says how to count the accounts it can concern.
 
@@ -22,6 +24,10 @@
 
 ### Fixed
 
+- **A password reset that first proves an address hands the account over
+  whole** — passkeys and provider accounts added before anyone had proved the
+  address stayed after the reset, and with them whoever had added them. They
+  are removed now; a reset for an address already proved removes nothing.
 - **An outage of the authorization server is not a refused token** — when a
   bearer token could not be checked, the administration API and the account API
   answered `401 unauthorized`, which tells a caller to throw the credential

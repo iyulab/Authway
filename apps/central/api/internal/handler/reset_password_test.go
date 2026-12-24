@@ -48,7 +48,7 @@ func TestResetPassword_ProvesTheAddressAndHoldsThePasswordToTheRule(t *testing.T
 	t.Cleanup(authorizationServer.Close)
 	repo := email.NewRepository(db)
 	h := &EmailHandler{
-		emailRepo: repo, userSvc: users, clientSvc: newFakeClientService(), hydraClient: hydra.NewClient(authorizationServer.URL),
+		emailRepo: repo, userSvc: users, clientSvc: newFakeClientService(), hydraClient: hydra.NewClient(authorizationServer.URL), ways: user.NewAddressProofs(db),
 		validator: validator.New(), logger: zap.NewNop(),
 	}
 	app := emailApp(h)
