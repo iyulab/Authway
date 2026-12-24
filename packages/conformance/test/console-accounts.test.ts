@@ -220,6 +220,28 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('console accounts: a s
     expect(await code(removed)).toBe('system_client')
   })
 
+  it('returns a console sign-in to the address it began at', async (ctx) => {
+    if (!config.consoleUrl || config.otherConsoleUrls.length === 0) return ctx.skip()
+    const entryFrom = async (origin: string) => {
+      const res = await fetch(`${config.api}/api/v1/console/entry`, { headers: { Origin: origin } })
+      await conform('GET', '/api/v1/console/entry', res.clone())
+      expect(res.status, await res.clone().text()).toBe(200)
+      return (await res.json()) as { client_id: string; redirect_uri: string; scope: string }
+    }
+    const first = await entryFrom(new URL(config.consoleUrl).origin)
+    expect(first.redirect_uri).toBe(`${config.consoleUrl}/callback`)
+    await put({ user_id: sub, tenant_id: administered, role: 'admin' })
+    for (const address of config.otherConsoleUrls) {
+      const there = await entryFrom(new URL(address).origin)
+      expect(there).toMatchObject({ client_id: first.client_id, redirect_uri: `${address}/callback` })
+      const signedIn = await system.login({ id: '', clientId: there.client_id, redirectUri: there.redirect_uri }, user, { scopes: there.scope.split(' ') })
+      if (signedIn.kind !== 'code') throw new Error(`console sign-in at ${address} stopped at ${signedIn.kind}`)
+      expect((await asAccount(signedIn.tokens.access_token, '/api/v1/console/me')).status).toBe(200)
+    }
+    // An address that is not the console's gets the first one, never its own.
+    expect((await entryFrom('https://elsewhere.example')).redirect_uri).toBe(first.redirect_uri)
+  })
+
   it('holds the routes a service credential may also call to the same scope', async () => {
     await put({ user_id: sub, tenant_id: administered, role: 'admin' })
     const member = await provider.inviteAndAccept()

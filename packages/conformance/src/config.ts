@@ -39,6 +39,8 @@ export interface ConformanceConfig {
    * the provider is expected to offer no console sign-in.
    */
   consoleUrl?: string
+  /** Further addresses the console is served at, which the same sign-in returns to. */
+  otherConsoleUrls: string[]
   /**
    * Where the suite serves a stand-in range service (the Pwned Passwords range
    * API's shape), e.g. `http://localhost:9913`. A provider that checks passwords
@@ -65,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ConformanceCon
     )
   }
   const trim = (v: string) => v.replace(/\/+$/, '')
+  const consoleUrls = (env.CONFORMANCE_CONSOLE_URL ?? '').split(',').map((v) => trim(v.trim())).filter(Boolean)
   return {
     issuer: trim(env[REQUIRED.issuer]!),
     api: trim(env[REQUIRED.api]!),
@@ -74,7 +77,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ConformanceCon
     callbackHost: env.CONFORMANCE_CALLBACK_HOST || 'localhost',
     idpStandIn: env.CONFORMANCE_IDP_STANDIN ? trim(env.CONFORMANCE_IDP_STANDIN) : undefined,
     idpStandInAs: env.CONFORMANCE_IDP_STANDIN_AS || 'google',
-    consoleUrl: env.CONFORMANCE_CONSOLE_URL ? trim(env.CONFORMANCE_CONSOLE_URL) : undefined,
+    consoleUrl: consoleUrls[0],
+    otherConsoleUrls: consoleUrls.slice(1),
     breachedPasswordRange: env.CONFORMANCE_BREACHED_PASSWORD_RANGE ? trim(env.CONFORMANCE_BREACHED_PASSWORD_RANGE) : undefined,
   }
 }
