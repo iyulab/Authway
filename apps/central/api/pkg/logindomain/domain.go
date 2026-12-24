@@ -57,6 +57,9 @@ type View struct {
 	RecordType string     `json:"record_type"`
 	RecordData string     `json:"record_value"`
 	CreatedAt  time.Time  `json:"created_at"`
+	// Hosting is absent for a host not proved, and in a deployment that does
+	// not serve its tenants' hosts itself.
+	Hosting *HostingView `json:"hosting,omitempty"`
 }
 
 // ViewOf describes d to its administrator.
@@ -93,6 +96,8 @@ type Store struct {
 	resolver TXTResolver
 	reserved map[string]bool
 	now      func() time.Time
+	// hosting is nil unless the deployment serves its tenants' hosts itself.
+	hosting *Hosting
 }
 
 // NewStore returns a Store. reserved are the deployment's own hosts (its
@@ -162,6 +167,13 @@ func (s *Store) Register(ctx context.Context, tenantID uuid.UUID, host string) (
 	}
 	if s.reserved[h] {
 		return nil, &InvalidError{"host is the deployment's own"}
+	}
+	if d, err := s.Get(ctx, tenantID, h); !errors.Is(err, ErrNotFound) {
+		return d, err
+	}
+	// Told now rather than once the record is published; Verify decides.
+	if err := s.hosting.admits(s.db.WithContext(ctx), tenantID); err != nil {
+		return nil, err
 	}
 	challenge, err := newChallenge()
 	if err != nil {
@@ -258,7 +270,8 @@ func (s *Store) present(ctx context.Context, d *Domain) (bool, error) {
 // Verify reads the proof now and records the answer. ErrNotProved when the
 // record is not there. A host proves for one tenant at a time: while another
 // tenant's proof of it still holds, ErrTaken; when that proof is gone (the
-// domain changed hands), it ends and this one takes its place.
+// domain changed hands), it ends and this one takes its place. ErrFull when the
+// deployment serves its tenants' hosts itself and has no room for this one.
 func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*Domain, error) {
 	d, err := s.Get(ctx, tenantID, host)
 	if err != nil {
@@ -297,6 +310,27 @@ func (s *Store) Verify(ctx context.Context, tenantID uuid.UUID, host string) (*D
 		d.ProvedAt = nil
 	}
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if ok && s.hosting != nil {
+			// Proofs that race for the last place are counted one by one, and
+			// whether this one needs a place is what holds now, not what held
+			// before the DNS was read.
+			if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext('authway.login_domain_hosting'))`).Error; err != nil {
+				return err
+			}
+			var held Domain
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&held, "id = ?", d.ID).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if !held.Proved() {
+				if err := s.hosting.admits(tx, tenantID); err != nil {
+					return err
+				}
+			}
+		}
 		if err := tx.Model(&Domain{}).Where("id = ?", d.ID).
 			Updates(map[string]any{"proved_at": d.ProvedAt, "checked_at": d.CheckedAt}).Error; err != nil {
 			return err

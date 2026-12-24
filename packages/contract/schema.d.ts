@@ -1877,7 +1877,9 @@ export interface paths {
          *     of the system tenant, whose accounts sign in to the console, are
          *     managed by an operator or the admin key only; its applications may
          *     name one, and the console and the account screen stay on the
-         *     deployment's own.
+         *     deployment's own. A deployment that serves its tenants' hosts itself
+         *     has room for so many: `409 login_domains_full` when it, or the
+         *     tenant's part of it, is used up.
          */
         post: operations["addTenantLoginDomain"];
         delete?: never;
@@ -1933,7 +1935,11 @@ export interface paths {
          *     DNS that cannot be read is `502 lookup_failed`. A proved host is read
          *     again at most once a day, when a flow is about to use it; when the
          *     record is gone the host stops being proved, and when the record
-         *     cannot be read for four days since it was last read, too.
+         *     cannot be read for four days since it was last read, too. A
+         *     deployment that serves its tenants' hosts itself reads it daily
+         *     whether a flow uses it or not, begins to serve the host with its
+         *     proof (`hosting`) and stops when the proof ends; `409
+         *     login_domains_full` when it has no room for one more.
          */
         post: operations["verifyTenantLoginDomain"];
         delete?: never;
@@ -3136,6 +3142,26 @@ export interface components {
             record_value: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * @description How the deployment's own hosting of the login screen stands for
+             *     the host. Present for a proved host in a deployment that serves
+             *     its tenants' hosts itself; absent where an operator does it by
+             *     hand. A tenant that serves its own copy of the screen at the host
+             *     needs none of it.
+             */
+            hosting?: {
+                /**
+                 * @description `pending` until the host points at `target` and has its
+                 *     certificate, then `active`; `failed` when the hosting gave up,
+                 *     which is tried again.
+                 * @enum {string}
+                 */
+                status: "pending" | "active" | "failed";
+                /** @description The name the host's CNAME record must point at. */
+                target: string;
+                /** @description Why the host is not active, in the hosting's words (English). */
+                message?: string;
+            };
         };
         ClientMetadataPolicy: {
             /** @description Address prefixes a client_id may start with, e.g. https://client.example/oauth/. */
@@ -6948,6 +6974,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     removeTenantLoginDomain: {

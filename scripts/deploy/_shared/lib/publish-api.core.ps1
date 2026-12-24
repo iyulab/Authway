@@ -145,6 +145,13 @@ try {
         $optionalSecretEnv += 'AUTHWAY_TOTP_ENCRYPTION_PREVIOUS_KEYS=secretref:totp-encryption-previous-keys'
         Write-Host "🔑 이전 at-rest 키 포함 — 기동 시 재봉인" -ForegroundColor Gray
     }
+    # Optional: the login screen's Pages project, for the API to serve the
+    # tenants' proved login domains at. The token is one that may edit Pages.
+    $loginHosting = [bool]$envVars['AUTHWAY_LOGIN_HOSTING_API_TOKEN']
+    if ($loginHosting) {
+        $appSecrets['login-hosting-api-token'] = $envVars['AUTHWAY_LOGIN_HOSTING_API_TOKEN']
+        $optionalSecretEnv += 'AUTHWAY_LOGIN_HOSTING_API_TOKEN=secretref:login-hosting-api-token'
+    }
     Write-Host "🔐 Container App 비밀 반영 중: $($appSecrets.Keys -join ', ')" -ForegroundColor Yellow
     $revisionBefore = Get-LatestRevisionName -App $CONTAINER_APP_API -ResourceGroup $RESOURCE_GROUP
     Set-ContainerAppSecrets -App $CONTAINER_APP_API -ResourceGroup $RESOURCE_GROUP -Secrets $appSecrets
@@ -164,6 +171,11 @@ try {
     if ($envVars['AUTHWAY_DATABASE_MAX_OPEN_CONNS']) {
         $optionalTargetEnv += "AUTHWAY_DATABASE_MAX_OPEN_CONNS=$($envVars['AUTHWAY_DATABASE_MAX_OPEN_CONNS'])"
         Write-Host "🔑 Database connection ceiling: $($envVars['AUTHWAY_DATABASE_MAX_OPEN_CONNS'])" -ForegroundColor Gray
+    }
+    if ($loginHosting) {
+        $optionalTargetEnv += "AUTHWAY_LOGIN_HOSTING_ACCOUNT_ID=$($envVars['CLOUDFLARE_ACCOUNT_ID'])"
+        $optionalTargetEnv += "AUTHWAY_LOGIN_HOSTING_PROJECT=$($envVars['CLOUDFLARE_PAGES_PROJECT_AUTH_UI'])"
+        Write-Host "🔑 Login domains are served by $($envVars['CLOUDFLARE_PAGES_PROJECT_AUTH_UI'])" -ForegroundColor Gray
     }
     # Optional: a Redis that shards keys over nodes needs the cluster client.
     if ($envVars['AUTHWAY_REDIS_CLUSTER'] -eq 'true') {
@@ -260,6 +272,10 @@ try {
     if (-not $envVars['AUTHWAY_TOTP_ENCRYPTION_PREVIOUS_KEYS']) {
         $staleEnv += 'AUTHWAY_TOTP_ENCRYPTION_PREVIOUS_KEYS'
         $staleSecrets += 'totp-encryption-previous-keys'
+    }
+    if (-not $loginHosting) {
+        $staleEnv += 'AUTHWAY_LOGIN_HOSTING_API_TOKEN', 'AUTHWAY_LOGIN_HOSTING_ACCOUNT_ID', 'AUTHWAY_LOGIN_HOSTING_PROJECT'
+        $staleSecrets += 'login-hosting-api-token'
     }
     $presentEnv = az containerapp show `
         --name $CONTAINER_APP_API `

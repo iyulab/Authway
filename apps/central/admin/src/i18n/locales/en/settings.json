@@ -150,14 +150,21 @@
     "recordName": "Name",
     "recordType": "Type",
     "recordValue": "Value",
-    "serving": "A proof alone does not show the screen there: the host has to serve the login screen. Ask the deployment's operator to add the host to the login screen's hosting, and point a CNAME at the target they give you. Sign-out, device codes, emailed links and passkeys stay at this deployment's address.",
+    "serving": "A proof alone does not show the screen there: the host has to serve the login screen. Where this deployment takes that on, a proved host shows the CNAME to publish; otherwise ask the deployment's operator to add the host to the login screen's hosting and give you the target. Sign-out, device codes, emailed links and passkeys stay at this deployment's address.",
     "toast": {
       "proved": "{{host}} is proved",
       "verifyFailed": "Could not prove the host",
       "addFailed": "Could not register the host",
       "removeFailed": "Could not remove the host"
     },
+    "hosting": {
+      "pending": "The sign-in screen is not at the host yet. Publish this CNAME record in the host's DNS; the certificate follows within minutes. Not needed if you serve your own copy of the screen there.",
+      "active": "The host serves the sign-in screen.",
+      "failed": "The host could not be made to serve the sign-in screen. Check this CNAME record; it is tried again by itself. Not needed if you serve your own copy of the screen there.",
+      "reason": "The hosting says: {{reason}}"
+    },
     "refusals": {
+      "login_domains_full": "No more hosts can be served here. Remove one that is not used, or ask the deployment's operator.",
       "not_proved": "The TXT record does not hold the value. Check that it is published and has spread through DNS, then try again.",
       "host_taken": "Another tenant has proved this host. It cannot be proved here while that tenant's record is still published.",
       "lookup_failed": "The host's DNS could not be read. Try again in a moment."

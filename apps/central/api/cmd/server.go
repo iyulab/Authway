@@ -211,6 +211,14 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// The hosts tenants register for their login screens; the deployment's
 	// own hosts are never one of them.
 	loginDomains := logindomain.NewStore(db, nil, hostOf(cfg.App.FrontendURL), hostOf(cfg.App.BaseURL), hostOf(cfg.Hydra.PublicURL))
+	var loginHosting *logindomain.Hosting
+	if lh := cfg.LoginHosting; lh.Enabled() {
+		target := lh.Target
+		if target == "" {
+			target = lh.Project + ".pages.dev"
+		}
+		loginHosting = loginDomains.NewHosting(logindomain.NewPagesSite("", lh.AccountID, lh.Project, lh.APIToken), target, lh.MaxHosts, lh.MaxHostsPerTenant, zapLogger)
+	}
 	clientService := client.NewService(db, zapLogger, hydraClient,
 		client.LoginDomainsOf(func(tenantID uuid.UUID, host string) bool {
 			return loginDomains.Belongs(context.Background(), tenantID, host)
@@ -782,6 +790,17 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 			}
 		}()
 		newFeatureServices.StartBackgroundCleanupTasks(zapLogger)
+
+		// The login screen's hosting follows the proofs of login domains; this
+		// makes good what a request could not finish, and ends lapsed ones.
+		if loginHosting != nil {
+			go func() {
+				for {
+					loginHosting.Reconcile(context.Background())
+					time.Sleep(time.Hour)
+				}
+			}()
+		}
 
 		// Cleanup expired admin sessions, and the verification and reset links
 		// that can no longer be used, periodically

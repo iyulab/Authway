@@ -34,6 +34,13 @@
   (console: Settings) has a session's length counted from its last use, up to
   180 days after the sign-in. Off by default; sessions opened before it is
   turned on are unaffected.
+- **Login domains served without an operator** — a tenant proved its own host
+  and then had to ask an operator to add it to the login screen's hosting. Given
+  the Cloudflare Pages project of the login screen (`AUTHWAY_LOGIN_HOSTING_ACCOUNT_ID`,
+  `_PROJECT`, `_API_TOKEN`), the API adds a host when it is proved, takes it off
+  when the proof ends, and shows the tenant its `CNAME` target and how it stands
+  (`hosting`). At most 95 hosts, 10 of one tenant, unless configured otherwise;
+  past that, `409 login_domains_full`. Off without a token.
 
 ### Changed
 
@@ -56,6 +63,8 @@
   Sessions opened before the upgrade end after 30 days at the latest. A session
   Authway has no record of asks for a sign-in: a deployment that keeps sign-in
   state in the process instead of Redis signs its users in again after a restart.
+- **A deleted tenant's login domains go with it** — they stayed registered and
+  proved.
 - **A password reset that first proves an address hands the account over
   whole** — passkeys and provider accounts added before anyone had proved the
   address stayed after the reset, and with them whoever had added them. They

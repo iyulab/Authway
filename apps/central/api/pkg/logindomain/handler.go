@@ -1,7 +1,9 @@
 package logindomain
 
 import (
+	"context"
 	"errors"
+	"time"
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
@@ -71,11 +73,39 @@ func (h *Handler) List(c *fiber.Ctx) error {
 		h.logger.Error("Failed to list login domains", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to list login domains")
 	}
+	return c.JSON(fiber.Map{"login_domains": h.views(c.Context(), domains)})
+}
+
+// siteWait is how long a request waits for the login screen's hosting; what it
+// leaves undone the next Reconcile does.
+const siteWait = 10 * time.Second
+
+// views describes domains to their administrator, with how the deployment's
+// hosting stands for each.
+func (h *Handler) views(ctx context.Context, domains []Domain) []View {
+	ctx, cancel := context.WithTimeout(ctx, siteWait)
+	defer cancel()
+	hosting := h.store.hosting.Views(ctx, domains)
 	out := make([]View, 0, len(domains))
 	for i := range domains {
-		out = append(out, ViewOf(&domains[i]))
+		v := ViewOf(&domains[i])
+		if stands, ok := hosting[v.Host]; ok {
+			v.Hosting = &stands
+		}
+		out = append(out, v)
 	}
-	return c.JSON(fiber.Map{"login_domains": out})
+	return out
+}
+
+// settle has the hosting follow a proof that has just come or gone.
+func (h *Handler) settle(ctx context.Context, host string) {
+	ctx, cancel := context.WithTimeout(ctx, siteWait)
+	defer cancel()
+	h.store.hosting.Settle(ctx, host)
+}
+
+func refuseFull(c *fiber.Ctx) error {
+	return apierror.Refuse(c, fiber.StatusConflict, "login_domains_full", "No more login domains can be served: remove one that is not used, or ask the deployment's operator")
 }
 
 // AddRequest is the body of POST /api/v1/tenants/:id/login-domains.
@@ -100,12 +130,14 @@ func (h *Handler) Add(c *fiber.Ctx) error {
 		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_host", invalid.Reason, fiber.Map{"field": "host"})
 	case errors.Is(err, ErrTaken):
 		return apierror.Refuse(c, fiber.StatusConflict, "host_taken", "Another tenant proved it controls the host")
+	case errors.Is(err, ErrFull):
+		return refuseFull(c)
 	case err != nil:
 		h.logger.Error("Failed to register a login domain", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to register the host")
 	}
 	h.record(c, tenantID, audit.ActionTenantLoginDomainAdded, d.Host)
-	return c.Status(fiber.StatusCreated).JSON(ViewOf(d))
+	return c.Status(fiber.StatusCreated).JSON(h.views(c.Context(), []Domain{*d})[0])
 }
 
 // Verify handles POST /api/v1/tenants/:id/login-domains/:host/verify.
@@ -120,7 +152,10 @@ func (h *Handler) Verify(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "The tenant has no such login domain")
 	case errors.Is(err, ErrTaken):
 		return apierror.Refuse(c, fiber.StatusConflict, "host_taken", "Another tenant proved it controls the host")
+	case errors.Is(err, ErrFull):
+		return refuseFull(c)
 	case errors.Is(err, ErrNotProved):
+		h.settle(c.Context(), d.Host)
 		return apierror.Refuse(c, fiber.StatusConflict, "not_proved",
 			"No TXT record at "+ChallengePrefix+d.Host+" holds the challenge; publish it and verify again")
 	case err != nil:
@@ -128,7 +163,8 @@ func (h *Handler) Verify(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusBadGateway, "lookup_failed", "The host's DNS could not be read; try again")
 	}
 	h.record(c, tenantID, audit.ActionTenantLoginDomainProved, d.Host)
-	return c.JSON(ViewOf(d))
+	h.settle(c.Context(), d.Host)
+	return c.JSON(h.views(c.Context(), []Domain{*d})[0])
 }
 
 // Remove handles DELETE /api/v1/tenants/:id/login-domains/:host.
@@ -138,6 +174,9 @@ func (h *Handler) Remove(c *fiber.Ctx) error {
 		return err
 	}
 	host := c.Params("host")
+	if normal, err := NormalizeHost(host); err == nil {
+		host = normal
+	}
 	switch err := h.store.Remove(c.Context(), tenantID, host); {
 	case errors.Is(err, ErrNotFound):
 		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "The tenant has no such login domain")
@@ -146,6 +185,7 @@ func (h *Handler) Remove(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to remove the host")
 	}
 	h.record(c, tenantID, audit.ActionTenantLoginDomainRemoved, host)
+	h.settle(c.Context(), host)
 	return c.SendStatus(fiber.StatusNoContent)
 }
 

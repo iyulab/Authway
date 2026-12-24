@@ -102,9 +102,14 @@ has to serve the login screen. The login screen is one static build that
 reaches the API at an absolute address, so the same build works at any host.
 There are two ways:
 
-- **The deployment's hosting.** Ask the deployment's operator to add your host
-  to the login screen's hosting. They give you the target to point a `CNAME`
-  at, and the hosting issues the host's certificate.
+- **The deployment's hosting.** A deployment that manages its login screen's
+  hosting begins to serve your host once it is proved. The host's `hosting` (in
+  the answer above, and in the console) names the `target` to point a `CNAME`
+  at; its `status` is `pending` until the record is found and the certificate
+  issued, then `active`. When the proof ends, so does the hosting. There is room
+  for so many hosts, of one tenant and in all: `409 login_domains_full`. Where
+  there is no `hosting`, ask the deployment's operator to add your host; they
+  give you the target.
 - **Your own copy.** Build the login screen (`apps/branding/auth-ui`) and
   serve it at the host over HTTPS, answering every path with `index.html`.
   Point it at the deployment's API with `/config.js`:

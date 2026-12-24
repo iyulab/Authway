@@ -3,7 +3,7 @@
 **Question:** how does an application show its users the login screen on its own
 domain (`login.example.com`) instead of the deployment's, and what keeps a tenant
 from taking a domain it does not hold?
-**Level:** L3 · **Baseline:** `96fcf51` (`apps/central/api/internal/handler`) ·
+**Level:** L3 · **Baseline:** `29393c1` (`apps/central/api/internal/handler`) ·
 **Source:** this page; behavior is pinned by the conformance scenarios for login
 domains, and the contract is `packages/contract/openapi.yaml`
 
@@ -55,7 +55,8 @@ flowchart LR
 - Refused outright: an IP address, a host without a dot, `localhost`, and the
   deployment's own hosts — the login UI's, the API's and the issuer's.
 - Proof lapses. A proved host is read again at most once a day, when a flow is
-  about to use it; when the record is gone the host is no longer proved and
+  about to use it (or, where Authway manages the hosting, whether one does or
+  not); when the record is gone the host is no longer proved and
   flows go to the deployment's own screen. A domain that changed hands therefore
   stops receiving sign-ins within a day. When the record cannot be read (the
   DNS fails), the last answer stands, but not for more than four days since the
@@ -185,5 +186,41 @@ capabilities say so (`login_domains` absent).
 The login UI is one static build that calls the API at an absolute address, so
 the same build works at any host. Serving it at a host is the tenant's choice:
 a host pointed at the deployment's own static site (with the certificate that
-site's hosting issues for it), or the tenant's own copy of the build. Authway
-does not issue certificates or serve other hosts itself.
+site's hosting issues for it), or the tenant's own copy of the build.
+
+Authway can have the deployment's static site serve the hosts, when it is given
+the site (a Cloudflare Pages project and a token that may edit it). The proof
+decides what the site serves:
+
+```mermaid
+flowchart LR
+  reg[("Login domains<br/>host · proved")]:::store
+  rec["Hosting<br/>(Authway API)"]:::part
+  kept[("Hosted hosts<br/>host · managed · status")]:::store
+  site["Static site<br/>of the login UI"]:::ext
+
+  reg -- "proved: serve · ended: stop" --> rec
+  rec -- "add, look, retry, remove" --> site
+  rec -- "what was added, how it stands" --> kept
+
+  classDef part fill:#eef,stroke:#447
+  classDef store fill:#efe,stroke:#474
+  classDef ext fill:#fee,stroke:#744
+```
+
+- A host is added when it is proved and taken off when its proof ends or it is
+  removed. The request that changes the proof does it at once; an hourly pass
+  makes good what failed, and reads each proof again daily, so that a host no
+  flow uses does not keep its place.
+- Only a host Authway added is taken off. One found at the site already is an
+  operator's; it is shown and left alone.
+- The tenant sees the target for its `CNAME` and how the host stands (`hosting`:
+  `pending`, `active`, `failed`). A site that does not answer changes neither.
+- The site has room for a limited number of hosts. Proving one more is refused
+  (`login_domains_full`) when the deployment's room, or one tenant's part of it,
+  is used up, so no tenant can take the others' places.
+- A host still opens the login screen of its clients as soon as it is proved,
+  served or not: the tenant may serve its own copy, which Authway cannot see.
+
+Without a site to manage, an operator adds the hosts by hand. Authway issues no
+certificates itself.

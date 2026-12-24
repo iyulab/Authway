@@ -255,8 +255,14 @@ func (s *Service) DeleteTenant(id uuid.UUID) error {
 		return ErrHasM2MClients
 	}
 
-	// Soft delete
-	if err := s.db.Delete(tenant).Error; err != nil {
+	// The row stays (soft delete), so what hangs on it does not go by itself:
+	// its login domains would go on being proved, and served.
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`DELETE FROM login_domains WHERE tenant_id = ?`, id).Error; err != nil {
+			return err
+		}
+		return tx.Delete(tenant).Error
+	}); err != nil {
 		return fmt.Errorf("failed to delete tenant: %w", err)
 	}
 

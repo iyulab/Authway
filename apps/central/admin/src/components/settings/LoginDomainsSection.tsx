@@ -22,6 +22,9 @@ const LoginDomainsSection: React.FC<{ tenantId: string }> = ({ tenantId }) => {
   const { data: domains, isLoading } = useQuery({
     queryKey: key,
     queryFn: async () => (await loginDomainsApi.list(tenantId)).data.login_domains,
+    // A host becomes ready by itself once its CNAME is there.
+    refetchInterval: ({ state }) =>
+      state.data?.some((domain) => domain.hosting && domain.hosting.status !== 'active') ? 30_000 : false,
   })
   const refresh = () => queryClient.invalidateQueries({ queryKey: key })
 
@@ -163,6 +166,28 @@ const DomainRow: React.FC<{ domain: LoginDomain; verifying: boolean; onVerify: (
             <dt className="text-gray-500">{t('loginDomains.recordValue')}</dt>
             <dd className="break-all select-all">{domain.record_value}</dd>
           </dl>
+        </div>
+      )}
+      {domain.hosting && (
+        <div className="text-sm text-gray-600">
+          <p>{t(`loginDomains.hosting.${domain.hosting.status}`)}</p>
+          {domain.hosting.status !== 'active' && (
+            <>
+              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-xs bg-gray-50 rounded p-2">
+                <dt className="text-gray-500">{t('loginDomains.recordName')}</dt>
+                <dd className="break-all select-all">{domain.host}</dd>
+                <dt className="text-gray-500">{t('loginDomains.recordType')}</dt>
+                <dd>CNAME</dd>
+                <dt className="text-gray-500">{t('loginDomains.recordValue')}</dt>
+                <dd className="break-all select-all">{domain.hosting.target}</dd>
+              </dl>
+              {domain.hosting.message && (
+                <p className="mt-1 text-xs text-gray-500">
+                  {t('loginDomains.hosting.reason', { reason: domain.hosting.message })}
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
     </li>

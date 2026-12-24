@@ -388,6 +388,21 @@ and compares the rest locally, so neither the password nor its full hash leaves 
 answer in two seconds the password is accepted and a warning is logged, so an outage elsewhere never blocks
 sign-up. `capabilities.breached_password_check` tells a client whether the check is on.
 
+#### Serving the tenants' login domains
+
+```bash
+AUTHWAY_LOGIN_HOSTING_ACCOUNT_ID=<Cloudflare account>
+AUTHWAY_LOGIN_HOSTING_PROJECT=<the login screen's Pages project>
+AUTHWAY_LOGIN_HOSTING_API_TOKEN=<a token with Account · Cloudflare Pages · Edit, and nothing else>
+AUTHWAY_LOGIN_HOSTING_TARGET=<project>.pages.dev   # default; what the hosts' CNAME records name
+AUTHWAY_LOGIN_HOSTING_MAX_HOSTS=95                 # default; a Pages project may have 100 custom domains
+AUTHWAY_LOGIN_HOSTING_MAX_HOSTS_PER_TENANT=10      # default
+```
+
+Off without the token: an operator then adds each proved [login domain](LOGIN_DOMAINS.md) to the login screen's
+hosting by hand. With it, the API adds a host when its tenant proves it and takes it off when the proof ends. A host an
+operator added before is left alone.
+
 ### Hydra
 
 ```bash

@@ -32,6 +32,23 @@ beforeEach(() => {
 })
 
 describe('login domains', () => {
+  it('shows the CNAME of a proved host this deployment serves, until it is served', async () => {
+    const proved = { ...waiting, proved: true }
+    vi.spyOn(loginDomainsApi, 'list').mockResolvedValue(
+      answer({
+        login_domains: [
+          { ...proved, hosting: { status: 'pending', target: 'screens.example.net', message: 'CNAME record not set' } },
+          { ...proved, host: 'ready.example.com', hosting: { status: 'active', target: 'screens.example.net' } },
+        ],
+      })
+    )
+    render(<LoginDomainsSection tenantId="t1" />)
+
+    expect(await screen.findAllByText('screens.example.net')).toHaveLength(1)
+    expect(screen.getByText('호스팅의 답: CNAME record not set')).toBeInTheDocument()
+    expect(screen.getByText('이 호스트에서 로그인 화면이 열립니다.')).toBeInTheDocument()
+  })
+
   it('registers a host and shows the TXT record that proves it', async () => {
     const user = userEvent.setup()
     const list = vi.spyOn(loginDomainsApi, 'list').mockResolvedValueOnce(answer({ login_domains: [] }))

@@ -57,7 +57,28 @@ type Config struct {
 	ApplicationInsights ApplicationInsightsConfig `mapstructure:"applicationinsights"`
 	WebAuthn            WebAuthnConfig            `mapstructure:"webauthn"`
 	BreachedPassword    BreachedPasswordConfig    `mapstructure:"breached_password"`
+	LoginHosting        LoginHostingConfig        `mapstructure:"login_hosting"`
 }
+
+// LoginHostingConfig is the Cloudflare Pages project that serves the login
+// screen, when the API is to have it serve the tenants' proved login domains
+// too. Empty leaves that to the operator.
+type LoginHostingConfig struct {
+	AccountID string `mapstructure:"account_id"`
+	Project   string `mapstructure:"project"`
+	// APIToken may edit Pages in the account, and needs nothing else.
+	APIToken string `mapstructure:"api_token"`
+	// Target is the name a host's CNAME points at; the project's own
+	// <project>.pages.dev when empty.
+	Target string `mapstructure:"target"`
+	// MaxHosts is how many hosts may be proved at once, below the number of
+	// custom domains the project may have; MaxHostsPerTenant is one tenant's part.
+	MaxHosts          int `mapstructure:"max_hosts"`
+	MaxHostsPerTenant int `mapstructure:"max_hosts_per_tenant"`
+}
+
+// Enabled reports whether the API manages the login screen's hosting.
+func (c LoginHostingConfig) Enabled() bool { return c.APIToken != "" }
 
 type AppConfig struct {
 	Name        string `mapstructure:"name"`
@@ -601,6 +622,10 @@ func (c *Config) Validate() error {
 		errors = append(errors, fmt.Sprintf("CRITICAL: app.frontend_url must be a publicly reachable URL outside development, got %q — emailed links would point at the container itself", c.App.FrontendURL))
 	}
 
+	if h := c.LoginHosting; (h.APIToken != "" || h.AccountID != "" || h.Project != "") && (h.APIToken == "" || h.AccountID == "" || h.Project == "") {
+		errors = append(errors, "login_hosting needs all of account_id, project and api_token (AUTHWAY_LOGIN_HOSTING_…), or none of them")
+	}
+
 	if c.App.ConsoleURL != "" {
 		if u, err := url.Parse(c.App.ConsoleURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			errors = append(errors, fmt.Sprintf("app.console_url (AUTHWAY_APP_CONSOLE_URL) must be the console's absolute http(s) address, got %q", c.App.ConsoleURL))
@@ -697,6 +722,15 @@ func setDefaults() {
 	viper.SetDefault("limits.m2m_clients_per_tenant", 1000)
 	viper.SetDefault("limits.m2m_issue_per_hour", 60)
 	viper.SetDefault("limits.invitations_per_hour", 100)
+
+	// The login screen's hosting (off without a token). A Pages project may
+	// have 100 custom domains; a few are left to the operator.
+	viper.SetDefault("login_hosting.account_id", "")
+	viper.SetDefault("login_hosting.project", "")
+	viper.SetDefault("login_hosting.api_token", "")
+	viper.SetDefault("login_hosting.target", "")
+	viper.SetDefault("login_hosting.max_hosts", 95)
+	viper.SetDefault("login_hosting.max_hosts_per_tenant", 10)
 
 	// Redis defaults
 	viper.SetDefault("redis.host", "localhost")
