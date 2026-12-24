@@ -60,8 +60,8 @@ sequenceDiagram
 Every flow endpoint answers `next`, and the screen does exactly that:
 `form` shows a form, `redirect` navigates, `mfa` asks for the second factor,
 `terms` asks the person to accept the tenant's documents, `email_sent` says a
-link was mailed. The screen holds no state of its own: the flow id is the only
-thing it passes back, so a custom screen can replace the bundled one.
+link was mailed. The flow id is the only thing the screen passes back, so a
+custom screen can replace the bundled one.
 
 ## Where a sign-in stops
 
@@ -107,6 +107,13 @@ one answer whatever the reason, so the answer does not tell who has an account.
   accepts a login that reuses a session only for the session's own user, so a
   sign-in accepted on that request would be dropped and asked for a second
   time.
+- A browser finishes only the request it opened last for an application: the
+  authorization server ties a request to the browser with one cookie per client.
+  Only the browser knows that a later one was opened, so the screens tell each
+  other, and an overtaken one starts its request over (`restart_to`) when the
+  person takes it up again. A screen never answers another's opening by itself, so
+  two of them do not restart each other in turn. A request answered without a screen
+  (`prompt=none`) goes unseen by them.
 - A method is offered only where the client allows it: passkeys wherever the
   password form is offered (or where `passkey` is named), a social provider only
   where the client enables it and the deployment has credentials for it.

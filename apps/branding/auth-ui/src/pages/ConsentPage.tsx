@@ -6,6 +6,7 @@ import { useTranslation, Trans } from 'react-i18next'
 import { acceptConsent, followRedirect, getConsentFlow, rejectConsent, type FlowStep } from '../utils/loginFlow'
 import ClientLogo from '../components/ClientLogo'
 import { useLoad } from '../utils/useLoad'
+import { screenOpened } from '../utils/newestScreen'
 
 interface ConsentPageInfo {
   next: 'form'
@@ -17,6 +18,8 @@ interface ConsentPageInfo {
     email: string
     name: string
   }
+  /** Starts the application's request over; see utils/newestScreen. */
+  restart_to?: string
 }
 
 const ConsentPage: React.FC = () => {
@@ -49,7 +52,9 @@ const ConsentPage: React.FC = () => {
           setError(problemMessage(data, t('consent:errors.fetchFailed')))
           setIsLoading(false)
         } else {
-          setConsentInfo(data as ConsentPageInfo)
+          const info = data as ConsentPageInfo
+          setConsentInfo(info)
+          screenOpened({ kind: 'consent', client: info.client_name, flow, restartTo: info.restart_to })
           // Every requested scope starts selected.
           setSelectedScopes(data.requested_scope || [])
           setIsLoading(false)

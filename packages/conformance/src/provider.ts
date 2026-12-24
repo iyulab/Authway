@@ -540,6 +540,30 @@ export class Provider {
   }
 
   /**
+   * Comes back to a sign-in screen opened earlier in the browser. Where the
+   * provider finishes only the newest one for an application it says where to
+   * start over (`restart_to`), and a screen that was overtaken goes there. One
+   * that finishes either may let a sign-in made since answer the screen.
+   * Answers the attempt to go on with, or the outcome when the browser's
+   * session answered it with nothing asked.
+   */
+  async returnToLogin(attempt: LoginAttempt): Promise<{ attempt: LoginAttempt } | { outcome: LoginOutcome }> {
+    const res = await attempt.browser.fetch(this.loginFlowUrl(attempt.flow))
+    await conform('GET', '/api/v1/login-flows/{flow}', res.clone())
+    const form = (await res.json()) as { next?: string; restart_to?: string; redirect_to?: string }
+    if (form.next === 'redirect' && form.redirect_to) {
+      return { outcome: await this.finishAuthorization(attempt, form.redirect_to, res.status) }
+    }
+    if (form.next !== 'form') throw new Error(`The earlier sign-in screen was told: ${form.next}`)
+    if (!form.restart_to) return { attempt }
+    const stop = await this.afterLogin(attempt.browser, form.restart_to)
+    if (stop.searchParams.has('flow') && !stop.pathname.endsWith('/consent')) {
+      return { attempt: { ...attempt, flow: this.loginFlowFrom(stop) } }
+    }
+    return { outcome: await this.finishAuthorization(attempt, stop.toString(), 200) }
+  }
+
+  /**
    * Opens an authorization-code + PKCE request and follows it to where it
    * stops: a screen of the login UI (a flow id), or the application's redirect
    * with a code or an error.

@@ -114,6 +114,16 @@ the application asked for an answer without a prompt (`prompt=none`), the
 answer sends the browser back to it with `login_required`. See
 [Sessions](#sessions).
 
+`restart_to` is where the browser starts the application's request over. A
+browser can finish only the sign-in it opened last for an application: with the
+application in two tabs, the earlier screen takes the right password and the
+application is told `request_forbidden`. A login screen of your own should
+notice that a later one was opened for the same `client_id` (the tabs share
+`localStorage`) and send the browser to `restart_to` when the user comes back to
+the earlier one — to a new form, or straight on when they signed in meanwhile.
+A provider that can finish either screen leaves the field out. The consent
+screen's answer has it too.
+
 ### `POST /api/v1/login-flows/{flow}/password`
 
 `{"email": "…", "password": "…", "remember": false}` → `next: redirect`, or

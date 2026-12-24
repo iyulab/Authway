@@ -3937,6 +3937,15 @@ export interface components {
                 /** @description What to offer, in order — "email" for the password form, "magic_link", then social providers, then "passkey" (a passkey is offered wherever the password form is, and where the client names "passkey"; not where passkeys are not set up). */
                 sign_in_methods: string[];
             };
+            /**
+             * Format: uri
+             * @description Where the browser goes to start the application's request over. A
+             *     provider that has it can finish only the sign-in opened last in a
+             *     browser for an application: a screen that finds a later one was
+             *     opened goes here instead of being finished. Left out where an
+             *     earlier one can be finished too, or cannot be started over.
+             */
+            restart_to?: string;
             signup_mode: components["schemas"]["SignupMode"];
             /**
              * @description Where `signup_mode` is `domains`: those domains, for the screen to
@@ -3994,6 +4003,15 @@ export interface components {
             /** @description The application's logo (its registered `logo`), to show with its name. Absent or empty when it has none. */
             client_logo_uri?: string;
             requested_scope: string[] | null;
+            /**
+             * Format: uri
+             * @description Where the browser goes to start the application's request over. A
+             *     provider that has it can finish only the consent opened last in a
+             *     browser for an application: a screen that finds a later one was
+             *     opened goes here instead of being finished. Left out where an
+             *     earlier one can be finished too, or cannot be started over.
+             */
+            restart_to?: string;
             user: {
                 email: string;
                 name?: string | null;

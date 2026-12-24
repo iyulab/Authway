@@ -178,6 +178,15 @@
 
 ### Fixed
 
+- **Signing in with the application open in two tabs** — a browser can finish
+  only the sign-in it opened last for an application, so on the screen opened
+  earlier the right password ended in `request_forbidden` at the application.
+  The login and consent screens now start such a request over when the user
+  comes back to it, and go straight on if they signed in in the other tab. The
+  answers of `GET /api/v1/login-flows/{flow}` and `/consent-flows/{flow}` carry
+  the address, `restart_to`; a login screen of your own should do the same
+  (`docs/api/login-flows.md`).
+
 - **An invited person who comes in another way has accepted** — someone invited
   who signed in with an emailed link or a provider, without opening the
   invitation, got their account while the invitation stayed `pending` until it

@@ -111,6 +111,22 @@ func askingForSignIn(requestURL string) (string, bool) {
 	return u.String(), true
 }
 
+// startAgain returns the address that starts the authorization request at
+// requestURL over, "" when it is not one a browser can start over (a device
+// sign-in goes on from a code already used).
+//
+// The authorization server ties a login or consent request to the browser with
+// one cookie per client, so the request opened last takes the cookie from the
+// ones before it: finishing an earlier one ends in request_forbidden at the
+// application, whoever signs in. Only the browser knows it opened a later one.
+func startAgain(requestURL string) string {
+	u, err := url.Parse(requestURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || !strings.HasSuffix(u.Path, "/oauth2/auth") {
+		return ""
+	}
+	return requestURL
+}
+
 // asksForNoPrompt reports whether the authorization request at requestURL
 // carries prompt=none: the application wants an answer without the user being
 // shown anything.

@@ -12,6 +12,7 @@ import { chooseTestAccount, followRedirect, getLoginFlow, nextScreen, startSocia
 import i18n from '../i18n'
 import ClientLogo from '../components/ClientLogo'
 import { passkeysSupported } from '../utils/passkey'
+import { screenOpened } from '../utils/newestScreen'
 import { usePasskeySignIn, type PasskeyProblem } from '../utils/usePasskeySignIn'
 
 // Validation schema - will use i18n messages dynamically
@@ -70,6 +71,8 @@ interface LoginPageInfo {
   /** Accounts to choose instead of signing in; only a development installation has any. */
   test_accounts?: TestAccountChoice[]
   hints?: RequestHints
+  /** Starts the application's request over; see utils/newestScreen. */
+  restart_to?: string
 }
 
 /** The first of the preferred languages this screen has, by its primary tag ("ko-KR" → "ko"). */
@@ -150,7 +153,9 @@ const LoginPage: React.FC = () => {
           const key = data.code ? LOGIN_ERROR_KEYS[data.code] : undefined
           setError(key ? t(key) : problemMessage(data, t('auth:errors.loginInfoFailed')))
         } else {
-          setLoginInfo(data as LoginPageInfo)
+          const info = data as LoginPageInfo
+          setLoginInfo(info)
+          screenOpened({ kind: 'login', client: info.client?.client_id ?? info.client_name, flow, restartTo: info.restart_to })
         }
       })
       .catch(err => {

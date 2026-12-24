@@ -131,6 +131,21 @@ func TestAuthentication_Over(t *testing.T) {
 	}
 }
 
+func TestStartAgain(t *testing.T) {
+	const request = "https://issuer.example/oauth2/auth?client_id=a&state=s"
+	for requestURL, want := range map[string]string{
+		request: request,
+		"https://issuer.example/oauth2/device/verify?user_code=ABCDEFGH": "",
+		"javascript:alert(1)//oauth2/auth":                               "",
+		"/oauth2/auth?client_id=a":                                       "",
+		"":                                                               "",
+	} {
+		if got := startAgain(requestURL); got != want {
+			t.Errorf("startAgain(%q) = %q, want %q", requestURL, got, want)
+		}
+	}
+}
+
 func TestAsksForNoPrompt(t *testing.T) {
 	cases := map[string]bool{
 		"https://issuer.example/oauth2/auth?client_id=a&prompt=none":       true,

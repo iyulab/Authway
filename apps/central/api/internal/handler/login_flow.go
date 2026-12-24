@@ -91,6 +91,9 @@ func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 		},
 		"hints": requestHints(loginReq, methods),
 	}
+	if again := startAgain(loginReq.RequestURL); again != "" {
+		form["restart_to"] = again
+	}
 	if h.signupDomains != nil && signupMode == tenant.SignupModeDomains {
 		if domains := h.signupDomains(requestedClient.TenantID); len(domains) > 0 {
 			form["signup_domains"] = domains

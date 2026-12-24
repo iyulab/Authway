@@ -600,7 +600,7 @@ func (h *AuthHandler) GetConsentFlow(c *fiber.Ctx) error {
 		zap.String("client_id", consentReq.Client.ClientID),
 		zap.Bool("skip", consentReq.Skip))
 
-	return c.JSON(fiber.Map{
+	form := fiber.Map{
 		"next":            nextForm,
 		"flow":            challenge,
 		"client_name":     consentReq.Client.ClientName,
@@ -610,7 +610,11 @@ func (h *AuthHandler) GetConsentFlow(c *fiber.Ctx) error {
 			"email": user.Email,
 			"name":  user.Name,
 		},
-	})
+	}
+	if again := startAgain(consentReq.RequestURL); again != "" {
+		form["restart_to"] = again
+	}
+	return c.JSON(form)
 }
 
 // ConsentWithoutScreen settles a consent flow at the moment the authorization

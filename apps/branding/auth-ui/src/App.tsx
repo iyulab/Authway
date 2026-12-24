@@ -21,8 +21,10 @@ import AccountPage, { AccountCallbackPage } from './pages/AccountPage'
 import ApprovePage from './pages/ApprovePage'
 import PeoplePage from './pages/PeoplePage'
 import LanguageSwitcher from './components/LanguageSwitcher'
+import { useNewestScreen } from './utils/newestScreen'
 
 function App() {
+  useNewestScreen()
   return (
     <div className="min-h-screen bg-linear-to-br from-blue-50 to-indigo-100">
       {/* Every screen can be read in either language: the choice is made here, once. */}

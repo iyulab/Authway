@@ -6258,6 +6258,15 @@ components:
               description: What to offer, in order — "email" for the password form, "magic_link", then social providers, then "passkey" (a passkey is offered wherever the password form is, and where the client names "passkey"; not where passkeys are not set up).
               type: array
               items: { type: string }
+        restart_to:
+          description: |
+            Where the browser goes to start the application's request over. A
+            provider that has it can finish only the sign-in opened last in a
+            browser for an application: a screen that finds a later one was
+            opened goes here instead of being finished. Left out where an
+            earlier one can be finished too, or cannot be started over.
+          type: string
+          format: uri
         signup_mode:
           $ref: '#/components/schemas/SignupMode'
         signup_domains:
@@ -6326,6 +6335,15 @@ components:
           description: The application's logo (its registered `logo`), to show with its name. Absent or empty when it has none.
           type: string
         requested_scope: { type: [array, 'null'], items: { type: string } }
+        restart_to:
+          description: |
+            Where the browser goes to start the application's request over. A
+            provider that has it can finish only the consent opened last in a
+            browser for an application: a screen that finds a later one was
+            opened goes here instead of being finished. Left out where an
+            earlier one can be finished too, or cannot be started over.
+          type: string
+          format: uri
         user:
           type: object
           required: [email]
