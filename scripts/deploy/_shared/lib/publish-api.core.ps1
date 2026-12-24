@@ -190,6 +190,17 @@ try {
         Write-Host "🔑 Breached password check on" -ForegroundColor Gray
     }
 
+    # Accounts anyone who reaches the login screen can sign in as. The server
+    # does not start with this in any environment but development and staging,
+    # so a target of another kind is refused before the app is updated.
+    if ($envVars['AUTHWAY_TEST_ACCOUNTS_ENABLED'] -eq 'true') {
+        if ($envVars['APP_ENVIRONMENT'] -notin @('development', 'staging')) {
+            throw "AUTHWAY_TEST_ACCOUNTS_ENABLED=true is only for development and staging (APP_ENVIRONMENT=$($envVars['APP_ENVIRONMENT']))"
+        }
+        $optionalTargetEnv += 'AUTHWAY_TEST_ACCOUNTS_ENABLED=true'
+        Write-Host "🔑 Test accounts on: anyone who reaches the login screen can choose one" -ForegroundColor Yellow
+    }
+
     Write-Host "🔄 이미지 및 환경 변수 업데이트 중..." -ForegroundColor Yellow
 
     # 콘솔의 주소들 — 첫째가 기본, 나머지는 CONSOLE_EXTRA_URLS(쉼표로 구분).
@@ -264,6 +275,9 @@ try {
     }
     if ($envVars['AUTHWAY_BREACHED_PASSWORD_CHECK'] -ne 'true') {
         $staleEnv += 'AUTHWAY_BREACHED_PASSWORD_CHECK'
+    }
+    if ($envVars['AUTHWAY_TEST_ACCOUNTS_ENABLED'] -ne 'true') {
+        $staleEnv += 'AUTHWAY_TEST_ACCOUNTS_ENABLED'
     }
     if ($envVars['AUTHWAY_REDIS_CLUSTER'] -ne 'true') {
         $staleEnv += 'AUTHWAY_REDIS_CLUSTER'
