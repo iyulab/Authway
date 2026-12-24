@@ -97,7 +97,9 @@ func (s *SocialHandler) logSocialLogin(c *fiber.Ctx, u *user.User, method signIn
 
 // failSocialSignIn ends a provider callback that did not sign anyone in: it
 // records the failure against the tenant the client belongs to and returns
-// the user to the application with the matching OAuth error. A refusal (the
+// the user to the application with the matching OAuth error — except for an
+// account whose address nobody has proved, which the person can settle here
+// (askForAddressProof). A refusal (the
 // address is not invited, not verified, or linked elsewhere) is a decision,
 // logged as a warning; anything else is a fault.
 func (s *SocialHandler) failSocialSignIn(c *fiber.Ctx, provider, clientID, loginChallenge string, err error) error {
@@ -112,6 +114,11 @@ func (s *SocialHandler) failSocialSignIn(c *fiber.Ctx, provider, clientID, login
 		"client_id": clientID,
 		"error":     err.Error(),
 	})
+	if errors.Is(err, social.ErrAccountNotVerified) {
+		if to, ok := s.askForAddressProof(c, provider, loginChallenge, user.RefusedAccount(err)); ok {
+			return c.Redirect(to, fiber.StatusSeeOther)
+		}
+	}
 	return s.endSignIn(c, loginChallenge, errCode, description)
 }
 

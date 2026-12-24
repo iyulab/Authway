@@ -685,6 +685,46 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
 
+  /api/v1/login-flows/{flow}/address-proof:
+    parameters: [{ $ref: '#/components/parameters/Flow' }]
+    post:
+      operationId: sendAddressProof
+      summary: Mail the account a provider sign-in is waiting for
+      description: |
+        A sign-in with a provider can lead to an account whose address nobody
+        has proved. It is not linked, or a stranger's account at the provider
+        could take it; instead the browser is sent to the login screen's
+        `/confirm-address?flow=…&provider=…`, and this call mails that account
+        a link that proves the address. The account is the one the flow led to,
+        never the caller's to name. `mail` says which link went: a
+        `verification`, or — for an account that already has a password, which
+        may have been set by someone else before the address was proved — a
+        `password_reset`, which proves the address and replaces it. After the
+        link is used the same sign-in is continued by starting the provider
+        again (`…/social/{provider}`), and the provider account is then linked.
+        `next: form` means the address has been proved meanwhile. A flow that
+        waits for no address is `400 invalid_flow`.
+      responses:
+        '200':
+          description: A link was mailed, or none is needed any more
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [next, mail]
+                    properties:
+                      next: { const: email_sent }
+                      mail: { type: string, enum: [verification, password_reset] }
+                  - type: object
+                    required: [next]
+                    properties:
+                      next: { const: form }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/v1/login-flows/{flow}/magic-link/code:
     parameters: [{ $ref: '#/components/parameters/Flow' }]
     post:

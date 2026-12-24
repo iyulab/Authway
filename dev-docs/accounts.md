@@ -63,8 +63,13 @@ was used.
    requests at once.
 3. **A link is made only on a verified address.** A provider account links to an
    existing account automatically only when the provider verified the address and
-   the account's own address is verified; otherwise the person signs in to the
-   account first and adds the provider account from the account screen. A
+   the account's own address is verified. When only the account's address is
+   unproved, the sign-in waits while its mailbox proves it: the login screen has
+   a link sent to the account the flow led to, never to an address or an account
+   the caller names, and the same sign-in then goes on. An account that already
+   has a password is sent a reset rather than a verification, because whoever
+   set that password had not proved the address. Otherwise the person signs in to
+   the account first and adds the provider account from the account screen. A
    suspended account is refused before anything is linked to it.
 4. **A token an application holds is not the person.** A way to sign in that the
    account did not have — a first password, a passkey — is added with a token

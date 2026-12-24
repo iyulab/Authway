@@ -418,7 +418,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler.RevokesSessionsWith(hydraClient)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
-	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).OpensScreensAt(loginDomains, mailLinks)
+	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).OpensScreensAt(loginDomains, mailLinks).ProvesAddressesFor(signInState)
 	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
 	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService)
 	mfaHandler := handler.NewMFAHandler(mfaService, userService, zapLogger, newFeatureServices.AuditService, hydraClient)
@@ -571,6 +571,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// link's landing page in the same browser.
 	magicLinkHandler := handler.NewMagicLinkFlowHandler(authHandler, newFeatureServices.PasswordlessService)
 	v1.Post("/login-flows/:flow/magic-link", ratelimitmw.MagicLinkRateLimit(signInState), magicLinkHandler.Send)
+	v1.Post("/login-flows/:flow/address-proof", mailLimit, emailHandler.SendAddressProof)
 	v1.Post("/magic-links/inspect", magicLinkHandler.Inspect)
 	v1.Post("/magic-links/redeem", loginRateLimit, magicLinkHandler.Redeem)
 	v1.Post("/login-flows/:flow/magic-link/code", loginRateLimit, magicLinkHandler.RedeemCode)

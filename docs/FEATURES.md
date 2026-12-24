@@ -229,6 +229,21 @@ tokens, with `amr: ["fed"]` in the ID token.
 3. **With no such account**, one is created if the tenant admits the address
    (it was invited, or the tenant has open signup), linked, and marked verified.
 
+**An account whose address nobody has proved is not linked.** Without that rule,
+whoever holds a provider account with the address could take the account before
+its owner had used it. The sign-in is not refused: the login screen offers to
+email the account's address a link (a verification link, or a password reset
+when the account already has a password, since whoever set it had not proved the
+address), and the person then continues the same sign-in, which links the
+provider. An existing account whose address was never proved meets this once.
+To count the accounts it can concern:
+
+```sql
+SELECT count(*) FROM users u
+WHERE NOT u.email_verified AND u.account_kind = 'person'
+  AND NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id);
+```
+
 A sign-in is refused, and the application receives `error=access_denied` on its
 redirect URI, when:
 
@@ -237,7 +252,7 @@ redirect URI, when:
 | `no account for this address; ask an administrator for an invitation` | The tenant is invitation-only and nobody invited the address. |
 | `the sign-in provider has not verified this email address` | The provider did not state that the person controls the address. Without that, whoever controls the provider-side account could sign in as the owner of the address. |
 | `this email address already signs in with a different account at this provider` | The account with that address is linked to another account at the same provider. |
-| `the account with this email address has not verified it yet; verify it first, then sign in with this provider` | The account with that address exists but nobody has proved the address yet (the mailed link does that). Without this, whoever holds a provider account with the address could take the account before its owner had used it. |
+| `the account with this email address has not verified it yet; verify it first, then sign in with this provider` | The account with that address is operated by a program (`account_kind: automation`), which signs in by ticket only, and its address is not proved. |
 | `This account is suspended. Contact the administrator of the application.` | The account with that address is suspended. It is refused before anything is linked to it, so the provider account is not left attached to a suspended account. |
 
 ### What counts as verified

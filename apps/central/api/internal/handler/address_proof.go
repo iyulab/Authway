@@ -1,0 +1,127 @@
+package handler
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/url"
+	"strings"
+	"time"
+
+	"authway/apps/central/api/internal/hydra"
+	"authway/apps/central/api/pkg/apierror"
+	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/user"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+// addressProofFor is how long a sign-in may wait for its account's address to
+// be proved. The authorization server ends the login request itself in about
+// the same time.
+const addressProofFor = time.Hour
+
+// addressProofs remembers, per login flow, the account a provider sign-in led
+// to but could not enter because nobody had proved the account's address yet.
+// The screen that offers to prove it knows only the flow: the account is never
+// the caller's to name.
+type addressProofs struct{ store ephemeral.Store }
+
+func (p addressProofs) key(flow string) string {
+	sum := sha256.Sum256([]byte(flow))
+	return "signin:address-proof:" + hex.EncodeToString(sum[:])
+}
+
+func (p addressProofs) await(ctx context.Context, flow string, account uuid.UUID) error {
+	return p.store.SetValue(ctx, p.key(flow), account.String(), addressProofFor)
+}
+
+func (p addressProofs) account(ctx context.Context, flow string) (uuid.UUID, bool, error) {
+	value, ok, err := p.store.Value(ctx, p.key(flow))
+	if err != nil || !ok {
+		return uuid.Nil, false, err
+	}
+	id, err := uuid.Parse(value)
+	return id, err == nil, err
+}
+
+// askForAddressProof keeps the sign-in of flow open for an account whose
+// address nobody has proved, and sends the browser to the screen that offers
+// to prove it. ok is false when it cannot, and the sign-in ends as any refused
+// one does.
+func (s *SocialHandler) askForAddressProof(c *fiber.Ctx, provider, flow string, account uuid.UUID) (to string, ok bool) {
+	if flow == "" || account == uuid.Nil || s.stateStore == nil || s.userService == nil {
+		return "", false
+	}
+	// A program's account signs in by ticket only: proving its address would
+	// open no way in through the provider.
+	if u, err := s.userService.GetByID(account); err != nil || u.IsAutomation() {
+		return "", false
+	}
+	if err := (addressProofs{s.stateStore.store}).await(c.Context(), flow, account); err != nil {
+		s.logger.Error("Failed to keep a sign-in waiting for its account's address", zap.Error(err))
+		return "", false
+	}
+	q := url.Values{"flow": {flow}, "provider": {provider}}
+	return strings.TrimRight(s.frontendURL, "/") + "/confirm-address?" + q.Encode(), true
+}
+
+// ProvesAddressesFor lets the handler mail the account a provider sign-in is
+// waiting for (SendAddressProof). store is the one the social handler keeps
+// its state in.
+func (h *EmailHandler) ProvesAddressesFor(store ephemeral.Store) *EmailHandler {
+	h.addressProofs = &addressProofs{store}
+	return h
+}
+
+// SendAddressProof mails the account the flow's provider sign-in led to a link
+// that proves its address; the person then continues the same sign-in.
+//
+// An account that already has a password is mailed a password reset instead of
+// a verification link. Whoever set that password did so before anyone proved
+// the address, so it may not be the mailbox's owner: the reset proves the
+// address and replaces the password, where a verification alone would leave
+// them a way into the account.
+//
+// POST /api/v1/login-flows/:flow/address-proof
+func (h *EmailHandler) SendAddressProof(c *fiber.Ctx) error {
+	flow := flowParam(c)
+	req, err := h.hydraClient.GetLoginRequest(flow)
+	if err != nil {
+		return respondFlowLookupError(c, err)
+	}
+	id, waiting, err := h.addressProofs.account(c.Context(), flow)
+	if err != nil {
+		h.logger.Error("Failed to read which account a sign-in waits for", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "The mail could not be sent. Try again shortly.")
+	}
+	if !waiting {
+		return respondFlowLookupError(c, hydra.ErrFlowNotFound)
+	}
+	u, err := h.userSvc.GetByID(id)
+	if err != nil {
+		return respondFlowLookupError(c, hydra.ErrFlowNotFound)
+	}
+	if !u.Active {
+		return respondFlowLookupError(c, errAccountSuspended)
+	}
+	// Proved meanwhile, in another tab or by an earlier mail: go on.
+	if u.EmailVerified {
+		return c.JSON(fiber.Map{"next": "form"})
+	}
+	kind, send := "verification", h.sendVerification
+	if u.PasswordHash != "" {
+		cl, err := h.clientSvc.GetByClientID(req.Client.ClientID)
+		if err != nil {
+			return apierror.Refuse(c, fiber.StatusBadRequest, "client_not_registered", "This application is not registered with Authway.")
+		}
+		kind, send = "password_reset", func(c *fiber.Ctx, u *user.User) error { return h.sendReset(c, u, cl) }
+	}
+	if err := send(c, u); err != nil {
+		h.logger.Error("Failed to prepare the mail that proves an address", zap.String("kind", kind), zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "The mail could not be sent. Try again shortly.")
+	}
+	return c.JSON(fiber.Map{"next": nextEmailSent, "mail": kind})
+}

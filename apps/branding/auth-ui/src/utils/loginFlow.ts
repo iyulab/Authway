@@ -117,6 +117,11 @@ export function submitSecondFactor(flow: string, mfaChallenge: string, code: str
   )
 }
 
+/** Mails the account the flow's provider sign-in led to a link that proves its address. */
+export function sendAddressProof(flow: string): Promise<FlowAnswer> {
+  return answer(contract().POST('/api/v1/login-flows/{flow}/address-proof', flowParams(flow)))
+}
+
 export function requestMagicLink(flow: string, email: string): Promise<FlowAnswer> {
   return answer(contract().POST('/api/v1/login-flows/{flow}/magic-link', { ...flowParams(flow), body: { email } }))
 }

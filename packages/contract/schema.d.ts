@@ -521,6 +521,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/login-flows/{flow}/address-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mail the account a provider sign-in is waiting for
+         * @description A sign-in with a provider can lead to an account whose address nobody
+         *     has proved. It is not linked, or a stranger's account at the provider
+         *     could take it; instead the browser is sent to the login screen's
+         *     `/confirm-address?flow=…&provider=…`, and this call mails that account
+         *     a link that proves the address. The account is the one the flow led to,
+         *     never the caller's to name. `mail` says which link went: a
+         *     `verification`, or — for an account that already has a password, which
+         *     may have been set by someone else before the address was proved — a
+         *     `password_reset`, which proves the address and replaces it. After the
+         *     link is used the same sign-in is continued by starting the provider
+         *     again (`…/social/{provider}`), and the provider account is then linked.
+         *     `next: form` means the address has been proved meanwhile. A flow that
+         *     waits for no address is `400 invalid_flow`.
+         */
+        post: operations["sendAddressProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/login-flows/{flow}/magic-link/code": {
         parameters: {
             query?: never;
@@ -4833,6 +4868,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailSent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    sendAddressProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque flow id, URL-encoded. */
+                flow: components["parameters"]["Flow"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A link was mailed, or none is needed any more */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        next: "email_sent";
+                        /** @enum {string} */
+                        mail: "verification" | "password_reset";
+                    } | {
+                        /** @constant */
+                        next: "form";
+                    };
                 };
             };
             400: components["responses"]["Error"];

@@ -54,6 +54,8 @@ type EmailHandler struct {
 	// screenHosts and links: see OpensScreensAt.
 	screenHosts ScreenHosts
 	links       LinkGuard
+	// addressProofs: see ProvesAddressesFor.
+	addressProofs *addressProofs
 }
 
 // NewEmailHandler creates a new email handler
@@ -203,8 +205,22 @@ func (h *EmailHandler) SendVerificationEmail(c *fiber.Ctx) error {
 		return refuseUnknownClient(c)
 	}
 	answer := h.mailAnswer(verificationRequested, req.ClientID)
-	if err != nil || usr.EmailVerified || !usr.Active || !h.mayMail("verification", usr.ID) {
+	if err != nil || usr.EmailVerified || !usr.Active {
 		return c.JSON(answer)
+	}
+	if err := h.sendVerification(c, usr); err != nil {
+		h.logger.Error("Failed to create verification", zap.Error(err))
+		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to create verification")
+	}
+	return c.JSON(answer)
+}
+
+// sendVerification mails u a new verification link in place of any earlier
+// one, unless the account has had several lately. A mail that could not be
+// handed over is logged, not returned.
+func (h *EmailHandler) sendVerification(c *fiber.Ctx, usr *user.User) error {
+	if !h.mayMail("verification", usr.ID) {
+		return nil
 	}
 
 	// Delete old verifications for this user
@@ -215,16 +231,14 @@ func (h *EmailHandler) SendVerificationEmail(c *fiber.Ctx) error {
 	// Create new verification
 	verification, err := h.emailRepo.CreateVerification(usr.ID)
 	if err != nil {
-		h.logger.Error("Failed to create verification", zap.Error(err))
-		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to create verification")
+		return err
 	}
 
 	// Send verification email
 	if err := h.emailSvc.SendVerificationEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), verification.Token); err != nil {
 		h.logger.Error("Failed to send verification email", zap.Error(err))
 	}
-
-	return c.JSON(answer)
+	return nil
 }
 
 // VerifyEmail godoc
@@ -306,8 +320,22 @@ func (h *EmailHandler) ForgotPassword(c *fiber.Ctx) error {
 		return refuseUnknownClient(c)
 	}
 	answer := h.mailAnswer(passwordResetRequested, req.ClientID)
-	if err != nil || !usr.Active || !h.mayMail("reset", usr.ID) {
+	if err != nil || !usr.Active {
 		return c.JSON(answer)
+	}
+	if err := h.sendReset(c, usr, requestedClient); err != nil {
+		h.logger.Error("Failed to create password reset", zap.Error(err))
+		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to create password reset")
+	}
+	return c.JSON(answer)
+}
+
+// sendReset mails usr a password reset link asked from requestedClient (nil
+// when none was named), unless the account has had several lately. A mail that
+// could not be handed over is logged, not returned.
+func (h *EmailHandler) sendReset(c *fiber.Ctx, usr *user.User, requestedClient *client.Client) error {
+	if !h.mayMail("reset", usr.ID) {
+		return nil
 	}
 
 	// The link opens where the application's sign-in does: the account was
@@ -316,16 +344,14 @@ func (h *EmailHandler) ForgotPassword(c *fiber.Ctx) error {
 	host := h.resetHost(c.Context(), requestedClient)
 	reset, err := h.emailRepo.CreatePasswordReset(usr.ID, host)
 	if err != nil {
-		h.logger.Error("Failed to create password reset", zap.Error(err))
-		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to create password reset")
+		return err
 	}
 
 	link := maillink.ResetPassword(h.linkBase(host), reset.Token)
 	if err := h.emailSvc.SendPasswordResetEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), link); err != nil {
 		h.logger.Error("Failed to send reset email", zap.Error(err))
 	}
-
-	return c.JSON(answer)
+	return nil
 }
 
 // mailAnswer is what a request for an emailed link (a password reset, a new

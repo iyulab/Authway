@@ -104,6 +104,12 @@ export type LoginOutcome =
    * `challenge`.
    */
   | { kind: 'terms'; attempt: LoginAttempt; flow: string; challenge: string; terms: TermsDocument[] }
+  /**
+   * A provider's sign-in led to an account whose address nobody has proved:
+   * the login screen offers to mail that account a link, and the same sign-in
+   * is continued with the provider afterwards.
+   */
+  | { kind: 'address_unproved'; attempt: LoginAttempt; flow: string; provider: string }
 
 /**
  * Drives one provider through its public surfaces. The login-UI backend calls
@@ -836,6 +842,12 @@ export class Provider {
       const { auth_ui: loginUi } = (await (await fetch(`${this.config.api}/.well-known/authway-config`)).json()) as { auth_ui: string }
       if (next.origin !== new URL(loginUi).origin) throw new Error(`The second factor step is not on the login UI (${loginUi}): ${next}`)
       return { kind: 'second_factor', attempt, flow: owedFlow, challenge }
+    }
+    if (next.pathname.endsWith('/confirm-address')) {
+      const owedFlow = next.searchParams.get('flow')
+      const through = next.searchParams.get('provider')
+      if (!owedFlow || !through) throw new Error(`The address step was opened without a flow or provider: ${next}`)
+      return { kind: 'address_unproved', attempt, flow: owedFlow, provider: through }
     }
     if (next.pathname.endsWith('/terms')) {
       const owedFlow = next.searchParams.get('flow')

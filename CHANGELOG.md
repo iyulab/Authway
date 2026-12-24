@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+### Added
+
+- **A provider sign-in can prove the account's address on the way** — an
+  account whose address nobody had proved is not linked to a provider account
+  (0.20.0), and the sign-in ended at the application with `access_denied` and
+  no way on. The login screen now offers to email the account's address a link
+  (`/confirm-address`, `POST /api/v1/login-flows/{flow}/address-proof`), and
+  the person continues the same sign-in. An account that already has a password
+  is sent a password reset, since whoever set it had not proved the address.
+  A login screen of your own needs the `/confirm-address` page.
+  `docs/FEATURES.md` says how to count the accounts it can concern.
+
 ### Changed
 
 - **The system tenant may have login domains** — the tenant whose accounts sign
@@ -507,7 +519,8 @@
   yet, so whoever held such a provider account could take the account before its
   owner used it. The sign-in is now refused (`access_denied`, audit reason
   `account_not_verified`) until the account's address is verified by its email
-  link; accounts in use are unaffected.
+  link. An account in use whose address was never verified is refused too:
+  its owner opens the verification link, or resets the password, once.
 - **An address is one address whatever the case of its letters** — accounts
   and invitations are stored with the address trimmed and its ASCII capitals in
   lower case, and found by that form (sign-in, invitation, magic link, social

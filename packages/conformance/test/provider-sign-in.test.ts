@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Authenticator } from '../src/authenticator.js'
 import { loadConfig } from '../src/config.js'
 import { conform } from '../src/contract.js'
+import { waitForLink } from '../src/mail.js'
 import { Browser } from '../src/browser.js'
 import { Provider, type LoginOutcome, type TestClient, type TestUser } from '../src/provider.js'
 import { randomToken } from '../src/pkce.js'
@@ -94,6 +95,47 @@ describe('sign-in through another identity provider', () => {
     const outcome = await signIn(as({ email: other.email, emailVerified: false }))
     expect(outcome.kind, JSON.stringify(outcome).slice(0, 300)).toBe('rejected')
     if (outcome.kind === 'rejected') expect(new URL(outcome.body).searchParams.get('error')).toBe('access_denied')
+  })
+
+  // An account nobody has proved the address of is not handed to whoever holds
+  // a provider account with that address — the mailbox decides, and the person
+  // finishes the sign-in they started.
+  it('has the address of an unproved account proved by its mailbox, then finishes the same sign-in', async ({ skip }) => {
+    if (offered.length === 0) skip()
+    const email = `conformance-${randomToken(6)}@example.test`
+    const created = await provider.admin('/api/v1/users', { method: 'POST', body: JSON.stringify({ email, name: 'Unproved' }) })
+    expect(created.status, await created.clone().text()).toBe(201)
+    const { id } = ((await created.json()) as { user: { id: string } }).user
+    subjects.add(id)
+
+    const proof = async (flow: string): Promise<Response> => {
+      const res = await fetch(`${config.api}/api/v1/login-flows/${encodeURIComponent(flow)}/address-proof`, { method: 'POST' })
+      await conform('POST', '/api/v1/login-flows/{flow}/address-proof', res.clone())
+      return res
+    }
+    const attempt = await provider.startLogin(app)
+    // Nothing waits for a proof yet: the call mails no one.
+    expect((await proof(attempt.flow)).status).toBe(400)
+
+    const identity = as({ email })
+    const stopped = await provider.continueWithProvider(attempt, standIn, identity)
+    if (stopped.kind !== 'address_unproved') throw new Error(`The sign-in did not stop for the address: ${JSON.stringify(stopped).slice(0, 300)}`)
+    expect(stopped.flow).toBe(attempt.flow)
+    expect(stopped.provider).toBe(config.idpStandInAs)
+
+    // Trying again proves nothing.
+    expect((await provider.continueWithProvider(attempt, standIn, identity)).kind).toBe('address_unproved')
+
+    const sent = await proof(stopped.flow)
+    expect(sent.status).toBe(200)
+    expect(await sent.json()).toEqual({ next: 'email_sent', mail: 'verification' })
+    const link = await waitForLink(config.mailApi, email, '/verify-email')
+    const verified = await fetch(`${config.api}/api/v1/email/verify?token=${encodeURIComponent(link.searchParams.get('token')!)}`)
+    expect(verified.status).toBe(200)
+
+    const outcome = await provider.continueWithProvider(attempt, standIn, identity)
+    if (outcome.kind !== 'code') throw new Error(`The sign-in was not completed: ${JSON.stringify(outcome).slice(0, 300)}`)
+    expect(outcome.sub).toBe(id)
   })
 
   // The provider's word is one factor. A user who has a second factor of
