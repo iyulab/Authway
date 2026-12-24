@@ -248,9 +248,11 @@ func TestGetClientAuth_AcceptsExistingAdminAPIKey(t *testing.T) {
 func TestGetClientAuth_RejectsGarbageToken(t *testing.T) {
 	h := newTestHandler("api-key-xyz", nil)
 	app := fiber.New()
-	// hydraClient points at an address nothing listens on — IntrospectToken
-	// must fail closed (return an error), not panic or hang.
-	app.Get("/protected", h.GetClientAuth(hydra.NewClient("http://127.0.0.1:1"), nil, "admin.clients:write"), func(c *fiber.Ctx) error {
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"active":false}`))
+	}))
+	t.Cleanup(engine.Close)
+	app.Get("/protected", h.GetClientAuth(hydra.NewClient(engine.URL), nil, "admin.clients:write"), func(c *fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusOK)
 	})
 
@@ -258,7 +260,7 @@ func TestGetClientAuth_RejectsGarbageToken(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer garbage-token")
 	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401 for a token that is neither the API key, a valid session, nor introspectable", resp.StatusCode)
+		t.Fatalf("status = %d, want 401 for a token that is neither the API key, a valid session, nor active", resp.StatusCode)
 	}
 }
 

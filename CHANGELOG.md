@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+### Fixed
+
+- **An outage of the authorization server is not a refused token** — when a
+  bearer token could not be checked, the administration API and the account API
+  answered `401 unauthorized`, which tells a caller to throw the credential
+  away. They answer `503` with `temporarily_unavailable` now and record the
+  cause in the log; `401` is left for a token that is not active.
+- The invitation form's labels name their inputs, so assistive technology
+  reads them.
+
 ## [0.20.0] - 2026-12-16
 
 > Minor. The single-tenant .NET edition becomes installable — it runs outside

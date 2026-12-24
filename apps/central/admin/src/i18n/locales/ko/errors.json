@@ -65,6 +65,7 @@
     "mfa_not_set_up": "2단계 인증이 설정되어 있지 않습니다.",
     "flow_expired": "로그인이 만료되었거나 이미 끝났습니다. 앱에서 다시 시작하세요.",
     "insufficient_user_authentication": "이 작업을 하려면 다시 로그인해야 합니다.",
+    "temporarily_unavailable": "서버를 잠시 사용할 수 없습니다. 잠시 뒤 다시 시도하세요.",
     "too_many_requests": "시도가 너무 많습니다. 잠시 뒤 다시 시도하세요.",
     "login_domain_not_registered": "이 테넌트가 등록하지 않은 호스트입니다. 설정의 «로그인 도메인»에서 먼저 등록하세요.",
     "invalid_host": "쓸 수 없는 호스트입니다 — IP 주소·점 없는 이름·localhost·이 배포의 호스트는 등록할 수 없습니다."

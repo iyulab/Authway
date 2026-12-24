@@ -30,7 +30,9 @@ tags:
       Administration, authenticated with the deployment's admin key (or an
       admin session) as a bearer token. Tenant-scoped calls name the tenant
       in X-Tenant-ID. A missing or rejected credential answers 401 with
-      code unauthorized. This document covers tenants, clients, users,
+      code unauthorized; a token that could not be checked just now answers
+      503 with code temporarily_unavailable — keep it and try again. This
+      document covers tenants, clients, users,
       invitations, webhooks and the audit log.
 
 security: []
@@ -5958,7 +5960,8 @@ components:
             invalid_mfa_challenge, invalid_code, mfa_locked, invalid_link,
             invalid_request, client_not_registered, invalid_token,
             token_expired, invitation_not_acceptable, invitation_not_accepted,
-            too_many_requests, not_found, method_not_allowed, unauthorized,
+            too_many_requests, temporarily_unavailable, not_found,
+            method_not_allowed, unauthorized,
             forbidden, insufficient_scope, admin_api_not_configured, conflict,
             public_client_has_no_secret, upstream_sync_failed,
             tenant_slug_taken, default_tenant_protected, tenant_has_users,

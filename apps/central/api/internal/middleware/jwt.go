@@ -51,14 +51,15 @@ func JWTAuth(logger *zap.Logger, hydraClient *hydra.Client, db ...*gorm.DB) fibe
 		found, err := introspectToken(token, hydraClient, logger)
 		if err != nil {
 			// A token that is expired, revoked or malformed is the caller's
-			// to fix and is answered 401; only a failure to ask the
-			// authorization server is this service's.
+			// to fix and is answered 401; a failure to ask the authorization
+			// server is this service's, says nothing about the token, and is
+			// answered 503 so that the caller keeps it and tries again.
 			var refused *fiber.Error
-			if errors.As(err, &refused) && refused.Code == fiber.StatusUnauthorized {
-				logger.Debug("Bearer token refused", zap.String("reason", refused.Message))
-			} else {
-				logger.Error("Token introspection failed", zap.Error(err))
+			if !errors.As(err, &refused) || refused.Code != fiber.StatusUnauthorized {
+				logger.Error("Token introspection failed at the authorization server", zap.Error(err))
+				return apierror.Refuse(c, fiber.StatusServiceUnavailable, "temporarily_unavailable", "The token could not be checked; try again.")
 			}
+			logger.Debug("Bearer token refused", zap.String("reason", refused.Message))
 			c.Set(fiber.HeaderWWWAuthenticate, `Bearer error="invalid_token"`)
 			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid token")
 		}

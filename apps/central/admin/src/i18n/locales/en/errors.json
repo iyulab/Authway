@@ -65,6 +65,7 @@
     "mfa_not_set_up": "Two-step verification is not set up.",
     "flow_expired": "This sign-in has expired or was already completed. Start again from the application.",
     "insufficient_user_authentication": "Sign in again to do this.",
+    "temporarily_unavailable": "The server is briefly unavailable. Try again shortly.",
     "too_many_requests": "Too many attempts. Try again later.",
     "login_domain_not_registered": "This tenant has not registered the host. Register it under Settings → Login domains first.",
     "invalid_host": "This host cannot be used: IP addresses, names without a dot, localhost and this deployment's own hosts cannot be registered."

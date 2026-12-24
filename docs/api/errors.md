@@ -31,6 +31,11 @@ index), `hint` (what to do about it), `retry_after`
 (seconds), `max_age`, `min_length`, `terms`, `sync_status`. A `401` carries
 `WWW-Authenticate`; a `429` carries `Retry-After`.
 
+A `401` is about the credential: get a new one. When the authorization server
+could not be asked about a token, any call that takes a bearer token answers
+`503` with `temporarily_unavailable` instead — the token may be good, so keep it
+and try again.
+
 Branch on `code`, show `detail`. Any problem details library reads these
 documents — in ASP.NET Core, `ProblemDetails` with `code` in `Extensions`.
 

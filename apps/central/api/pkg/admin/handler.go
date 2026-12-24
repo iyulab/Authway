@@ -249,8 +249,12 @@ func (h *Handler) GetAdminConsoleAuth() fiber.Handler {
 			h.logger.Error("Failed to validate admin token", zap.Error(sessionErr))
 			return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to validate session")
 		}
-		if !ok && h.accounts != nil {
-			if handled, refusal := h.consoleAccount(c, h.introspect(h.introspector, token)); handled {
+		if !ok && h.accounts != nil && h.introspector != nil {
+			resp, err := h.introspector.IntrospectToken(token)
+			if err != nil {
+				return h.refuseUnchecked(c, err)
+			}
+			if handled, refusal := h.consoleAccount(c, resp); handled {
 				if refusal != nil {
 					return apierror.Write(c, refusal)
 				}
@@ -346,15 +350,16 @@ func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Ser
 		}
 
 		introspectResp, err := hydraClient.IntrospectToken(token)
-		if err == nil {
-			if handled, refusal := h.consoleAccount(c, introspectResp); handled {
-				if refusal != nil {
-					return apierror.Write(c, refusal)
-				}
-				return c.Next()
-			}
+		if err != nil {
+			return h.refuseUnchecked(c, err)
 		}
-		if err != nil || !introspectResp.Active || introspectResp.ClientID == "" || introspectResp.ClientID != introspectResp.Subject {
+		if handled, refusal := h.consoleAccount(c, introspectResp); handled {
+			if refusal != nil {
+				return apierror.Write(c, refusal)
+			}
+			return c.Next()
+		}
+		if !introspectResp.Active || introspectResp.ClientID == "" || introspectResp.ClientID != introspectResp.Subject {
 			h.logAuthFailure(c, "invalid_credential", "token rejected by api key, admin session, console account, and service-client introspection")
 			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid or expired session")
 		}

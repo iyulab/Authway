@@ -108,15 +108,12 @@ func (h *Handler) consoleAccount(c *fiber.Ctx, resp *hydra.IntrospectResponse) (
 	return true, enterScope(c, console.ScopeOf(ms, support))
 }
 
-// introspect asks the authorization server about token; nil when there is
-// no introspector or the call failed.
-func (h *Handler) introspect(introspector Introspector, token string) *hydra.IntrospectResponse {
-	if introspector == nil {
-		return nil
-	}
-	resp, err := introspector.IntrospectToken(token)
-	if err != nil {
-		return nil
-	}
-	return resp
+// refuseUnchecked answers for a token the authorization server could not be
+// asked about. It says nothing about the token, so it is not a refused
+// credential (401, which tells a caller to drop it) and is not recorded as a
+// failed sign-in: the caller tries again.
+func (h *Handler) refuseUnchecked(c *fiber.Ctx, cause error) error {
+	h.logger.Error("Token introspection failed at the authorization server",
+		zap.String("path", c.Path()), zap.Error(cause))
+	return apierror.Refuse(c, fiber.StatusServiceUnavailable, "temporarily_unavailable", "The token could not be checked; try again.")
 }
