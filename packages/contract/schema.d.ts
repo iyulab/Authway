@@ -1944,8 +1944,9 @@ export interface paths {
          *     those it registered; `agent.clients:all`, changing any application
          *     of the tenant but Authway's own — of one it did not register, the
          *     name, the description, scopes, audience, and addresses on localhost. Of an application an agent says its
-         *     name and description, addresses, grants, scopes, and an audience the
-         *     tenant's applications already name.
+         *     name and description, addresses, grants, scopes, an audience the
+         *     tenant's applications already name, and, of one it registered,
+         *     `access_token_strategy`.
          *
          *     Offered when capabilities.agent_access is true.
          */

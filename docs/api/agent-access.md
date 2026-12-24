@@ -22,8 +22,9 @@ on the agent does it alone, on a production installation too.
 
 ## With the command
 
-`packages/cli` is a Node program with no dependencies. From a clone of this
-repository, `node packages/cli/authway.mjs` is the `authway` of the examples.
+`authway` is a Node program (22 or later) with no dependencies: install it with
+`npm install --global @authway/cli`, or put `npx @authway/cli` where the examples
+say `authway`.
 
 ```bash
 authway connect --url https://api.example.com --name "Build agent"
@@ -35,7 +36,7 @@ for you alone, and the agent goes on:
 
 ```bash
 authway account create bot@example.com --group Admins --claim plan=trial
-authway api POST /api/v1/clients '{"name":"My app","public":true,"redirect_uris":["http://localhost:5173/callback"],"allowed_origins":["http://localhost:5173"],"grant_types":["authorization_code","refresh_token"],"scopes":["openid","profile","groups"]}'
+authway api POST /api/v1/clients '{"name":"My app","public":true,"redirect_uris":["http://localhost:5173/callback"],"allowed_origins":["http://localhost:5173"],"grant_types":["authorization_code","refresh_token"],"scopes":["openid","profile","groups"],"access_token_strategy":"jwt"}'
 authway token --client <client_id> --account bot@example.com --scope "openid groups"
 authway login "<address of the open login screen>" --client <client_id> --account bot@example.com
 ```
@@ -69,8 +70,8 @@ yourself.
 | Permission | |
 |---|---|
 | `agent.accounts` | Automation accounts: `POST /users` (kind `automation`), `GET`, `PUT` and `DELETE /users/{id}`, their claims, their place in groups, their sign-in tickets. Allowing it turns the tenant's `automation_accounts` setting on |
-| `agent.clients` | `POST /clients`, and `GET`, `PUT` and `DELETE` for the ones it registered. An agent sets the name and description, the addresses, the grants of a sign-in, scopes, and an `audience` that an application of the tenant already has |
-| `agent.clients:all` | `GET` and `PUT` for every application of the tenant: name, description, scopes, `audience`, and addresses on localhost for development. Any other address, the grants and the secret of an application it did not register stay an administrator's |
+| `agent.clients` | `POST /clients`, and `GET`, `PUT` and `DELETE` for the ones it registered. An agent sets the name and description, the addresses, the grants of a sign-in, scopes, an `audience` that an application of the tenant already has, and `access_token_strategy` |
+| `agent.clients:all` | `GET` and `PUT` for every application of the tenant: name, description, scopes, `audience`, and addresses on localhost for development. Any other address, the grants, the token format and the secret of an application it did not register stay an administrator's |
 
 The owner may allow less than was asked, and for fewer days.
 
@@ -100,8 +101,11 @@ curl -X POST https://api.example.com/oauth2/token \
   -d subject_token=<ticket> -d client_id=<client_id> -d scope="openid groups"
 ```
 
-The token says `account_kind: "automation"`, so an API that must not serve
-programs can tell. To go through the login screen instead, post the ticket to its
+The token says whose it is in its claims — `sub`, and `account_kind: "automation"`,
+so an API that must not serve programs can tell. Read them from the token, for an
+application registered with `access_token_strategy: jwt`, or by
+[introspection](m2m-clients.md); `userinfo` belongs to a sign-in and does not
+name the account for this one. To go through the login screen instead, post the ticket to its
 flow ([login flows](login-flows.md)).
 
 An application registered before the installation was upgraded to a version with

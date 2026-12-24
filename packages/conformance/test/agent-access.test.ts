@@ -164,9 +164,10 @@ describe.skipIf(!(await provider.offers('agent_access')))('access an owner appro
 
   it('registers applications and changes only those, unless it may change all', async () => {
     const own = await agent('agent.clients')
-    const made = await own.call('POST', '/api/v1/clients', { name: 'Made by an agent', redirect_uris: [REDIRECT_URI], allowed_origins: [new URL(REDIRECT_URI).origin], public: true, grant_types: ['authorization_code'], scopes: ['openid'] })
+    const made = await own.call('POST', '/api/v1/clients', { name: 'Made by an agent', redirect_uris: [REDIRECT_URI], allowed_origins: [new URL(REDIRECT_URI).origin], public: true, grant_types: ['authorization_code'], scopes: ['openid'], access_token_strategy: 'jwt' })
     expect(made.status, await made.clone().text()).toBe(201)
-    const { client } = (await made.json()) as { client: { id: string } }
+    const { client } = (await made.json()) as { client: { id: string; access_token_strategy?: string } }
+    expect(client.access_token_strategy).toBe('jwt')
     const listed = (await (await own.call('GET', '/api/v1/clients')).json()) as { clients: { id: string }[] }
     expect(listed.clients.map((c) => c.id)).toEqual([client.id])
     const renamed = await own.call('PUT', `/api/v1/clients/${client.id}`, { name: 'Renamed', skip_consent: true })
@@ -183,6 +184,7 @@ describe.skipIf(!(await provider.offers('agent_access')))('access an owner appro
     const elsewhere = 'https://elsewhere.example/callback'
     expect((await all.call('PUT', `/api/v1/clients/${app.id}`, { redirect_uris: [REDIRECT_URI, elsewhere] })).status).toBe(403)
     expect((await all.call('PUT', `/api/v1/clients/${app.id}`, { grant_types: ['authorization_code'] })).status).toBe(403)
+    expect((await all.call('PUT', `/api/v1/clients/${app.id}`, { access_token_strategy: 'opaque' })).status).toBe(403)
     const shown = ((await (await all.call('GET', `/api/v1/clients/${app.id}`)).json()) as { client: { redirect_uris: string[] } }).client
     const local = await all.call('PUT', `/api/v1/clients/${app.id}`, { redirect_uris: [...shown.redirect_uris, 'http://localhost:5999/callback'] })
     expect(local.status, await local.clone().text()).toBe(200)

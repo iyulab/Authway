@@ -71,6 +71,7 @@ func (h *ClientHandler) createForAgent(c *fiber.Ctx) error {
 	req := asked.ToCreateClientRequest(tenantID)
 	req.Audience = asked.Audience
 	req.PostLogoutRedirectURIs = asked.PostLogoutRedirectURIs
+	req.AccessTokenStrategy = asked.AccessTokenStrategy
 	return h.createWithCredential(c, req)
 }
 
@@ -101,7 +102,8 @@ func (h *ClientHandler) agentsChange(c *fiber.Ctx, id uuid.UUID) (*client.Update
 // othersKept refuses a change of an application the agent did not register
 // that would bring people's sign-ins to anyone else than now: of its addresses
 // an agent adds and removes only those on the machine the browser runs on,
-// and it leaves alone how sign-ins are granted and what is called about them.
+// and it leaves alone how sign-ins are granted, the form of the tokens its APIs
+// read, and what is called about them.
 func othersKept(cl *client.Client, asked *client.AgentUpdateClientRequest) error {
 	for field, change := range map[string][2][]string{
 		"redirect_uris":             {cl.RedirectURIs, asked.RedirectURIs},
@@ -118,7 +120,7 @@ func othersKept(cl *client.Client, asked *client.AgentUpdateClientRequest) error
 			}
 		}
 	}
-	if asked.GrantTypes != nil || asked.BackChannelLogoutURI != nil || asked.InitiateLoginURI != nil || asked.ClientURI != nil {
+	if asked.GrantTypes != nil || asked.AccessTokenStrategy != nil || asked.BackChannelLogoutURI != nil || asked.InitiateLoginURI != nil || asked.ClientURI != nil {
 		return apierror.Reject(fiber.StatusForbidden, "insufficient_scope", "Of an application it did not register, an agent changes the name, the description, scopes, audience, and addresses on localhost")
 	}
 	return nil

@@ -465,12 +465,14 @@ type ScopedCreateClientRequest struct {
 }
 
 // AgentCreateClientRequest is what an agent registers an application with
-// (dev-docs/agent-access.md): what any service credential may say, and which
-// of the APIs the tenant's applications already name it is for.
+// (dev-docs/agent-access.md): what any service credential may say, which of
+// the APIs the tenant's applications already name it is for, and whether its
+// access tokens are JWTs — an agent building an API that verifies them needs to.
 type AgentCreateClientRequest struct {
 	ScopedCreateClientRequest
 	PostLogoutRedirectURIs []string `json:"post_logout_redirect_uris" validate:"omitempty,dive,url"`
 	Audience               []string `json:"audience"`
+	AccessTokenStrategy    string   `json:"access_token_strategy"`
 }
 
 // AgentUpdateClientRequest is what an agent may change of one: no provider
@@ -485,6 +487,7 @@ type AgentUpdateClientRequest struct {
 	GrantTypes             []string `json:"grant_types" validate:"omitempty,min=1,dive,oneof=authorization_code refresh_token urn:ietf:params:oauth:grant-type:device_code"`
 	Scopes                 []string `json:"scopes" validate:"omitempty,min=1"`
 	Audience               []string `json:"audience"`
+	AccessTokenStrategy    *string  `json:"access_token_strategy"`
 	BackChannelLogoutURI   *string  `json:"backchannel_logout_uri"`
 	InitiateLoginURI       *string  `json:"initiate_login_uri"`
 	ClientURI              *string  `json:"client_uri"`
@@ -495,7 +498,7 @@ func (r *AgentUpdateClientRequest) ToUpdateClientRequest() *UpdateClientRequest 
 	return &UpdateClientRequest{
 		Name: r.Name, Description: r.Description, RedirectURIs: r.RedirectURIs, PostLogoutRedirectURIs: r.PostLogoutRedirectURIs,
 		AllowedOrigins: r.AllowedOrigins, GrantTypes: r.GrantTypes, Scopes: r.Scopes, Audience: r.Audience,
-		BackChannelLogoutURI: r.BackChannelLogoutURI, InitiateLoginURI: r.InitiateLoginURI, ClientURI: r.ClientURI,
+		AccessTokenStrategy: r.AccessTokenStrategy, BackChannelLogoutURI: r.BackChannelLogoutURI, InitiateLoginURI: r.InitiateLoginURI, ClientURI: r.ClientURI,
 	}
 }
 

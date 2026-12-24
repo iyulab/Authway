@@ -107,6 +107,9 @@ client names itself.
   screen and nothing else.
 - The scopes are the client's, narrowed by `scope`; `offline_access` and
   `delegation` are never among them. Audiences are those registered.
+- The token names the account, in a JWT (`access_token_strategy: jwt`, which an agent
+  may ask for of an application it registers) or by introspection. `userinfo` answers
+  from the session of a sign-in, which this token has none of.
 - Suspending the account, turning the client, the tenant or `automation_accounts`
   off refuses the exchange.
 - Nobody is asked for consent: there is no person whose consent it would be.
