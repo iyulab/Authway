@@ -1,0 +1,59 @@
+name: Release CLI
+
+# Publishes @authway/cli (packages/cli) to npm, driven only by a `cli-v<version>` tag — a push to main never publishes,
+# and the SDK's `js-v*` tags and the product's `v*` tags do not match. This checks that the tag and the package agree and
+# that npm does not have the version yet, runs the tests, publishes, and starts the published command as a user would.
+
+on:
+  push:
+    tags: ['cli-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cli
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: packages/cli
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+      - name: The tag, the package and npm agree
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#cli-v}"
+          version="$(node -p "require('./package.json').version")"
+          [ "$tag" = "$version" ] || { echo "::error::The tag says $tag, package.json says $version."; exit 1; }
+          status="$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@authway%2fcli/$version")"
+          [ "$status" = 404 ] || { echo "::error::npm answered $status for @authway/cli $version, want 404 (not published yet)."; exit 1; }
+      - run: npm test
+      - name: Publish
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # npm takes some minutes to serve a version it accepted. Without setup-node's
+      # .npmrc, which names a token this step does not have.
+      - name: Start the published command
+        working-directory: ${{ runner.temp }}
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#cli-v}"
+          for attempt in $(seq 1 40); do
+            if npx --yes "@authway/cli@$version" --help; then exit 0; fi
+            echo "attempt $attempt failed, retrying in 30s..."
+            sleep 30
+          done
+          echo "::error::@authway/cli $version did not start after 40 attempts"
+          exit 1

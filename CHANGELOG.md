@@ -11,7 +11,7 @@
   automation accounts, gives them groups and claims, signs in as them, and
   registers applications — in that tenant, never as or about a person, and with
   every act in the audit log. The console's settings list a tenant's agents and
-  end one at once. `packages/cli` does it from a command line.
+  end one at once. `@authway/cli` does it from a command line.
   `capabilities.agent_access`. See `docs/api/agent-access.md`.
 
 - **An access token for a sign-in ticket, with no browser** — the token endpoint

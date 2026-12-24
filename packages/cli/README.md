@@ -5,6 +5,8 @@ application on [Authway](https://github.com/iyulab/authway). A person allows it
 once; no dependencies, Node 22 or later.
 
 ```bash
+npm install --global @authway/cli   # or, without installing: npx @authway/cli <command>
+
 authway connect --url https://api.example.com --name "Build agent"
 authway account create bot@example.com --group Admins
 authway token --client <client_id> --account bot@example.com

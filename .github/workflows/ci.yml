@@ -563,6 +563,10 @@ jobs:
       - name: Test @authway/cli
         run: pnpm --filter @authway/cli test
 
+      - name: Test @authway/cli
+        working-directory: packages/cli
+        run: npm test
+
       # The browser sample is built against the packages in this repository,
       # so a change to their API that the sample does not follow fails here.
       - name: Build the React sample
