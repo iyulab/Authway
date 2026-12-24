@@ -150,6 +150,29 @@ func TestSignupRequest_AnApprovalIsHeldToWhoMaySignUp(t *testing.T) {
 
 // A refusal stands for a while: asking again makes no request, and says so to
 // nobody. An invitation still reaches the person.
+// Someone who came in past their invitation leaves it open: it must not let
+// them back in once their account was removed.
+func TestInvitation_IsNoWayBackAfterRemoval(t *testing.T) {
+	f := newRequestFixture(t)
+	req := f.ask(t, f.address())
+	inv, err := f.svc.Approve(f.tenant.ID, req.ID, Inviter{}, &ApproveSignupRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.wants(t, req.Email, Admitted)
+	u, err := f.users.Create(f.tenant.ID, &user.CreateUserRequest{Email: req.Email, Name: "Mina"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.users.Delete(u.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.wants(t, req.Email, ByApproval)
+	if got, err := f.svc.GetByID(inv.ID); err != nil || got.Status != StatusRevoked {
+		t.Errorf("the invitation is %+v (%v), want revoked", got, err)
+	}
+}
+
 func TestSignupRequest_ARefusalStands(t *testing.T) {
 	f := newRequestFixture(t)
 	email := f.address()

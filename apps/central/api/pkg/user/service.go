@@ -243,14 +243,20 @@ func (s *service) Update(id uuid.UUID, req *UpdateUserRequest) (*User, error) {
 // memberships, unused email links); invitations keep their row with the
 // account's id cleared. A deleted account is gone, not hidden: nothing of it
 // stays to be restored or to answer for the person who asked to leave.
-// remove deletes the account and the sign-up requests of its address: one that
-// was still waiting when the account came about would be shown again, and could
-// be approved, once the account is gone.
+// remove deletes the account and what would let its address back in: an
+// invitation that is still open, because the person came in by a provider or an
+// emailed link and not by its own, and a sign-up request, which would be shown
+// as waiting again.
 func remove(tx *gorm.DB, id uuid.UUID) *gorm.DB {
 	asked := tx.Exec(`DELETE FROM signup_requests r USING users u
 		WHERE u.id = ? AND r.tenant_id = u.tenant_id AND r.email = u.email`, id)
 	if asked.Error != nil {
 		return asked
+	}
+	open := tx.Exec(`UPDATE invitations i SET status = 'revoked', updated_at = now() FROM users u
+		WHERE u.id = ? AND i.tenant_id = u.tenant_id AND i.email = u.email AND i.status = 'pending'`, id)
+	if open.Error != nil {
+		return open
 	}
 	return tx.Delete(&User{}, id)
 }

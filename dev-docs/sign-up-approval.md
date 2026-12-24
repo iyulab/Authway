@@ -84,7 +84,8 @@ flowchart TD
   who waits reads.
 - Changing `signup_approval` to `auto` approves nobody who waits. Each request
   is still answered by a person, or runs out.
-- Removing an account removes the requests of its address with it.
+- Removing an account takes along what would let its address back in: its
+  requests, and an invitation that is still open.
 - An installation that sends no mail offers no sign-up, and so no approval.
 - Where people have only passwords, the link they ask for proves the address and
   asks for a name; the password is chosen from the invitation, after the
