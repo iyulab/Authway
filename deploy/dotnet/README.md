@@ -35,6 +35,7 @@ docker run -d --name authway --read-only --tmpfs /tmp -p 8080:8080 \
 | `Authway__Ui__BaseUrl` | The address people open; mailed links point at it. |
 | `Authway__Proxy__ForwardedHeaders`, `Authway__Proxy__KnownNetworks__0` | The proxy in front: the server then names the address people use and answers over the https they used. Name the network the proxy reaches the container from. |
 | `Authway__Mail__Smtp__Host` and the rest of `Authway__Mail__*` | Mail. Without it invitations are answered with their link for the administrator to hand over. |
+| `Authway__Keys__Certificate__File`, `Authway__Keys__Certificate__Password` | Not needed to run. A certificate (PKCS #12), mounted read-only and readable by the container's user, that the keys in the database are protected with: a copy of the database alone then does not hold them. |
 
 `Authway__Ui__Directory` is set by the image to the sign-in screens it carries.
 Outside development a page asked for over plain http is sent to https; the
@@ -46,4 +47,5 @@ proxy's or orchestrator's probe asks `GET /health` on port 8080.
 `sh deploy/dotnet/smoke.sh [image]` starts it the way above on a fresh
 PostgreSQL and checks the sign-in screen, the redirect to https, HSTS, the
 issuer, the published signing key, the administration key, that it cannot write its files and that its
-first start logged no failure; CI runs it on every change.
+first start logged no failure, and that a certificate named later takes its
+keys under it; CI runs it on every change.

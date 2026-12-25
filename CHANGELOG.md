@@ -2,6 +2,12 @@
 
 ### Added
 
+- **Authway.NET: the keys in the database under a certificate** — the keys
+  tokens are signed with were readable by whoever could read the database or a
+  backup of it. With `Authway:Keys:Certificate` (a file, or a certificate of the
+  machine's store) they are encrypted for it, those already stored included, and
+  nobody is signed out. Without the setting nothing changes.
+
 - **Access for an agent, approved once** — a coding agent or a pipeline that
   builds an application needed a person at every step, or the administration
   key. It can now ask for access of its own (`POST

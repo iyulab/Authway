@@ -23,6 +23,7 @@ cleanup() {
 	if [ "$status" -ne 0 ]; then docker logs "$name" 2>&1 | tail -60 || true; fi
 	docker rm -f "$name" "$name-db" >/dev/null 2>&1 || true
 	docker network rm "$name" >/dev/null 2>&1 || true
+	docker volume rm "$name-keys" >/dev/null 2>&1 || true
 	exit "$status"
 }
 trap cleanup EXIT INT TERM
@@ -36,19 +37,21 @@ until docker exec "$name-db" pg_isready -U authway -d authway >/dev/null 2>&1; d
 done
 
 # MSYS_NO_PATHCONV keeps Git Bash on Windows from turning /tmp into a Windows path.
-MSYS_NO_PATHCONV=1 docker run -d --name "$name" --network "$name" --read-only --tmpfs /tmp -p "$port:8080" \
-	-e ASPNETCORE_ENVIRONMENT=Production \
-	-e "ConnectionStrings__Authway=Host=$name-db;Database=authway;Username=authway;Password=authway" \
-	-e "Authway__Admin__ApiKey=$key" \
-	-e "Authway__Ui__BaseUrl=https://$host" \
-	-e Authway__Proxy__ForwardedHeaders=true \
-	-e Authway__Proxy__KnownNetworks__0=0.0.0.0/0 \
-	"$image" >/dev/null
-
-i=0
-until [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/health")" = 200 ]; do
-	i=$((i + 1)); [ "$i" -lt 90 ] || { echo "the server did not answer /health"; exit 1; }; sleep 1
-done
+start() { # more arguments of docker run
+	MSYS_NO_PATHCONV=1 docker run -d --name "$name" --network "$name" --read-only --tmpfs /tmp -p "$port:8080" \
+		-e ASPNETCORE_ENVIRONMENT=Production \
+		-e "ConnectionStrings__Authway=Host=$name-db;Database=authway;Username=authway;Password=authway" \
+		-e "Authway__Admin__ApiKey=$key" \
+		-e "Authway__Ui__BaseUrl=https://$host" \
+		-e Authway__Proxy__ForwardedHeaders=true \
+		-e Authway__Proxy__KnownNetworks__0=0.0.0.0/0 \
+		"$@" "$image" >/dev/null
+	i=0
+	until [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/health")" = 200 ]; do
+		i=$((i + 1)); [ "$i" -lt 90 ] || { echo "the server did not answer /health"; exit 1; }; sleep 1
+	done
+}
+start
 
 fail=0
 expect() { # what, wanted, got
@@ -70,5 +73,19 @@ jwks=$(https "$base/.well-known/openid-configuration" | grep -o '"jwks_uri": *"[
 expect "it publishes a signing key" yes "$(https "$base$jwks" | grep -q '"kid"' && echo yes || echo no)"
 expect "the administration key works" 200 "$(https -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $key" "$base/api/v1/tenants")"
 expect "the first start logged no failure" 0 "$(docker logs "$name" 2>&1 | grep -c -E '^(fail|crit):' || true)"
+
+# Started again with a certificate for its keys, it brings the ones it has under it and goes on with them.
+ring() { docker exec "$name-db" psql -U authway -d authway -Atc "SELECT count(*) FROM data_protection_keys WHERE \"Xml\" $1 LIKE '%encryptedSecret%'"; }
+kids() { https "$base$jwks" | grep -o '"kid": *"[^"]*"' | sort; }
+before=$(kids)
+expect "without a certificate the key ring is stored as it is" 0 "$(ring '')"
+MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=authway-keys -keyout - -out - 2>/dev/null |
+	openssl pkcs12 -export -passout pass:smoke |
+	MSYS_NO_PATHCONV=1 docker run -i --rm -v "$name-keys:/keys" postgres:17-alpine sh -c 'cat >/keys/authway.pfx && chmod 444 /keys/authway.pfx'
+docker rm -f "$name" >/dev/null
+start -v "$name-keys:/keys:ro" -e Authway__Keys__Certificate__File=/keys/authway.pfx -e Authway__Keys__Certificate__Password=smoke
+expect "with a certificate it keeps its signing keys" "$before" "$(kids)"
+expect "and none of the ring is stored without it" 0 "$(ring NOT)"
+expect "the start with a certificate logged no failure" 0 "$(docker logs "$name" 2>&1 | grep -c -E '^(fail|crit):' || true)"
 
 exit "$fail"
