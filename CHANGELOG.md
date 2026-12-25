@@ -184,6 +184,10 @@
 
 ### Fixed
 
+- **Discovery named an endpoint Authway does not offer** — the document listed the
+  authorization server's draft of verifiable credentials
+  (`credentials_endpoint_draft_00`). It no longer does.
+
 - **Signing in with the application open in two tabs** — a browser can finish
   only the sign-in it opened last for an application, so on the screen opened
   earlier the right password ended in `request_forbidden` at the application.

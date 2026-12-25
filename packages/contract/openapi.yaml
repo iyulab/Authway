@@ -95,7 +95,8 @@ paths:
         `response_types_supported` `code` only; no `implicit` grant;
         `token_endpoint_auth_methods_supported` the methods a client can be
         registered with; `frontchannel_logout_supported` and
-        `request_uri_parameter_supported` false. `issuer` is the
+        `request_uri_parameter_supported` false; and without the server's draft
+        of verifiable credentials (`credentials_…`). `issuer` is the
         authorization server's: a client finds this document at the issuer's
         address where the deployment routes that address to the API; read at
         the API's own address it fails a client's issuer check. Readable from

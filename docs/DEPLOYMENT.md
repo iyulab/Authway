@@ -275,7 +275,8 @@ DNS panel, which is no longer authoritative.
 The authorization server's own discovery document cannot describe the
 deployment fully: its response type, grant and logout lists are fixed in its
 code (it advertises `implicit`, front-channel logout and request URIs, which
-no client can be registered for), and it has no place for the introspection
+no client can be registered for, and a draft of verifiable credentials, which
+Authway does not offer), and it has no place for the introspection
 endpoint or the grants Authway answers at the token endpoint (token exchange,
 approval polling). The API serves the document as the deployment offers it at
 `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server`

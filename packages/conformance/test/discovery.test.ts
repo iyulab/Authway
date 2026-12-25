@@ -66,6 +66,7 @@ describe('discovery as Authway offers it', () => {
     }
     expect(d.frontchannel_logout_supported).toBe(false)
     expect(d.request_uri_parameter_supported).toBe(false)
+    expect(Object.keys(d).filter((key) => key.startsWith('credentials_'))).toEqual([])
 
     // What discovery lists is what a client can use: a way to authenticate, or an endpoint, the
     // installation does not offer is not in it.

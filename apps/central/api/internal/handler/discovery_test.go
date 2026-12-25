@@ -28,6 +28,8 @@ func TestDiscovery_SaysWhatTheDeploymentOffers(t *testing.T) {
 			"frontchannel_logout_supported":         true,
 			"request_parameter_supported":           true,
 			"request_uri_parameter_supported":       true,
+			"credentials_endpoint_draft_00":         "https://issuer.example/credentials",
+			"credentials_supported_draft_00":        []any{map[string]any{"format": "jwt_vc_json"}},
 		})
 	}))
 	defer engine.Close()
@@ -67,6 +69,11 @@ func TestDiscovery_SaysWhatTheDeploymentOffers(t *testing.T) {
 	}
 	if doc["frontchannel_logout_supported"] != false || doc["request_uri_parameter_supported"] != false || doc["request_parameter_supported"] != true {
 		t.Errorf("logout/request: %v %v %v", doc["frontchannel_logout_supported"], doc["request_uri_parameter_supported"], doc["request_parameter_supported"])
+	}
+	for _, name := range []string{"credentials_endpoint_draft_00", "credentials_supported_draft_00"} {
+		if _, there := doc[name]; there {
+			t.Errorf("%s is advertised", name)
+		}
 	}
 	if doc["introspection_endpoint"] != "https://api.example/api/v1/oauth2/introspect" || doc["approval_request_endpoint"] != "https://api.example/oauth2/approval-requests" {
 		t.Errorf("endpoints: %v %v", doc["introspection_endpoint"], doc["approval_request_endpoint"])

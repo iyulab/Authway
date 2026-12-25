@@ -130,6 +130,10 @@ func (d *Discovery) overlay(engine map[string]any) map[string]any {
 	doc["frontchannel_logout_supported"] = false
 	doc["frontchannel_logout_session_supported"] = false
 	doc["request_uri_parameter_supported"] = false
+	// The authorization server's draft of verifiable credentials: no part of
+	// what Authway offers.
+	delete(doc, "credentials_endpoint_draft_00")
+	delete(doc, "credentials_supported_draft_00")
 	// The authorization endpoint is this API's (AuthorizationEndpoint): it
 	// lets in a client named by the address of its metadata document before
 	// the authorization server sees the request.
