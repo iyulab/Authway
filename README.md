@@ -62,7 +62,7 @@ cp apps/central/api/.env.example apps/central/api/.env
 # Apple equivalents) to enable a provider
 
 # Start the backing services: Postgres, Redis, MailHog, Hydra
-# (Postgres is published on 5433 and Redis on 6380 — the .env files point there)
+# (Postgres is published on 5433 and Redis on 6380 — the example .env points there)
 docker compose up -d
 ```
 
@@ -83,7 +83,9 @@ cd apps/central/admin && npm run dev
 pnpm --dir samples/react-sdk-sample dev
 ```
 
-Access: http://localhost:9004
+Open the console at http://localhost:3000 — its password is
+`AUTHWAY_ADMIN_PASSWORD` in `apps/central/api/.env`. Mail the API sends is at
+http://localhost:8025 (MailHog).
 
 The API and UIs deliberately run natively rather than in containers — see the
 comment at the top of `docker-compose.yml`.

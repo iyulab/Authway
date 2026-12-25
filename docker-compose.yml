@@ -21,8 +21,8 @@
 # natively, which is also the only place Vite HMR and Go rebuilds are fast.
 #
 # Ports are deliberately offset from the Postgres/Redis defaults so this stack
-# can coexist with other local projects. Copy .env.example to .env to pick them
-# up; the API's built-in defaults are 5432/6379 and will NOT find these.
+# can coexist with other local projects. apps/central/api/.env.example has
+# them (copy it to .env beside it); the API's built-in defaults are 5432/6379 and will NOT find these.
 
 services:
   postgres:

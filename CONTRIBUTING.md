@@ -6,8 +6,8 @@ Thanks for your interest in improving Authway.
 
 Follow the [README Quick Start](./README.md#quick-start) to get the backing
 services (PostgreSQL, Redis, MailHog, Hydra) and every app running locally.
-Each Go service reads its own `.env`, and the two Vite apps run with
-`npm run dev` for working HMR.
+The API reads `apps/central/api/.env`, and the two Vite apps run with
+`npm run dev` for working HMR and need no settings.
 
 ## Before opening a pull request
 

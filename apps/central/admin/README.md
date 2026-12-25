@@ -45,13 +45,7 @@ npm install
 
 ### 환경 변수 설정
 
-`.env.example` 파일을 복사하여 `.env` 파일 생성:
-
-```bash
-cp .env.example .env
-```
-
-필수 환경 변수:
+개발 서버는 설정 없이 `http://localhost:8080` 의 API 를 부릅니다. 다른 값을 쓰려면 이 폴더에 `.env.local` 을 만듭니다(커밋되지 않음):
 
 ```bash
 # 백엔드 API URL
@@ -145,7 +139,6 @@ admin/
 │   │   └── api.ts            # API 클라이언트
 │   ├── App.tsx               # 메인 앱 (라우팅)
 │   └── main.tsx              # 엔트리포인트
-├── .env.example              # 환경 변수 예제
 ├── package.json
 ├── tsconfig.json             # TypeScript 설정
 ├── vite.config.ts            # Vite 설정
@@ -173,7 +166,7 @@ admin/
 
 백엔드 API의 CORS 설정을 확인하세요:
 ```bash
-# .env 파일에서
+# apps/central/api/.env 에서
 AUTHWAY_CORS_ALLOWED_ORIGINS=http://localhost:3000
 ```
 

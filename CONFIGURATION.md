@@ -6,35 +6,31 @@ Complete guide for configuring Authway in different environments.
 
 ### Development (Local)
 
+The API is the only part with settings of its own; it reads a `.env` in the
+directory it is started from. The example's values match `docker-compose.yml`.
+
 ```bash
-# 1. Copy environment template
-cp .env.example .env
+cp apps/central/api/.env.example apps/central/api/.env
 
-# 2. Start development environment
-./start-dev.ps1  # Windows PowerShell
-# or
-./start-dev.sh   # Linux/Mac
-
-# 3. Access services
-# - Admin Dashboard: http://localhost:3000 (password: admin123)
-# - Backend API: http://localhost:8080
-# - MailHog UI: http://localhost:8025
+./start-dev.ps1          # Windows: the backing services, the API and both UIs
 ```
+
+Elsewhere, start each part as the [README](./README.md#quick-start) shows. Then:
+
+- Console: http://localhost:3000 (the password is `AUTHWAY_ADMIN_PASSWORD` of that `.env`)
+- API: http://localhost:8080
+- Mail sent by the API: http://localhost:8025 (MailHog)
+
+The two UIs need no file: in development they call the API at
+`http://localhost:8080`. Set `VITE_API_URL` to have them call another.
 
 ### Production
 
-```bash
-# 1. Copy production template
-cp .env.production.example .env.production
-
-# 2. Update ALL values in .env.production
-# - Change all passwords and secrets
-# - Set production domain and SSL settings
-# - Configure production database and Redis
-# - Set up production SMTP service
-
-# 3. Deploy using Docker Compose or your orchestration platform
-```
+- **On your own server**: the [on-premises bundle](./deploy/onprem/README.md).
+  Its `setup.sh` makes one `.env` with every secret generated.
+- **In a cloud**: [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md). Settings are the
+  container's environment variables, and passwords and keys its platform's
+  secrets.
 
 ## Configuration Categories
 
@@ -55,7 +51,7 @@ These have development defaults but **MUST** be changed for production:
 
 | Variable | Description | Default | Production Requirement |
 |----------|-------------|---------|----------------------|
-| `AUTHWAY_ADMIN_PASSWORD` | Admin console password | `admin123` | **20+ character strong password** |
+| `AUTHWAY_ADMIN_PASSWORD` | Admin console password | `admin123` (the example `.env` sets another) | **At least 16 characters, not an example value** — the API refuses to start otherwise |
 | `AUTHWAY_ADMIN_API_KEY` | Key for the management API | Generated in development | **Random key** — the API refuses to start without it |
 | `AUTHWAY_TOTP_ENCRYPTION_KEY` | Encrypts stored two-factor secrets and provider credentials (AES-256-GCM) | None (plaintext, development only) | **Base64 of exactly 32 random bytes** — the API refuses to start without it |
 | `AUTHWAY_HYDRA_TOKEN_HOOK_KEY` | The key the authorization server presents when it calls the token hook (comma-separated: every one is accepted, while it is being changed) | `local-development-token-hook-key` in development | **Random key**, the same as the authorization server's `OAUTH2_TOKEN_HOOK_AUTH_CONFIG_VALUE` — the API refuses to start without it: the authorization server would issue no token ([DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
@@ -83,7 +79,6 @@ These features are disabled by default and optional:
 |----------|-------------|---------|
 | `AUTHWAY_GOOGLE_ENABLED` | Enable Google OAuth | `false` |
 | `AUTHWAY_GITHUB_ENABLED` | Enable GitHub OAuth | `false` |
-| `AUTHWAY_ADMIN_API_KEY` | Admin API access key | Empty |
 | `AUTHWAY_TENANT_SINGLE_TENANT_MODE` | Single tenant mode | `false` |
 
 ## Environment Variables Reference
@@ -284,25 +279,15 @@ keeps every past value.
 
 ## Docker Compose Configuration
 
-### Development Mode (Local Backend/Frontend)
-
-Uses environment variables from `.env` file:
-
-```bash
-# Start infrastructure only (PostgreSQL, Redis, MailHog)
-./start-dev.ps1
-```
-
-### Backing Services Only
-
-`docker-compose.yml` provides Postgres, Redis, MailHog and Hydra. The APIs and
-UIs run natively, so their environment comes from `.env` (or the shell), not
-from compose:
+`docker-compose.yml` provides Postgres, Redis, MailHog and Hydra for
+development. The API and the UIs run natively, so the API's environment comes
+from `apps/central/api/.env` (or the shell), not from compose:
 
 ```bash
 docker compose up -d
 
 # Override for a single run
+cd apps/central/api
 AUTHWAY_ADMIN_PASSWORD=mypassword go run ./cmd/
 ```
 
@@ -334,7 +319,7 @@ AUTHWAY_ADMIN_PASSWORD=mypassword go run ./cmd/
 **Problem**: Environment variables not being read
 
 **Solution**:
-1. Check `.env` file exists in the correct location
+1. Check that `.env` is in the directory the API is started from (`apps/central/api`)
 2. Verify environment variable names start with `AUTHWAY_`
 3. Restart the application after changing `.env`
 
@@ -355,8 +340,7 @@ AUTHWAY_ADMIN_PASSWORD=mypassword go run ./cmd/
 **Solution**:
 1. Check `AUTHWAY_ADMIN_PASSWORD` is set in `.env`
 2. Restart backend after changing password
-3. Default development password is `admin123`
-4. In production, password must be explicitly set
+3. Without that setting the development password is `admin123`; outside development it must be set
 
 ## Support
 
