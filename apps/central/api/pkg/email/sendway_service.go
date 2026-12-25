@@ -12,18 +12,16 @@ import (
 
 	"go.uber.org/zap"
 
-	"authway/apps/central/api/pkg/maillink"
 	"authway/packages/mail"
 )
 
 // SendwayEmailService sends email through a Sendway deployment
 // (https://github.com/iyulab/Sendway) using its POST /messages/email contract.
 type SendwayEmailService struct {
-	baseURL     string
-	apiKey      string
-	frontendURL string
-	httpClient  *http.Client
-	logger      *zap.Logger
+	baseURL    string
+	apiKey     string
+	httpClient *http.Client
+	logger     *zap.Logger
 }
 
 // SendwayEmailConfig configures SendwayEmailService. There is no from-address field:
@@ -31,9 +29,8 @@ type SendwayEmailService struct {
 // recipient sees is a per-tenant credential Sendway's admin configures server-side
 // (PUT /admin/tenants/{id}/credentials/email), not something a request can set.
 type SendwayEmailConfig struct {
-	BaseURL     string
-	APIKey      string
-	FrontendURL string
+	BaseURL string
+	APIKey  string
 	// Senders is how many messages are handed over at once. That many
 	// connections are kept open between messages, so a burst does not pay
 	// for a new TLS handshake per message. Zero keeps the transport default.
@@ -78,9 +75,8 @@ func NewSendwayEmailService(config SendwayEmailConfig, logger *zap.Logger) *Send
 		transport.MaxIdleConnsPerHost = config.Senders
 	}
 	return &SendwayEmailService{
-		baseURL:     config.BaseURL,
-		apiKey:      config.APIKey,
-		frontendURL: config.FrontendURL,
+		baseURL: config.BaseURL,
+		apiKey:  config.APIKey,
 		httpClient: &http.Client{
 			Timeout:   acceptTimeout,
 			Transport: transport,
@@ -90,8 +86,8 @@ func NewSendwayEmailService(config SendwayEmailConfig, logger *zap.Logger) *Send
 }
 
 // SendVerificationEmail sends an email verification link via Sendway.
-func (s *SendwayEmailService) SendVerificationEmail(toEmail, locale, organization, token string) error {
-	return s.send(toEmail)(verificationMessage(locale, organization, maillink.VerifyEmail(s.frontendURL, token)))
+func (s *SendwayEmailService) SendVerificationEmail(toEmail, locale, organization, linkURL string) error {
+	return s.send(toEmail)(verificationMessage(locale, organization, linkURL))
 }
 
 // SendPasswordResetEmail sends a password reset link via Sendway.

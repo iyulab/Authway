@@ -174,7 +174,7 @@ func (h *EmailHandler) SendAddressProof(c *fiber.Ctx) error {
 		h.logger.Error("Failed to end an account's sessions before proving its address", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusBadGateway, "authorization_server_unavailable", "The authorization server is unavailable. Try again shortly.")
 	}
-	kind, send := "verification", h.sendVerification
+	kind, send := "verification", func(c *fiber.Ctx, u *user.User) error { return h.sendVerification(c, u, req.Client.ClientID) }
 	if u.PasswordHash != "" {
 		cl, err := h.clientSvc.GetByClientID(req.Client.ClientID)
 		if err != nil {

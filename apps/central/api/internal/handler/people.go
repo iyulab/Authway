@@ -267,7 +267,8 @@ func (h *PeopleHandler) SendPasswordReset(c *fiber.Ctx) error {
 	if !u.Active {
 		return apierror.Refuse(c, fiber.StatusConflict, "account_suspended", "Lift the suspension first: a suspended account cannot sign in with a new password.")
 	}
-	sent, err := h.mail.MailReset(c, u)
+	clientID, _ := c.Locals("client_id").(string)
+	sent, err := h.mail.MailReset(c, u, clientID)
 	if err != nil {
 		return h.failed(c, "mail a password reset", err)
 	}

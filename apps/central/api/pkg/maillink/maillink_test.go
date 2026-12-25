@@ -37,8 +37,11 @@ func TestBuildersProduceTheDeclaredPaths(t *testing.T) {
 	}{
 		{InvitationAccept(front, "abc"), front + "/invitation/accept?token=abc"},
 		{MagicLink(front, "abc", "BCDF-GHJK"), front + "/magic-link?token=abc&code=BCDF-GHJK"},
-		{VerifyEmail(front, "abc"), front + "/verify-email?token=abc"},
-		{ResetPassword(front, "abc"), front + "/reset-password?token=abc"},
+		{VerifyEmail(front, "abc", ""), front + "/verify-email?token=abc"},
+		{ResetPassword(front, "abc", ""), front + "/reset-password?token=abc"},
+		{VerifyEmail(front, "abc", "app"), front + "/verify-email?token=abc&client_id=app"},
+		// A client can be named by the address of its metadata document.
+		{ResetPassword(front, "abc", "https://a.test/c?x=1&y"), front + "/reset-password?token=abc&client_id=https%3A%2F%2Fa.test%2Fc%3Fx%3D1%26y"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {

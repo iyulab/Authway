@@ -45,12 +45,24 @@ func MagicLink(frontendURL, token, code string) string {
 	return withToken(frontendURL, PathMagicLink, token) + "&code=" + url.QueryEscape(code)
 }
 
-// VerifyEmail confirms ownership of an address.
-func VerifyEmail(frontendURL, token string) string {
-	return withToken(frontendURL, PathVerifyEmail, token)
+// VerifyEmail confirms ownership of an address. clientID is the application the
+// mail was asked from, or "" (see askedFrom).
+func VerifyEmail(frontendURL, token, clientID string) string {
+	return withToken(frontendURL, PathVerifyEmail, token) + askedFrom(clientID)
 }
 
-// ResetPassword opens the set-a-new-password form.
-func ResetPassword(frontendURL, token string) string {
-	return withToken(frontendURL, PathResetPassword, token)
+// ResetPassword opens the set-a-new-password form. clientID is the application
+// the mail was asked from, or "" (see askedFrom).
+func ResetPassword(frontendURL, token, clientID string) string {
+	return withToken(frontendURL, PathResetPassword, token) + askedFrom(clientID)
+}
+
+// askedFrom names the application in a link, so that the page can ask for
+// another mail when the link no longer works. An address may have an account in
+// several tenants, and only the application tells which one is meant.
+func askedFrom(clientID string) string {
+	if clientID == "" {
+		return ""
+	}
+	return "&client_id=" + url.QueryEscape(clientID)
 }

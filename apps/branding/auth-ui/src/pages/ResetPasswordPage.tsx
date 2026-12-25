@@ -14,6 +14,9 @@ export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const token = searchParams.get('token');
+  // The application the mail was asked from: asking for another one names it
+  // again, since it tells which tenant's account of this address is meant.
+  const clientId = searchParams.get('client_id');
 
   const [isValidating, setIsValidating] = useState(true);
   const [isTokenValid, setIsTokenValid] = useState(false);
@@ -131,7 +134,7 @@ export default function ResetPasswordPage() {
             <p className="text-gray-600 mb-6">{error}</p>
             <div className="space-y-3">
               <Link
-                to="/forgot-password"
+                to={clientId ? `/forgot-password?client_id=${encodeURIComponent(clientId)}` : '/forgot-password'}
                 className="inline-block w-full py-3 px-4 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors"
               >
                 {t('password:reset.invalidToken.requestAgain')}

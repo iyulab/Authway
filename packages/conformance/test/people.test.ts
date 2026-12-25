@@ -127,7 +127,17 @@ describe('the people page', { timeout: 60_000 }, () => {
     const sent = await call('POST', `/${boSub}/password-reset`)
     expect(sent.status).toBe(202)
     expect(JSON.stringify(sent.body)).not.toContain('token')
-    await waitForLink(config.mailApi, bo.email, '/reset-password')
+    const link = await waitForLink(config.mailApi, bo.email, '/reset-password')
+    // Where an address can have an account in several tenants, the link names an
+    // application of this one, for the page to ask for another mail with.
+    if (await provider.offers('multi_tenant')) {
+      const again = await fetch(`${config.api}/api/v1/email/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: bo.email, client_id: link.searchParams.get('client_id') }),
+      })
+      expect(again.status, await again.clone().text()).toBe(200)
+    }
   })
 
   it('shows the groups people are in, and changes them only where the tenant lets managers', async (ctx) => {

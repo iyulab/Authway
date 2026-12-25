@@ -12,6 +12,9 @@ export default function VerifyEmailPage() {
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('');
   const token = searchParams.get('token');
+  // The application the mail was asked from: asking for another one names it
+  // again, since it tells which tenant's account of this address is meant.
+  const clientId = searchParams.get('client_id');
 
   useEffect(() => {
     const verifyEmail = async () => {
@@ -32,7 +35,7 @@ export default function VerifyEmailPage() {
         } else if (data?.code === 'password_reset_required' && 'reset_token' in data) {
           // The account was used before anyone proved its address: choosing a
           // new password proves it and removes what was added before.
-          navigate(`/reset-password?${new URLSearchParams({ token: data.reset_token, first_proof: '1' })}`, { replace: true });
+          navigate(`/reset-password?${new URLSearchParams({ token: data.reset_token, first_proof: '1', ...(clientId ? { client_id: clientId } : {}) })}`, { replace: true });
         } else {
           setStatus('error');
           setMessage(problemMessage(data, t('auth:verifyEmail.error.failed')));
@@ -44,7 +47,7 @@ export default function VerifyEmailPage() {
     };
 
     verifyEmail();
-  }, [token, t, navigate]);
+  }, [token, clientId, t, navigate]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-blue-50 to-indigo-100 p-4">
@@ -88,7 +91,7 @@ export default function VerifyEmailPage() {
                 <p className="text-gray-600 mb-6">{message}</p>
                 <div className="space-y-3">
                   <Link
-                    to="/resend-verification"
+                    to={clientId ? `/resend-verification?client_id=${encodeURIComponent(clientId)}` : '/resend-verification'}
                     className="inline-block w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition-colors"
                   >
                     {t('auth:verifyEmail.resendButton')}

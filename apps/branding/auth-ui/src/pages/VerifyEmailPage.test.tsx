@@ -8,10 +8,10 @@ import VerifyEmailPage from './VerifyEmailPage'
 import ResetPasswordPage from './ResetPasswordPage'
 import { server } from '../test/mocks/server'
 
-const open = () =>
+const open = (query = 'token=mailed') =>
   render(
     <I18nextProvider i18n={i18n}>
-      <MemoryRouter initialEntries={['/verify-email?token=mailed']}>
+      <MemoryRouter initialEntries={[`/verify-email?${query}`]}>
         <Routes>
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -46,5 +46,14 @@ describe('VerifyEmailPage', () => {
     open()
     expect(await screen.findByText(i18n.t('password:reset.firstProof'))).toBeInTheDocument()
     expect(checked).toBe('chooses-a-password')
+  })
+
+  it.each([
+    ['token=old&client_id=app%261', '/resend-verification?client_id=app%261'],
+    ['token=old', '/resend-verification'],
+  ])('asks for another link from the application the first was asked from (%s)', async (query, to) => {
+    answers(400, { code: 'token_expired', status: 400, title: 'Bad Request' })
+    open(query)
+    expect(await screen.findByRole('link', { name: i18n.t('auth:verifyEmail.resendButton') })).toHaveAttribute('href', to)
   })
 })

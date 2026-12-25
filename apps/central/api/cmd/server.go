@@ -265,10 +265,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 			zap.String("baseURL", cfg.Email.SendwayBaseURL))
 
 		sendwayConfig := email.SendwayEmailConfig{
-			BaseURL:     cfg.Email.SendwayBaseURL,
-			APIKey:      cfg.Email.SendwayAPIKey,
-			FrontendURL: cfg.App.FrontendURL,
-			Senders:     mailSenders,
+			BaseURL: cfg.Email.SendwayBaseURL,
+			APIKey:  cfg.Email.SendwayAPIKey,
+			Senders: mailSenders,
 		}
 		emailService = email.NewSendwayEmailService(sendwayConfig, zapLogger)
 	} else {
@@ -284,7 +283,6 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 			SMTPSecurity: cfg.Email.SMTPSecurity,
 			FromEmail:    cfg.Email.FromEmail,
 			FromName:     cfg.Email.FromName,
-			FrontendURL:  cfg.App.FrontendURL,
 		}
 		emailService = email.NewService(smtpConfig, zapLogger)
 	}

@@ -210,17 +210,18 @@ func (h *EmailHandler) SendVerificationEmail(c *fiber.Ctx) error {
 	if err != nil || usr.EmailVerified || !usr.Active || !usr.IsPerson() {
 		return c.JSON(answer)
 	}
-	if err := h.sendVerification(c, usr); err != nil {
+	if err := h.sendVerification(c, usr, req.ClientID); err != nil {
 		h.logger.Error("Failed to create verification", zap.Error(err))
 		return apierror.Refuse(c, http.StatusInternalServerError, apierror.CodeForStatus(http.StatusInternalServerError), "Failed to create verification")
 	}
 	return c.JSON(answer)
 }
 
-// sendVerification mails u a new verification link in place of any earlier
-// one, unless the account has had several lately. A mail that could not be
-// handed over is logged, not returned.
-func (h *EmailHandler) sendVerification(c *fiber.Ctx, usr *user.User) error {
+// sendVerification mails usr a new verification link in place of any earlier
+// one, unless the account has had several lately. clientID is the application it
+// was asked from, "" when none was named. A mail that could not be handed over
+// is logged, not returned.
+func (h *EmailHandler) sendVerification(c *fiber.Ctx, usr *user.User, clientID string) error {
 	if !h.mayMail("verification", usr.ID) {
 		return nil
 	}
@@ -237,7 +238,8 @@ func (h *EmailHandler) sendVerification(c *fiber.Ctx, usr *user.User) error {
 	}
 
 	// Send verification email
-	if err := h.emailSvc.SendVerificationEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), verification.Token); err != nil {
+	link := maillink.VerifyEmail(h.frontendURL, verification.Token, clientID)
+	if err := h.emailSvc.SendVerificationEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), link); err != nil {
 		h.logger.Error("Failed to send verification email", zap.Error(err))
 	}
 	return nil
@@ -357,31 +359,37 @@ func (h *EmailHandler) ForgotPassword(c *fiber.Ctx) error {
 // when none was named), unless the account has had several lately. A mail that
 // could not be handed over is logged, not returned.
 func (h *EmailHandler) sendReset(c *fiber.Ctx, usr *user.User, requestedClient *client.Client) error {
-	_, err := h.mailReset(c, usr, requestedClient)
+	// The link opens where the application's sign-in does: the account was
+	// found in that application's tenant, so its login domain is one the
+	// account already signs in at.
+	clientID := ""
+	if requestedClient != nil {
+		clientID = requestedClient.ClientID
+	}
+	_, err := h.mailReset(c, usr, h.resetHost(c.Context(), requestedClient), clientID)
 	return err
 }
 
-// MailReset mails usr a password reset link at someone else's request, and
-// reports false when the account has had several lately.
-func (h *EmailHandler) MailReset(c *fiber.Ctx, usr *user.User) (bool, error) {
-	return h.mailReset(c, usr, nil)
+// MailReset mails usr a password reset link at the request of someone signed in
+// through clientID, and reports false when the account has had several lately.
+// The link opens at the deployment's screen.
+func (h *EmailHandler) MailReset(c *fiber.Ctx, usr *user.User, clientID string) (bool, error) {
+	return h.mailReset(c, usr, "", clientID)
 }
 
-func (h *EmailHandler) mailReset(c *fiber.Ctx, usr *user.User, requestedClient *client.Client) (bool, error) {
+// mailReset mails a link that opens at host ("" the deployment's screen), which
+// the reset remembers, and names clientID (see maillink.ResetPassword).
+func (h *EmailHandler) mailReset(c *fiber.Ctx, usr *user.User, host, clientID string) (bool, error) {
 	if !h.mayMail("reset", usr.ID) {
 		return false, nil
 	}
 
-	// The link opens where the application's sign-in does: the account was
-	// found in that application's tenant, so its login domain is one the
-	// account already signs in at. The reset remembers the host.
-	host := h.resetHost(c.Context(), requestedClient)
 	reset, err := h.emailRepo.CreatePasswordReset(usr.ID, host)
 	if err != nil {
 		return false, err
 	}
 
-	link := maillink.ResetPassword(h.linkBase(host), reset.Token)
+	link := maillink.ResetPassword(h.linkBase(host), reset.Token, clientID)
 	if err := h.emailSvc.SendPasswordResetEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), link); err != nil {
 		h.logger.Error("Failed to send reset email", zap.Error(err))
 	}

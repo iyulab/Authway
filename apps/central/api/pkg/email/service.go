@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"authway/apps/central/api/pkg/maillink"
 	"authway/packages/mail"
 	"go.uber.org/zap"
 )
@@ -13,11 +12,10 @@ import (
 // Service sends Authway's mail through any SMTP server — the standard way a
 // deployment hands mail over, with no particular mail service assumed.
 type Service struct {
-	transport   smtpTransport
-	fromEmail   string
-	fromName    string
-	frontendURL string
-	logger      *zap.Logger
+	transport smtpTransport
+	fromEmail string
+	fromName  string
+	logger    *zap.Logger
 }
 
 // Config is how to reach the SMTP server and whom the mail is from.
@@ -31,7 +29,6 @@ type Config struct {
 	SMTPSecurity string
 	FromEmail    string
 	FromName     string
-	FrontendURL  string
 }
 
 // NewService creates a new email service
@@ -44,16 +41,15 @@ func NewService(config Config, logger *zap.Logger) *Service {
 			password: config.SMTPPassword,
 			security: config.SMTPSecurity,
 		},
-		fromEmail:   config.FromEmail,
-		fromName:    config.FromName,
-		frontendURL: config.FrontendURL,
-		logger:      logger,
+		fromEmail: config.FromEmail,
+		fromName:  config.FromName,
+		logger:    logger,
 	}
 }
 
 // SendVerificationEmail sends an email verification link
-func (s *Service) SendVerificationEmail(toEmail, locale, organization, token string) error {
-	return s.send(toEmail)(verificationMessage(locale, organization, maillink.VerifyEmail(s.frontendURL, token)))
+func (s *Service) SendVerificationEmail(toEmail, locale, organization, linkURL string) error {
+	return s.send(toEmail)(verificationMessage(locale, organization, linkURL))
 }
 
 // SendPasswordResetEmail sends a password reset link

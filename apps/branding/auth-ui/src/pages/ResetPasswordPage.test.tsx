@@ -42,4 +42,19 @@ describe('ResetPasswordPage', () => {
     expect(await screen.findByText(i18n.t('auth:errors.accountSuspended'))).toBeInTheDocument()
     expect(screen.queryByText('This account is suspended')).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['token=old&client_id=app%261', '/forgot-password?client_id=app%261'],
+    ['token=old', '/forgot-password'],
+  ])('asks for another link from the application the first was asked from (%s)', async (query, to) => {
+    server.use(
+      http.get('http://localhost:8080/api/v1/email/verify-reset-token', () =>
+        HttpResponse.json({ type: 'about:blank', title: 'Bad Request', status: 400, code: 'token_expired' }, { status: 400 })
+      )
+    )
+
+    renderAt(`/reset-password?${query}`)
+
+    expect(await screen.findByRole('link', { name: i18n.t('password:reset.invalidToken.requestAgain') })).toHaveAttribute('href', to)
+  })
 })

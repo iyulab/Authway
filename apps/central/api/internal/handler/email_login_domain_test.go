@@ -36,13 +36,18 @@ type txtRecords map[string][]string
 
 func (r txtRecords) LookupTXT(_ context.Context, name string) ([]string, error) { return r[name], nil }
 
-// linkMailer records the reset link it is handed.
+// linkMailer records the link it is handed.
 type linkMailer struct {
 	email.EmailService
 	link string
 }
 
 func (m *linkMailer) SendPasswordResetEmail(_, _, _, link string) error {
+	m.link = link
+	return nil
+}
+
+func (m *linkMailer) SendVerificationEmail(_, _, _, link string) error {
 	m.link = link
 	return nil
 }
@@ -104,8 +109,59 @@ func TestForgotPassword_TheLinkOpensWhereTheApplicationSignsIn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if got := sent.Query().Get("client_id"); got != tc.clientID {
+			t.Errorf("%s: the link names application %q, want %q", tc.name, got, tc.clientID)
+		}
 		if reset.LinkHost != tc.host {
 			t.Errorf("%s: the reset remembers host %q, want %q", tc.name, reset.LinkHost, tc.host)
+		}
+	}
+}
+
+// A mailed link names the application it was asked from, and the page it opens
+// asks with that name for another one. For an address with an account in two
+// tenants that is what gets the second mail sent: without the name there is no
+// telling which account is meant, and nothing is.
+func TestMailedLink_AsksAgainForTheSameAccount(t *testing.T) {
+	db, u, users, repo := resetFixture(t)
+	suffix := uuid.New().String()[:8]
+	second, err := tenant.NewService(db).CreateTenant(tenant.CreateTenantRequest{Name: "second-" + suffix, Slug: "second-" + suffix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM tenants WHERE id = ?`, second.ID) })
+	other, err := users.Create(second.ID, &user.CreateUserRequest{Email: u.Email, Name: "Member"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, other.ID) })
+	app := &client.Client{ClientID: "app-" + suffix, TenantID: u.TenantID}
+
+	for _, path := range []string{"/api/v1/email/send-verification", "/api/v1/email/forgot-password"} {
+		mailer := &linkMailer{}
+		h := &EmailHandler{
+			emailRepo: repo, emailSvc: mailer, userSvc: users, clientSvc: newFakeClientService(app),
+			validator: validator.New(), logger: zap.NewNop(), frontendURL: "https://auth.example.com",
+		}
+		ask := func(clientID string) string {
+			t.Helper()
+			mailer.link = ""
+			req := httptest.NewRequest("POST", path, strings.NewReader(fmt.Sprintf(`{"email":%q,"client_id":%q}`, u.Email, clientID)))
+			req.Header.Set("Content-Type", "application/json")
+			if res, err := emailApp(h).Test(req, -1); err != nil || res.StatusCode != 200 {
+				t.Fatalf("%s: status %v, error %v", path, res.StatusCode, err)
+			}
+			return mailer.link
+		}
+		if link := ask(""); link != "" {
+			t.Errorf("%s: mailed %q though the address has two accounts", path, link)
+		}
+		first, err := url.Parse(ask(app.ClientID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again := ask(first.Query().Get("client_id")); again == "" {
+			t.Errorf("%s: asking again as the link %s says mails nothing", path, first)
 		}
 	}
 }

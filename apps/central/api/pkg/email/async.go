@@ -90,8 +90,8 @@ func (a *Async) Close(ctx context.Context) error {
 	return a.queue.Close(ctx)
 }
 
-func (a *Async) SendVerificationEmail(toEmail, locale, organization, token string) error {
-	return a.send("verification", toEmail, func() error { return a.inner.SendVerificationEmail(toEmail, locale, organization, token) })
+func (a *Async) SendVerificationEmail(toEmail, locale, organization, linkURL string) error {
+	return a.send("verification", toEmail, func() error { return a.inner.SendVerificationEmail(toEmail, locale, organization, linkURL) })
 }
 
 func (a *Async) SendPasswordResetEmail(toEmail, locale, organization, linkURL string) error {

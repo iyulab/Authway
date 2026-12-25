@@ -20,9 +20,8 @@ import (
 func newTestSendwayService(t *testing.T, ts *httptest.Server) *SendwayEmailService {
 	t.Helper()
 	svc := NewSendwayEmailService(SendwayEmailConfig{
-		BaseURL:     strings.TrimPrefix(ts.URL, "https://"),
-		APIKey:      "test-key",
-		FrontendURL: "https://app.example.com",
+		BaseURL: strings.TrimPrefix(ts.URL, "https://"),
+		APIKey:  "test-key",
 	}, zap.NewNop())
 	svc.httpClient = ts.Client()
 	return svc
@@ -46,7 +45,7 @@ func TestSendwayEmailService_SendVerificationEmail_SendsExpectedRequest(t *testi
 	defer ts.Close()
 
 	svc := newTestSendwayService(t, ts)
-	if err := svc.SendVerificationEmail("user@example.com", "ko", "", "tok-123"); err != nil {
+	if err := svc.SendVerificationEmail("user@example.com", "ko", "", "https://app.example.com/verify-email?token=tok-123"); err != nil {
 		t.Fatalf("SendVerificationEmail: %v", err)
 	}
 
@@ -81,7 +80,7 @@ func TestSendwayEmailService_TakesAnAcceptedMessageAsHandedOver(t *testing.T) {
 			w.WriteHeader(status)
 			w.Write([]byte(`{"id":"msg-1","status":"Queued"}`))
 		}))
-		err := newTestSendwayService(t, ts).SendVerificationEmail("user@example.com", "", "", "tok")
+		err := newTestSendwayService(t, ts).SendVerificationEmail("user@example.com", "", "", "https://app.example.com/verify-email?token=tok")
 		ts.Close()
 		if err != nil {
 			t.Errorf("status %d: %v, want the message taken as handed over", status, err)
@@ -102,7 +101,7 @@ func TestSendwayEmailService_SendEmail_ErrorsOnUpstreamFailure(t *testing.T) {
 		defer ts.Close()
 
 		svc := newTestSendwayService(t, ts)
-		err := svc.SendVerificationEmail("not-an-email", "", "", "tok")
+		err := svc.SendVerificationEmail("not-an-email", "", "", "https://app.example.com/verify-email?token=tok")
 		if err == nil {
 			t.Fatal("expected an error on a 400 response")
 		}
@@ -119,7 +118,7 @@ func TestSendwayEmailService_SendEmail_ErrorsOnUpstreamFailure(t *testing.T) {
 		defer ts.Close()
 
 		svc := newTestSendwayService(t, ts)
-		err := svc.SendVerificationEmail("user@example.com", "", "", "tok")
+		err := svc.SendVerificationEmail("user@example.com", "", "", "https://app.example.com/verify-email?token=tok")
 		if err == nil {
 			t.Fatal("expected an error on a 502 response")
 		}
@@ -236,7 +235,7 @@ func TestSendwayEmailService_MarksTransientFailures(t *testing.T) {
 			w.WriteHeader(status)
 			json.NewEncoder(w).Encode(sendwayErrorResponse{Error: "nope"})
 		}))
-		err := newTestSendwayService(t, ts).SendVerificationEmail("user@example.com", "", "", "tok")
+		err := newTestSendwayService(t, ts).SendVerificationEmail("user@example.com", "", "", "https://app.example.com/verify-email?token=tok")
 		ts.Close()
 		if err == nil {
 			t.Fatalf("status %d: want an error", status)
@@ -249,7 +248,7 @@ func TestSendwayEmailService_MarksTransientFailures(t *testing.T) {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	svc := newTestSendwayService(t, ts)
 	ts.Close() // nothing answers
-	if err := svc.SendVerificationEmail("user@example.com", "", "", "tok"); !errors.Is(err, ErrTransient) {
+	if err := svc.SendVerificationEmail("user@example.com", "", "", "https://app.example.com/verify-email?token=tok"); !errors.Is(err, ErrTransient) {
 		t.Errorf("unreachable mail service: %v, want ErrTransient", err)
 	}
 }
@@ -276,7 +275,7 @@ func TestSendwayEmailService_LogsHowLongEachAttemptTook(t *testing.T) {
 		if handler == nil {
 			ts.Close()
 		}
-		_ = svc.SendVerificationEmail("user@example.com", "", "", "tok")
+		_ = svc.SendVerificationEmail("user@example.com", "", "", "https://app.example.com/verify-email?token=tok")
 		ts.Close()
 
 		entries := logs.FilterMessage(message).All()
@@ -298,8 +297,7 @@ func TestSendwayEmailService_SendsNothingWhenTheLinkIsNotAnAddress(t *testing.T)
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++ }))
 	defer ts.Close()
 	svc := newTestSendwayService(t, ts)
-	svc.frontendURL = ""
-	if err := svc.SendVerificationEmail("user@example.com", "", "", "tok"); err == nil {
+	if err := svc.SendVerificationEmail("user@example.com", "", "", "/verify-email?token=tok"); err == nil {
 		t.Fatal("a message with a relative link was sent")
 	}
 	if calls != 0 {
@@ -329,7 +327,7 @@ func TestSendwayEmailService_WritesEachMessageInTheLocaleItIsGiven(t *testing.T)
 		"":                        en,
 		"fr-FR":                   en,
 	} {
-		if err := svc.SendVerificationEmail("user@example.com", locale, "", "tok"); err != nil {
+		if err := svc.SendVerificationEmail("user@example.com", locale, "", "https://app.example.com/verify-email?token=tok"); err != nil {
 			t.Fatalf("locale %q: %v", locale, err)
 		}
 		if captured.Subject != subject {

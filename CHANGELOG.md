@@ -188,6 +188,14 @@
   authorization server's draft of verifiable credentials
   (`credentials_endpoint_draft_00`). It no longer does.
 
+- **Asking for another mail from a link that has expired** — the page of an
+  expired address-confirmation or password-reset link asks for the address and
+  says a new mail is on its way. For an address with an account in more than one
+  tenant none was sent, because the page did not know which account was meant.
+  The links now name the application they were asked from, and the page asks
+  with it. A login screen of your own that opens these links can do the same with
+  the link's `client_id`.
+
 - **Signing in with the application open in two tabs** — a browser can finish
   only the sign-in it opened last for an application, so on the screen opened
   earlier the right password ended in `request_forbidden` at the application.
