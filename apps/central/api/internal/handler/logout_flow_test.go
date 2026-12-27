@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 type fakeHydraLogout struct {
 	mu             sync.Mutex
 	revokeStatus   int
+	unnamed        bool // no application asked for the sign-out
 	acceptBody     string
 	acceptCalls    int
 	revokedLogin   string
@@ -46,7 +48,7 @@ func (f *fakeHydraLogout) server(t *testing.T) *httptest.Server {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"challenge":"chal-1=","subject":"user-123","client":{"client_id":"app"}}`))
+			_, _ = w.Write([]byte(`{"challenge":"chal-1=","subject":"user-123","rp_initiated":` + strconv.FormatBool(!f.unnamed) + `,"client":{"client_id":"app"}}`))
 		case r.Method == http.MethodPut && r.URL.Path == "/admin/oauth2/auth/requests/logout/accept":
 			f.acceptCalls++
 			if r.Body != nil {
@@ -82,12 +84,19 @@ func (f *fakeHydraLogout) server(t *testing.T) *httptest.Server {
 
 func runLogout(t *testing.T, f *fakeHydraLogout, flow string) (int, map[string]any) {
 	t.Helper()
+	return runLogoutWith(t, f, flow, "")
+}
+
+func runLogoutWith(t *testing.T, f *fakeHydraLogout, flow, sent string) (int, map[string]any) {
+	t.Helper()
 	srv := f.server(t)
 	t.Cleanup(srv.Close)
 	h := NewLogoutFlowHandler(hydra.NewClient(srv.URL), &f.signOuts, zap.NewNop())
 	app := fiber.New()
 	app.Post("/logout-flows/:flow", h.CompleteLogout)
-	resp, err := app.Test(httptest.NewRequest("POST", "/logout-flows/"+flow, nil))
+	req := httptest.NewRequest("POST", "/logout-flows/"+flow, strings.NewReader(sent))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +128,22 @@ func TestLogoutFlow_RevokesSessionsAfterAccept(t *testing.T) {
 	// it was audited (and announced to webhooks) only on the API.
 	if len(f.signOuts.subjects) != 1 || f.signOuts.subjects[0] != "user-123" {
 		t.Errorf("recorded sign-outs %v, want [user-123]", f.signOuts.subjects)
+	}
+}
+
+// Any page can send a browser to a sign-out that names nobody; it ends nothing
+// until the user says so.
+func TestLogoutFlow_AsksFirstWhenNoApplicationSignsOut(t *testing.T) {
+	for _, sent := range []string{"", "{}", `{"confirmed":false}`} {
+		f := &fakeHydraLogout{revokeStatus: http.StatusNoContent, unnamed: true}
+		status, body := runLogoutWith(t, f, "chal-1%3D", sent)
+		if status != fiber.StatusOK || body["next"] != "confirm" || f.acceptCalls != 0 || f.revokedLogin != "" {
+			t.Errorf("%q: status %d body %v, accepted %d, revoked %q", sent, status, body, f.acceptCalls, f.revokedLogin)
+		}
+	}
+	f := &fakeHydraLogout{revokeStatus: http.StatusNoContent, unnamed: true}
+	if _, body := runLogoutWith(t, f, "chal-1%3D", `{"confirmed":true}`); body["next"] != "redirect" || f.revokedLogin != "user-123" {
+		t.Errorf("confirmed: body %v, revoked %q", body, f.revokedLogin)
 	}
 }
 

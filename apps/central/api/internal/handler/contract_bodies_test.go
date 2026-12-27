@@ -53,6 +53,7 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"POST /api/v1/magic-links/inspect", magicLinkTokenRequest{}},
 		{"POST /api/v1/magic-links/redeem", magicLinkTokenRequest{}},
 		{"POST /api/v1/consent-flows/{flow}/accept", AcceptConsentRequest{}},
+		{"POST /api/v1/logout-flows/{flow}", completeLogoutRequest{}},
 		{"POST /api/v1/device-flows/{flow}", DeviceCodeSubmission{}},
 		{"POST /api/v1/users/password", user.ChangePasswordRequest{}},
 		{"POST /api/v1/users/connections/link/complete", CompleteConnectionLinkRequest{}},

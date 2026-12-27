@@ -77,8 +77,11 @@ sequenceDiagram
 
 - **A sign-out that names a token** (`id_token_hint`) ends the session the token
   names, and leaves the other tenants signed in.
-- **A sign-out that names nothing** means this browser. After the one
-  confirmation, every tenant's session in it ends, with the tokens of the person
+- **A sign-out that names nothing** means this browser. The sign-out screen asks
+  first, as any page can send a browser there; the backend does not go on without
+  the answer. The browser keeps which sign-out it was asked about, and the others
+  end only when the authorization server says that very one went through: the
+  address of the last step proves nothing. After that one confirmation, every tenant's session in it ends, with the tokens of the person
   signed in there: whoever leaves a shared computer expects no less.
 
 ## Limits

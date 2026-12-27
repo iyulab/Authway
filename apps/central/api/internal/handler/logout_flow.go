@@ -5,6 +5,7 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/internal/hydra"
+	"authway/apps/central/api/pkg/apierror"
 )
 
 // LogoutFlowHandler completes logout flows for the logout screen.
@@ -30,9 +31,17 @@ func NewLogoutFlowHandler(hydraClient *hydra.Client, signOuts SignOutRecorder, l
 	return &LogoutFlowHandler{hydra: hydraClient, signOuts: signOuts, logger: logger}
 }
 
+// completeLogoutRequest is what the sign-out screen says, after it asked.
+type completeLogoutRequest struct {
+	Confirmed bool `json:"confirmed"`
+}
+
 // CompleteLogout accepts a logout flow and revokes the user's sessions so
 // previously issued tokens stop working too. It answers
-// {"next":"redirect","redirect_to":…}.
+// {"next":"redirect","redirect_to":…}, or {"next":"confirm"} for a sign-out no
+// application asked for with the user's ID token: any page can send a browser
+// here, so the user is asked first and the screen comes back with
+// {"confirmed":true} (OpenID Connect RP-Initiated Logout 1.0, section 2).
 // POST /api/v1/logout-flows/:flow
 func (h *LogoutFlowHandler) CompleteLogout(c *fiber.Ctx) error {
 	flow := flowParam(c)
@@ -41,6 +50,16 @@ func (h *LogoutFlowHandler) CompleteLogout(c *fiber.Ctx) error {
 	if err != nil {
 		h.logger.Warn("Failed to get logout request from Hydra", zap.Error(err))
 		return respondFlowLookupError(c, err)
+	}
+
+	var answer completeLogoutRequest
+	if len(c.Body()) > 0 {
+		if err := c.BodyParser(&answer); err != nil {
+			return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "Invalid request body")
+		}
+	}
+	if !logoutReq.RPInitiated && !answer.Confirmed {
+		return c.JSON(fiber.Map{"next": "confirm"})
 	}
 
 	resp, err := h.hydra.AcceptLogoutRequest(flow)

@@ -1586,7 +1586,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Ends the session and revokes the user's tokens; the authorization server decides the destination. */
+        /**
+         * @description Ends the session and revokes the user's tokens; the authorization
+         *     server decides the destination. A sign-out that no application asked
+         *     for with the user's ID token (`id_token_hint`) is answered `confirm`
+         *     and ends nothing: any page can send a browser to one. Ask the user,
+         *     then send `confirmed`.
+         */
         post: operations["completeLogout"];
         delete?: never;
         options?: never;
@@ -3659,6 +3665,11 @@ export interface components {
             /** @constant */
             next: "redirect";
             redirect_to: string;
+        };
+        /** @description Nothing has ended; the user is to say whether to sign out. */
+        ConfirmSignOut: {
+            /** @constant */
+            next: "confirm";
         };
         /**
          * @description The user proved who they are by one means and has a second factor: it
@@ -7218,9 +7229,24 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The user said to sign out. */
+                    confirmed?: boolean;
+                };
+            };
+        };
         responses: {
-            200: components["responses"]["Redirect"];
+            /** @description Continue in the browser, or ask the user first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redirect"] | components["schemas"]["ConfirmSignOut"];
+                };
+            };
             400: components["responses"]["Error"];
             410: components["responses"]["Error"];
         };

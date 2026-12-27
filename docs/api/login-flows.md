@@ -371,6 +371,11 @@ and revokes the user's tokens. The destination is decided by the
 authorization server: the application's `post_logout_redirect_uri`, which must
 be one of the client's registered `post_logout_redirect_uris`.
 
+A sign-out that no application asked for with the user's ID token
+(`id_token_hint`) is answered `next: confirm`, and nothing has ended: any page
+can send a browser to one. Ask the user whether to sign out, then post again
+with `{"confirmed": true}`.
+
 ## Device sign-in
 
 A device without a usable browser or keyboard — a TV, a console, a

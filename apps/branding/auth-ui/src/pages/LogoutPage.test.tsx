@@ -37,6 +37,29 @@ describe('LogoutPage', () => {
     expect(requested).toEqual(['/api/v1/logout-flows/lf-1%3D'])
   })
 
+  it('asks before a sign-out no application vouches for, and signs out once told to', async () => {
+    mockSearchParams.set('flow', 'lf-2')
+    const sent: string[] = []
+    server.use(
+      http.post('http://localhost:8080/api/v1/logout-flows/:flow', async ({ request }) => {
+        const body = await request.text()
+        sent.push(body)
+        return HttpResponse.json(body ? { next: 'redirect', redirect_to: 'http://example.com/out' } : { next: 'confirm' })
+      })
+    )
+    delete (window as any).location
+    window.location = { ...window.location, href: '' }
+
+    render(<LogoutPage />)
+
+    const button = await screen.findByRole('button', { name: '로그아웃' })
+    expect(sent).toEqual([''])
+    expect(window.location.href).toBe('')
+    button.click()
+    await waitFor(() => expect(window.location.href).toBe('http://example.com/out'))
+    expect(sent.map((b) => b && JSON.parse(b))).toEqual(['', { confirmed: true }])
+  })
+
   it('says in the language of the screen why the flow cannot be completed', async () => {
     mockSearchParams.set('flow', 'spent')
     server.use(

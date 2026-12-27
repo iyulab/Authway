@@ -1928,9 +1928,29 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Flow' }]
     post:
       operationId: completeLogout
-      description: Ends the session and revokes the user's tokens; the authorization server decides the destination.
+      description: |
+        Ends the session and revokes the user's tokens; the authorization
+        server decides the destination. A sign-out that no application asked
+        for with the user's ID token (`id_token_hint`) is answered `confirm`
+        and ends nothing: any page can send a browser to one. Ask the user,
+        then send `confirmed`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmed: { type: boolean, description: The user said to sign out. }
       responses:
-        '200': { $ref: '#/components/responses/Redirect' }
+        '200':
+          description: Continue in the browser, or ask the user first
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Redirect'
+                  - $ref: '#/components/schemas/ConfirmSignOut'
         '400': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
 
@@ -5924,6 +5944,13 @@ components:
       properties:
         next: { const: redirect }
         redirect_to: { type: string, minLength: 1 }
+
+    ConfirmSignOut:
+      description: Nothing has ended; the user is to say whether to sign out.
+      type: object
+      required: [next]
+      properties:
+        next: { const: confirm }
 
     MFARequired:
       description: |

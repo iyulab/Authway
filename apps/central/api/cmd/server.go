@@ -307,8 +307,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		ErrorHandler: middleware.ErrorHandler,
 		// Login, consent and logout flow ids are Hydra challenges of 1-2 KB and
 		// travel in URLs. Fiber's 4 KB default for the request line plus headers
-		// leaves too little room once cookies are added.
-		ReadBufferSize: 16 * 1024,
+		// leaves too little room once cookies are added: at the issuer's address
+		// a browser sends one session for each tenant.
+		ReadBufferSize: 32 * 1024,
 	})
 
 	// Middleware

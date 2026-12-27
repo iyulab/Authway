@@ -2,7 +2,11 @@ package handler
 
 import (
 	"cmp"
+	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,11 +29,13 @@ const (
 	// server. Those that are not the session tie one request to the browser.
 	engineCookiePrefix = "ory_hydra_"
 	tenantSessionName  = "authway_session_"
-	// signOutAllName marks a sign-out that names no application, between the
-	// screen that confirms it and its end.
+	// signOutAllName holds which sign-out this browser was asked to confirm
+	// when it named no application, until its end.
 	signOutAllName = "authway_sign_out_all"
 	// maxTenantSessions bounds the cookies a browser sends with every request.
 	maxTenantSessions = 10
+	// signOutTime bounds a sign-out, which asks about every session.
+	signOutTime = 20 * time.Second
 )
 
 // SessionFront stands in front of the authorization server's browser
@@ -119,7 +125,7 @@ func (h *SessionFront) Authorize(c *fiber.Ctx) error {
 	// The step that ends a sign-in or a consent knows its session from the
 	// flow. A session sent along could only be the one of a tenant whose client
 	// someone put in the address, to be ended there.
-	if tenant != "" && !values.Has("login_verifier") && !values.Has("consent_verifier") {
+	if tenant != "" && !endsAStep(values) {
 		session = jar.session(tenant)
 	}
 
@@ -139,8 +145,10 @@ func (h *SessionFront) Authorize(c *fiber.Ctx) error {
 			continue
 		}
 		if cookie.MaxAge < 0 || cookie.Value == "" {
-			// It ends the session that was sent, or one it could not find.
-			if session != "" {
+			// It ends the session that was sent, or one it could not find; or
+			// the sign-in just made is not to be remembered, and whoever was
+			// signed in before is not signed in any more either.
+			if session != "" || h.asksForConsent(resp.Header.Get(fiber.HeaderLocation)) && jar.session(tenant) != "" {
 				h.expire(c, h.sessionName(tenant))
 			}
 			continue
@@ -170,17 +178,27 @@ func (h *SessionFront) SignOut(c *fiber.Ctx) error {
 		return c.Redirect(c.Path()+"?"+query, fiber.StatusSeeOther)
 	}
 
+	ctx, cancel := context.WithTimeout(c.UserContext(), signOutTime)
+	defer cancel()
+	c.SetUserContext(ctx)
+
 	jar := readBrowserCookies(c.Get(fiber.HeaderCookie), h.secure)
-	finishing := values.Has("logout_verifier")
-	all := !finishing && values.Get("id_token_hint") == "" || finishing && jar.signOutAll
+	finishing := values.Get("logout_verifier") != ""
+	all := !finishing && values.Get("id_token_hint") == ""
 	sessions := jar.newestFirst()
 
 	// The authorization server confirms the sign-out of one session: the newest
 	// that is still alive. Confirming it ends that person's sessions; the step
 	// after it has nothing left to look for.
 	session := ""
-	if all && !finishing {
-		session = h.firstAlive(c, sessions)
+	if all {
+		session, err = h.firstAlive(c, sessions)
+		if err != nil {
+			// Going on would show someone who is still signed in the page that
+			// says they are not.
+			h.logger.Error("The sessions of a sign-out could not be read", zap.Error(err))
+			return h.refuse(c, "temporarily_unavailable", "The request could not be answered just now; try again.")
+		}
 	}
 	resp, err := h.ask(c, c.Path(), query, jar.forEngine(session))
 	if err != nil {
@@ -194,12 +212,12 @@ func (h *SessionFront) SignOut(c *fiber.Ctx) error {
 		}
 	}
 
-	switch {
-	case all && !finishing && session != "":
-		h.setCookie(c, &http.Cookie{Name: h.name(signOutAllName), Value: "1", MaxAge: 3600})
+	switch challenge := signOutChallenge(resp); {
+	case all && challenge != "":
+		h.setCookie(c, &http.Cookie{Name: h.name(signOutAllName), Value: challenge, MaxAge: 3600})
 	case !finishing:
 		h.expire(c, h.name(signOutAllName))
-	case all && resp.StatusCode < http.StatusBadRequest:
+	case h.confirmed(jar.signOutAll):
 		for _, session := range sessions {
 			h.end(c, session)
 		}
@@ -211,43 +229,67 @@ func (h *SessionFront) SignOut(c *fiber.Ctx) error {
 	return h.answer(c, resp)
 }
 
-// firstAlive is the first of sessions the authorization server still knows,
-// "" when it knows none of them.
-func (h *SessionFront) firstAlive(c *fiber.Ctx, sessions []string) string {
-	for _, session := range sessions {
-		if h.signOutRequestOf(c, session) != nil {
-			return session
-		}
+// confirmed reports whether the sign-out this browser was asked about went
+// through: the authorization server has used it up. The address alone proves
+// nothing — any page can send a browser to it, with any verifier.
+func (h *SessionFront) confirmed(challenge string) bool {
+	if challenge == "" {
+		return false
 	}
-	return ""
+	_, err := h.sessions.GetLogoutRequest(challenge)
+	return errors.Is(err, hydra.ErrFlowExpired)
+}
+
+// signOutChallenge is the sign-out the authorization server asks to confirm,
+// "" when it asks nothing.
+func signOutChallenge(resp *http.Response) string {
+	to, err := url.Parse(resp.Header.Get(fiber.HeaderLocation))
+	if err != nil {
+		return ""
+	}
+	return to.Query().Get("logout_challenge")
+}
+
+// firstAlive is the first of sessions the authorization server still knows,
+// "" when it knows none of them. An error says that one could not be read and
+// none of the others is alive.
+func (h *SessionFront) firstAlive(c *fiber.Ctx, sessions []string) (string, error) {
+	var unread error
+	for _, session := range sessions {
+		request, err := h.signOutRequestOf(c, session)
+		if request != nil {
+			return session, nil
+		}
+		unread = cmp.Or(unread, err)
+	}
+	return "", unread
 }
 
 // signOutRequestOf opens a sign-out for a session and reads whose it is; nil
 // when the session has ended.
-func (h *SessionFront) signOutRequestOf(c *fiber.Ctx, session string) *hydra.LogoutRequest {
+func (h *SessionFront) signOutRequestOf(c *fiber.Ctx, session string) (*hydra.LogoutRequest, error) {
 	resp, err := h.ask(c, "/oauth2/sessions/logout", "", []string{session})
 	if err != nil {
-		h.logger.Warn("A session of the browser could not be read", zap.Error(err))
-		return nil
+		return nil, err
 	}
 	resp.Body.Close()
-	to, err := url.Parse(resp.Header.Get(fiber.HeaderLocation))
-	if err != nil || to.Query().Get("logout_challenge") == "" {
-		return nil
+	if challenge := signOutChallenge(resp); challenge != "" {
+		return h.sessions.GetLogoutRequest(challenge)
 	}
-	request, err := h.sessions.GetLogoutRequest(to.Query().Get("logout_challenge"))
-	if err != nil {
-		h.logger.Warn("A session of the browser could not be read", zap.Error(err))
-		return nil
+	if to, err := url.Parse(resp.Header.Get(fiber.HeaderLocation)); err != nil || resp.StatusCode != http.StatusFound || to.Query().Has("error") {
+		return nil, fmt.Errorf("the authorization server answered %d and named no sign-out", resp.StatusCode)
 	}
-	return request
+	return nil, nil
 }
 
 // end signs out the person of one session of the browser, as the sign-out
 // screen does. They asked to be signed out: a session that cannot be ended does
 // not keep the others from ending.
 func (h *SessionFront) end(c *fiber.Ctx, session string) {
-	request := h.signOutRequestOf(c, session)
+	request, err := h.signOutRequestOf(c, session)
+	if err != nil {
+		h.logger.Error("A session was not ended: signing out of every application in the browser", zap.Error(err))
+	}
 	if request == nil || request.Subject == "" {
 		return
 	}
@@ -277,7 +319,14 @@ func (h *SessionFront) ask(c *fiber.Ctx, path, query string, cookies []string) (
 	if len(cookies) > 0 {
 		req.Header.Set(fiber.HeaderCookie, strings.Join(cookies, "; "))
 	}
-	return h.http.Do(req)
+	resp, err := h.http.Do(req)
+	// The error of a client names the whole address, and what is in it — a
+	// token, a verifier — does not belong in a log.
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		err = failed.Err
+	}
+	return resp, err
 }
 
 // answer passes the authorization server's answer back as it is: a redirect,
@@ -308,6 +357,41 @@ func (h *SessionFront) asksForConsent(location string) bool {
 	address, query, _ := strings.Cut(location, "?")
 	values, err := url.ParseQuery(query)
 	return err == nil && address == h.consent && values.Has("consent_challenge") && !values.Has("error")
+}
+
+// endsAStep reports whether an authorization request ends a sign-in or a
+// consent: it carries the verifier of one, in the address or among the claims
+// of a request object, which the authorization server reads as if they were
+// there. A request object that cannot be read counts.
+func endsAStep(values url.Values) bool {
+	verifiers := []string{"login_verifier", "consent_verifier"}
+	for _, name := range verifiers {
+		if strings.TrimSpace(values.Get(name)) != "" {
+			return true
+		}
+	}
+	if values.Get("request_uri") != "" {
+		return true
+	}
+	object := values.Get("request")
+	if object == "" {
+		return false
+	}
+	parts := strings.Split(object, ".")
+	if len(parts) != 3 {
+		return true
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	var claims map[string]any
+	if err != nil || json.Unmarshal(payload, &claims) != nil {
+		return true
+	}
+	for _, name := range verifiers {
+		if _, has := claims[name]; has {
+			return true
+		}
+	}
+	return false
 }
 
 // name is a cookie's name here. With "__Host-" a browser takes it only from
@@ -371,7 +455,7 @@ type browserCookies struct {
 	tenantSessions []tenantSession // newest first
 	plain          []string        // the authorization server's own session, from its own address
 	binding        []string
-	signOutAll     bool
+	signOutAll     string // the sign-out to be confirmed
 	secure         bool
 }
 
@@ -403,7 +487,7 @@ func readBrowserCookies(header string, secure bool) *browserCookies {
 			jar.binding = append(jar.binding, name+"="+value)
 		case seen[name] > 1:
 		case name == prefix+signOutAllName:
-			jar.signOutAll = true
+			jar.signOutAll = value
 		case strings.HasPrefix(name, prefix+tenantSessionName):
 			stamp, engine, ok := strings.Cut(value, ".")
 			since, err := strconv.ParseInt(stamp, 10, 64)
@@ -443,10 +527,11 @@ func (b *browserCookies) forEngine(session string) []string {
 
 // newestFirst is every session the browser holds, the one of the
 // authorization server's own address last: a session from before the front, or
-// of a request that went past it.
+// of a request that went past it. No more than a browser is given: each costs
+// questions to the authorization server.
 func (b *browserCookies) newestFirst() []string {
 	var all []string
-	for _, s := range b.tenantSessions {
+	for _, s := range b.tenantSessions[:min(len(b.tenantSessions), maxTenantSessions)] {
 		all = append(all, s.engine)
 	}
 	return append(all, b.plain...)

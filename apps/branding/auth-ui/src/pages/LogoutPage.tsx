@@ -1,5 +1,5 @@
 import { problemMessage } from '../utils/problem'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { completeLogout } from '../utils/loginFlow'
@@ -19,14 +19,16 @@ function referrerOrigin(): string | null {
 }
 
 /**
- * Completes a logout flow without asking: the backend ends the session and
- * says where to go; the authorization server has already checked that
+ * Completes a logout flow. Where an application signs its user out nothing is
+ * asked; a sign-out nobody vouches for is confirmed here first, which the
+ * backend decides. The backend ends the session and says where to go; the authorization server has already checked that
  * destination against the client's registered post-logout URIs.
  */
 const LogoutPage: React.FC = () => {
   const { t } = useTranslation(['auth', 'common'])
   const [searchParams] = useSearchParams()
   const [error, setError] = useState<LogoutErrorState | null>(null)
+  const [asking, setAsking] = useState(false)
   const submittedRef = useRef<string | null>(null)
 
   const flow = searchParams.get('flow')
@@ -40,19 +42,13 @@ const LogoutPage: React.FC = () => {
     return () => clearTimeout(timer)
   }, [error])
 
-  useEffect(() => {
-    if (!flow) {
-      setError({ message: t('auth:logout.missingFlow'), fallbackRedirect: referrerOrigin() })
-      return
-    }
-    // Strict Mode mounts twice; a logout flow can only be completed once.
-    if (submittedRef.current === flow) return
-    submittedRef.current = flow
-
-    completeLogout(flow)
+  const signOut = useCallback((id: string, confirmed: boolean) => {
+    completeLogout(id, confirmed)
       .then((data) => {
         if (data.next === 'redirect' && data.redirect_to) {
           window.location.href = data.redirect_to
+        } else if (data.next === 'confirm' && !confirmed) {
+          setAsking(true)
         } else {
           setError({ message: problemMessage(data, t('auth:logout.error')), fallbackRedirect: referrerOrigin() })
         }
@@ -61,7 +57,18 @@ const LogoutPage: React.FC = () => {
         console.error('[Authway Logout] Network or parsing error', err)
         setError({ message: t('auth:logout.networkError'), fallbackRedirect: referrerOrigin() })
       })
-  }, [flow, t])
+  }, [t])
+
+  useEffect(() => {
+    if (!flow) {
+      setError({ message: t('auth:logout.missingFlow'), fallbackRedirect: referrerOrigin() })
+      return
+    }
+    // Strict Mode mounts twice; a logout flow can only be completed once.
+    if (submittedRef.current === flow) return
+    submittedRef.current = flow
+    signOut(flow, false)
+  }, [flow, signOut, t])
 
   if (error) {
     return (
@@ -74,6 +81,28 @@ const LogoutPage: React.FC = () => {
           ) : (
             <p className="text-gray-600">{t('auth:logout.closeWindow')}</p>
           )}
+        </div>
+      </div>
+    )
+  }
+
+  if (asking && flow) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center max-w-md px-4">
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">{t('auth:logout.confirmTitle')}</h1>
+          <p className="text-gray-600 mb-6">{t('auth:logout.confirmMessage')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setAsking(false)
+              signOut(flow, true)
+            }}
+            className="w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+          >
+            {t('auth:logout.title')}
+          </button>
+          <p className="text-gray-600 text-sm mt-4">{t('auth:logout.stay')}</p>
         </div>
       </div>
     )

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 type frontTenants map[string]string
@@ -29,9 +31,19 @@ func (t frontTenants) Registration(clientID string) (string, []string, error) {
 	return "", nil, ErrNoSuchClient
 }
 
-type frontSessions struct{ revoked []string }
+type frontSessions struct {
+	revoked []string
+	used    string // the sign-out that went through
+	fails   bool
+}
 
 func (s *frontSessions) GetLogoutRequest(challenge string) (*hydra.LogoutRequest, error) {
+	if s.fails {
+		return nil, errors.New("connection refused")
+	}
+	if challenge == s.used {
+		return nil, hydra.ErrFlowExpired
+	}
 	return &hydra.LogoutRequest{Subject: "user-of-" + challenge}, nil
 }
 
@@ -110,6 +122,9 @@ func TestSessionFront_SendsTheSessionOfTheClientsTenantAlone(t *testing.T) {
 		"another cookie under our name":   {"client_id=app-a", "__Host-authway_session_aaaa=1.ory_hydra_login_csrf=x", ""},
 		"the step that ends a sign-in":    {"client_id=app-a&login_verifier=v", slotA, ""},
 		"the step that ends a consent":    {"client_id=app-a&consent_verifier=v", slotA, ""},
+		"a request object":                {"client_id=app-a&request=e30.eyJzY29wZSI6Im9wZW5pZCJ9.s", slotA, "ory_hydra_session=AA"},
+		"a verifier in a request object":  {"client_id=app-a&request=e30.eyJsb2dpbl92ZXJpZmllciI6InYifQ.s", slotA, ""},
+		"an unreadable request object":    {"client_id=app-a&request=e30", slotA, ""},
 		"the first of two client ids":     {"client_id=app-a&client_id=app-b", slotA + "; " + slotB, "ory_hydra_session=AA"},
 		"a second client id after no one": {"client_id=nobody&client_id=app-b", slotB, ""},
 	} {
@@ -164,6 +179,18 @@ func TestSessionFront_KeepsASessionOnceItsRequestWasChecked(t *testing.T) {
 				t.Errorf("answer changed: %v", resp.Header)
 			}
 		})
+	}
+}
+
+func TestSessionFront_ASignInNotRememberedLeavesNobodySignedIn(t *testing.T) {
+	const ended = "ory_hydra_session=; Path=/; Max-Age=0"
+	for location, gone := range map[string]bool{toConsent: true, "https://app.example.test/cb?error=invalid_client": false} {
+		f := newFront(t)
+		f.answer = redirects(location, ended)
+		got := strings.Join(f.get(t, "/oauth2/auth?client_id=app-a&login_verifier=v", slotA+"; "+slotB).Header.Values("Set-Cookie"), "\n")
+		if strings.HasPrefix(got, "__Host-authway_session_aaaa=; ") != gone || strings.Contains(got, "bbbb") {
+			t.Errorf("to %s: %q", location, got)
+		}
 	}
 }
 
@@ -235,19 +262,50 @@ func TestSessionFront_SignsOut(t *testing.T) {
 		if to := resp.Header.Get("Location"); !strings.HasSuffix(to, "logout_challenge=AA") {
 			t.Errorf("sent to %s", to)
 		}
-		if got := resp.Header.Get("Set-Cookie"); !strings.HasPrefix(got, "__Host-authway_sign_out_all=1; Path=/; ") || len(f.sessions.revoked) != 0 {
+		if got := resp.Header.Get("Set-Cookie"); !strings.HasPrefix(got, "__Host-authway_sign_out_all=AA; Path=/; ") || len(f.sessions.revoked) != 0 {
 			t.Errorf("before it is confirmed: %s, ended %v", got, f.sessions.revoked)
 		}
 	})
 	t.Run("and ends every one when confirmed", func(t *testing.T) {
 		f := newFront(t)
 		f.answer = engine("AA")
-		resp := f.get(t, "/oauth2/sessions/logout?logout_verifier=v", all+"; __Host-authway_sign_out_all=1")
+		f.sessions.used = "asked"
+		resp := f.get(t, "/oauth2/sessions/logout?logout_verifier=v", all+"; __Host-authway_sign_out_all=asked")
 		if got := strings.Join(f.sessions.revoked, " "); got != "user-of-BB user-of-OLD" {
 			t.Errorf("ended %s", got)
 		}
 		if got := resp.Header.Values("Set-Cookie"); len(got) != 4 || strings.Count(strings.Join(got, " "), "Max-Age=0") != 4 {
 			t.Errorf("cookies left: %v", got)
+		}
+	})
+	for _, verifier := range []string{"made-up", ""} {
+		t.Run("and ends none when a page only claims it, with verifier "+strconv.Quote(verifier), func(t *testing.T) {
+			f := newFront(t)
+			f.answer = engine("")
+			f.get(t, "/oauth2/sessions/logout?logout_verifier="+verifier, all+"; __Host-authway_sign_out_all=asked")
+			if len(f.sessions.revoked) != 0 {
+				t.Errorf("ended %v", f.sessions.revoked)
+			}
+		})
+	}
+	t.Run("does not call someone signed out whose session could not be read", func(t *testing.T) {
+		f := newFront(t)
+		f.answer = engine("")
+		f.sessions.fails = true
+		if to := f.get(t, "/oauth2/sessions/logout", slotA).Header.Get("Location"); !strings.Contains(to, "error=temporarily_unavailable") {
+			t.Errorf("sent to %s", to)
+		}
+	})
+	t.Run("asks about no more sessions than a browser is given", func(t *testing.T) {
+		f := newFront(t)
+		f.answer = redirects("https://id.example.test/done")
+		var held []string
+		for i := range 3 * maxTenantSessions {
+			held = append(held, "__Host-authway_session_t"+strconv.Itoa(i)+"=1.ory_hydra_session=S")
+		}
+		f.get(t, "/oauth2/sessions/logout", strings.Join(held, "; "))
+		if len(f.asked) != maxTenantSessions+1 {
+			t.Errorf("asked %d times", len(f.asked))
 		}
 	})
 	t.Run("naming a token leaves the others", func(t *testing.T) {
@@ -264,4 +322,26 @@ func TestSessionFront_SignsOut(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestSessionFront_LogsNothingOfTheAddress(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	h := NewSessionFront("http://127.0.0.1:1", "https://id.example.test", "https://api.example.test", "https://login.example.test/error",
+		frontTenants{"app-a": "aaaa"}, &frontSessions{}, nil, zap.New(core))
+	app := fiber.New()
+	app.Get("/oauth2/auth", h.Authorize)
+	app.Get("/oauth2/sessions/logout", h.SignOut)
+	for _, target := range []string{"/oauth2/auth?client_id=app-a&login_verifier=SECRET", "/oauth2/sessions/logout?id_token_hint=SECRET"} {
+		if _, err := app.Test(httptest.NewRequest(http.MethodGet, target, nil), 10_000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if logs.Len() != 2 {
+		t.Errorf("logged %d entries, want 2", logs.Len())
+	}
+	for _, entry := range logs.All() {
+		if strings.Contains(entry.Message, "SECRET") || strings.Contains(fmt.Sprint(entry.ContextMap()), "SECRET") {
+			t.Errorf("logged the address: %v", entry.ContextMap())
+		}
+	}
 }

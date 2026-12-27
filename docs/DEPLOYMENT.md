@@ -332,6 +332,11 @@ to the API. Deploy the API first, then the routes; everyone signs in once more
 after that, as the session a browser holds does not say whose tenant it is. To
 undo, take the routes away.
 
+An edge that matches whole addresses has to match these with their query: on
+Cloudflare the route ends in `*`. Afterwards check that a request with
+parameters arrives: signing in sets a cookie `__Host-authway_session_…` at the
+issuer's host.
+
 Applications change nothing: the addresses are the same. A sign-out that names no
 application (no `id_token_hint`) ends every session of the browser.
 

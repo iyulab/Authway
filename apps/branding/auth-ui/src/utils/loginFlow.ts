@@ -13,7 +13,7 @@ export interface TermsDocument {
 
 /** What a login-flow endpoint tells the screen to do next. */
 export interface FlowStep {
-  next?: 'form' | 'redirect' | 'mfa' | 'terms' | 'email_sent' | 'passkey_offer' | 'approval_awaited'
+  next?: 'form' | 'redirect' | 'mfa' | 'terms' | 'email_sent' | 'passkey_offer' | 'approval_awaited' | 'confirm'
   redirect_to?: string
   /** A sign-in accepted at a login domain may make a passkey for the host with this. */
   passkey_offer?: string
@@ -173,8 +173,9 @@ export function rejectConsent(flow: string): Promise<FlowAnswer> {
   return answer(contract().POST('/api/v1/consent-flows/{flow}/reject', flowParams(flow)))
 }
 
-export function completeLogout(flow: string): Promise<FlowAnswer> {
-  return answer(contract().POST('/api/v1/logout-flows/{flow}', flowParams(flow)))
+/** Signs out, or answers `confirm` when the user has to be asked first; `confirmed` says they were. */
+export function completeLogout(flow: string, confirmed = false): Promise<FlowAnswer> {
+  return answer(contract().POST('/api/v1/logout-flows/{flow}', { ...flowParams(flow), ...(confirmed ? { body: { confirmed } } : {}) }))
 }
 
 /** The code a user typed on the device page. */

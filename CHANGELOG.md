@@ -11,6 +11,13 @@
   tenant"); the on-premises bundle does. A sign-out without `id_token_hint` ends
   every session of the browser.
 
+- **Signing out asks first when no application vouches for it** — any page could
+  send a browser to a sign-out without `id_token_hint` and end the session of
+  whoever was signed in. The sign-out screen now asks. **Breaking for a login
+  screen of your own**: `POST /api/v1/logout-flows/{flow}` answers `next: confirm`
+  for such a sign-out; ask, then post `{"confirmed": true}`. Signing out from an
+  application that sends `id_token_hint`, as `@authway/client` does, is as before.
+
 - **Whom to ask for an invitation** — the sign-in screens of a tenant that takes
   invited people only said so, and left whoever had no invitation there. With
   `signup_contact` in the tenant's settings (a line of text, or an email or

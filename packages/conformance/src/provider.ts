@@ -503,9 +503,17 @@ export class Provider {
     )
     const flow = logoutScreen.searchParams.get('flow')
     if (!flow) throw new Error(`The logout screen was opened without a flow id: ${logoutScreen}`)
-    const res = await browser.fetch(this.flowUrl('logout-flows', flow), { method: 'POST' })
-    await conform('POST', '/api/v1/logout-flows/{flow}', res)
-    const body = await res.text()
+    const complete = async (init: RequestInit = {}) => {
+      const res = await browser.fetch(this.flowUrl('logout-flows', flow), { method: 'POST', ...init })
+      await conform('POST', '/api/v1/logout-flows/{flow}', res)
+      return { res, body: await res.text() }
+    }
+    let { res, body } = await complete()
+    // A sign-out nobody vouches for is confirmed first; one an application asks for is not.
+    if (res.ok && !params.id_token_hint) {
+      if ((JSON.parse(body) as { next?: string }).next !== 'confirm') throw new Error(`Signed out without asking: ${body}`)
+      ;({ res, body } = await complete({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }) }))
+    }
     if (!res.ok) throw new Error(`Completing the logout flow failed: ${res.status} ${body}`)
     const { next: step, redirect_to: redirectTo } = JSON.parse(body) as { next?: string; redirect_to?: string }
     if (step !== 'redirect' || !redirectTo) throw new Error(`Logout flow did not redirect: ${body}`)
