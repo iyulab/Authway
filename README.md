@@ -22,9 +22,15 @@ track their actual published versions.
 - **OAuth 2.0 / OIDC** - Standards-compliant authentication with PKCE support
 - **Invitation-only onboarding by default** - Every account starts from an invitation unless a tenant opens sign-up
 - **Magic-link and social sign-in** - Passwordless email links and Google/GitHub/Microsoft/Apple, gated by the same sign-up policy
+- **Passkeys** - Sign in with a device's own lock or a security key, on Authway's address or a tenant's
+- **Sign-in on the tenant's own domain** - A tenant serves the sign-in screens from an address it owns ([docs/LOGIN_DOMAINS.md](./docs/LOGIN_DOMAINS.md))
+- **One session per tenant** - A browser signed in to two tenants stays signed in to both, and signing out asks first when no application vouches for it
+- **Devices without a browser** - Televisions and command lines sign in with a code entered elsewhere (RFC 8628)
 - **Native apps** - Desktop and command-line clients sign in through the system browser on a loopback port or their own URI scheme
 - **MFA (TOTP)** - Time-based one-time passcodes with encrypted secrets and backup codes
-- **Account self-service** - A signed-in user can delete their own account; sessions and tokens end with it
+- **Account self-service** - People manage their password, passkeys, second factor and linked accounts, and can delete their account; sessions and tokens end with it
+- **Groups** - Put people in groups and let applications read them from the token ([docs/api/groups.md](./docs/api/groups.md))
+- **Access for agents and services** - Machine clients, delegation and token exchange ([docs/api/agent-access.md](./docs/api/agent-access.md), [docs/api/delegation.md](./docs/api/delegation.md))
 - **Audit logging** - Auth, admin and webhook actions recorded per tenant
 - **Webhooks** - Signed deliveries of account, sign-in and client events
 - **Auto-Discovery** - Apps only need the Authway API URL, the rest is auto-discovered
@@ -42,7 +48,7 @@ recent security fixes.
 
 ### Prerequisites
 
-- Node.js 18+, pnpm 9+
+- Node.js 22+, pnpm 10+
 - Go 1.26+
 - Docker (for the backing services)
 

@@ -29,8 +29,8 @@ const discoveryTTL = time.Minute
 // The authorization server's document cannot say these itself — its grant,
 // response type and logout lists are fixed in its code, and it has no place
 // for the introspection endpoint.
-// TODO(upstream: #1313) the introspection endpoint, once the authorization
-// server can advertise it.
+// TODO(upstream: no setting names an introspection endpoint in the metadata)
+// take ours out of here once the authorization server can advertise it.
 //
 // The issuer stays the authorization server's: a client finds this document
 // at the issuer's address only where the deployment routes that address here
