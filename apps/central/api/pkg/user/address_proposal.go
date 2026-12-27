@@ -139,8 +139,9 @@ func (a *Addresses) Release(account, id uuid.UUID) (string, error) {
 	if held[0].Undoable() {
 		return "", ErrHeldWithUndo
 	}
-	// Free from now on; the row stays for the mail that has yet to go out.
-	if err := a.db.Exec(`UPDATE held_addresses SET held_until = now() WHERE id = ?`, held[0].ID).Error; err != nil {
+	// Free from now on, by the clock that asks whether it is held; the row stays
+	// for the mail that has yet to go out.
+	if err := a.db.Exec(`UPDATE held_addresses SET held_until = ? WHERE id = ?`, time.Now(), held[0].ID).Error; err != nil {
 		return "", fmt.Errorf("failed to free a held address: %w", err)
 	}
 	return held[0].Email, nil
