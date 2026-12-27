@@ -36,6 +36,9 @@ comment says what it asserts.
   second factor still owed), is refused when its answer is for another origin,
   flow or tenant, and stops once removed. Skipped where
   `capabilities.passkeys` is not true.
+- **The guides** — every administrator call printed in `README.md`, `docs/` and
+  the samples' READMEs, run as printed with only its placeholders filled in.
+  Skipped where `capabilities.multi_tenant` is not true.
 
 Each scenario provisions its own client and user and deletes them afterwards.
 
