@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AuthwayClient } from '@authway/client'
 import type { paths } from '@authway/contract/schema'
@@ -10,6 +10,9 @@ export type AccountEntry = paths['/api/v1/account-entry']['get']['responses'][20
 
 /** Where the entry is kept between leaving for sign-in and coming back to /account/callback. */
 const ENTRY_KEY = 'authway.account.entry'
+
+/** Set while a sign-in that replaces an ended session is on its way, so a token refused again does not start another. */
+const RENEWING_KEY = 'authway.account.renewing'
 
 export const apiBase = () => getConfig().apiUrl || window.location.origin
 
@@ -77,15 +80,33 @@ export function useAccountSession(appClientId: string | null, returnTo: string) 
   const [fatal, setFatal] = useState<string | null>(null)
 
   const client = useMemo(() => (entry ? signIn(entry) : null), [entry])
+  const leaving = useRef(false)
 
-  /** Calls the account API with the user's token. */
+  /**
+   * Calls the account API with the user's token. A token that no longer works —
+   * the session ended on another device, or by an administrator — sends the
+   * user to sign in again when the screen is loading, and never answers: the
+   * page is on its way out. What the user does on a loaded screen is answered
+   * with the refusal instead, since the screen may show recovery codes that
+   * are not shown again.
+   */
   const call = useCallback(
     async (path: string, init: RequestInit = {}) => {
+      if (leaving.current) return new Promise<Response>(() => {})
       const token = await client!.getAccessToken()
-      return fetch(`${apiBase()}${path}`, {
+      const res = await fetch(`${apiBase()}${path}`, {
         ...init,
         headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
       })
+      if (res.ok) sessionStorage.removeItem(RENEWING_KEY)
+      if (res.status !== 401 || (init.method ?? 'GET') !== 'GET' || (await refusal(res.clone())).code !== 'unauthorized') return res
+      if (leaving.current) return new Promise<Response>(() => {})
+      if (sessionStorage.getItem(RENEWING_KEY)) return res
+      leaving.current = true
+      sessionStorage.setItem(RENEWING_KEY, '1')
+      await client!.logout({ localOnly: true })
+      await client!.loginWithRedirect()
+      return new Promise<Response>(() => {})
     },
     [client],
   )

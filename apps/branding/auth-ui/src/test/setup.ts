@@ -14,7 +14,8 @@ vi.stubEnv('VITE_API_URL', 'http://localhost:8080')
 configure({ asyncUtilTimeout: 5000 })
 
 // Mock server setup
-beforeAll(() => server.listen())
+// A call no test answers fails here, whatever happens to be listening on this machine.
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   cleanup()

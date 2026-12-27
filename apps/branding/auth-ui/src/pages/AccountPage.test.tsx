@@ -14,7 +14,7 @@ vi.mock('react-router', async () => {
 })
 
 // The SDK the page signs in with: a signed-in user unless a test says otherwise.
-const sdk = { signedIn: true, session: false, logins: 0, configs: [] as unknown[] }
+const sdk = { signedIn: true, session: false, logins: 0, token: 'user-token', configs: [] as unknown[] }
 vi.mock('@authway/client', () => ({
   AuthwayClient: class {
     constructor(config: unknown) {
@@ -26,7 +26,8 @@ vi.mock('@authway/client', () => ({
       sdk.logins++
     }
     getUser = async () => ({ email: 'person@example.com' })
-    getAccessToken = async () => 'user-token'
+    getAccessToken = async () => sdk.token
+    logout = async () => {}
   },
 }))
 
@@ -44,7 +45,7 @@ describe('AccountPage', () => {
   beforeEach(() => {
     i18n.changeLanguage('en')
     enabled = false
-    Object.assign(sdk, { signedIn: true, session: false, logins: 0, configs: [] })
+    Object.assign(sdk, { signedIn: true, session: false, logins: 0, token: 'user-token', configs: [] })
     vi.mocked(window.sessionStorage.setItem).mockClear()
     server.use(
       http.get(`${API}/api/v1/account-entry`, ({ request }) =>
@@ -72,6 +73,24 @@ describe('AccountPage', () => {
     mockSearchParams.set('client_id', 'nobody')
     render(<AccountPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent('The application that sent you here is not registered.')
+  })
+
+  it('signs in again when the session ended elsewhere, instead of stopping at an error', async () => {
+    mockSearchParams.set('client_id', 'notes')
+    sdk.token = 'revoked'
+    render(<AccountPage />)
+    await waitFor(() => expect(sdk.logins).toBe(1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says so when the token of the new sign-in is refused too, instead of going round', async () => {
+    mockSearchParams.set('client_id', 'notes')
+    sdk.token = 'revoked'
+    vi.mocked(window.sessionStorage.getItem).mockImplementation((key) => (key === 'authway.account.renewing' ? '1' : null))
+    render(<AccountPage />)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(sdk.logins).toBe(0)
+    vi.mocked(window.sessionStorage.getItem).mockReset()
   })
 
   it('signs in with the account client when there is no session', async () => {

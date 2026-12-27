@@ -6,6 +6,7 @@ import AccountPassword from './AccountPassword'
 import AccountConnections, { PROVIDER_NAMES } from './AccountConnections'
 import AccountPasskeys from './AccountPasskeys'
 import AccountDelegations from './AccountDelegations'
+import AccountSessions from './AccountSessions'
 import { useLoad } from '../utils/useLoad'
 import { httpsUrl, readStored, refusal, returnPath, signIn, useAccountSession } from './accountSession'
 
@@ -342,6 +343,13 @@ const AccountPage: React.FC = () => {
     />
     <AccountPasskeys call={call} signInAgain={(fresh) => void client!.loginWithRedirect(fresh ? { prompt: 'login' } : {})} />
     <AccountDelegations call={call} />
+    <AccountSessions
+      call={call}
+      onSignedOut={() => {
+        void client!.logout({ localOnly: true })
+        navigate('/signed-out', { replace: true })
+      }}
+    />
     </>,
   )
 }

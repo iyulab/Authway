@@ -24,6 +24,12 @@
   of your own sets `URLS_POST_LOGOUT_REDIRECT=<login UI>/signed-out` at the
   authorization server; the on-premises bundle does.
 
+- **Signing out of every device, on the account screen** — only an application
+  could ask for it (`POST /api/v1/logout`), so a person who lost a phone had to
+  change their password, and one without a password had no way. The account
+  screen now offers it. An account screen whose session ended elsewhere
+  asks to sign in again, where it stopped at an error.
+
 - **Whom to ask for an invitation** — the sign-in screens of a tenant that takes
   invited people only said so, and left whoever had no invitation there. With
   `signup_contact` in the tenant's settings (a line of text, or an email or

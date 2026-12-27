@@ -15,7 +15,8 @@ beforeEach(async () => {
 })
 
 // Mock server setup
-beforeAll(() => server.listen())
+// A call no test answers fails here, whatever happens to be listening on this machine.
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   cleanup()

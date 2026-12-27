@@ -423,14 +423,17 @@ against the client's registered `post_logout_redirect_uris`.
 | `401` | No token, or one that is no longer valid |
 | `500` | `internal_server_error` — the sessions could not be ended; try again ([problem details](errors.md)) |
 
+The [account screen](#the-account-screen) offers this.
+
 ---
 
 ## The account screen
 
 Authway hosts a page where a signed-in user manages their own sign-in —
 turning two-step verification on and off, renewing recovery codes,
-changing (or setting a first) password, adding and removing passkeys, and
-removing the link to a sign-in provider. Link to it from your application:
+changing (or setting a first) password, adding and removing passkeys,
+removing the link to a sign-in provider, and signing out of every device. Link
+to it from your application:
 
 ```
 {login screens}/account?client_id=<your application's client_id>
