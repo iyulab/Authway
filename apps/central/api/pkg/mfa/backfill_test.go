@@ -12,9 +12,7 @@ import (
 
 // TestResealTOTPSecrets_EncryptsLegacyPlaintextInPlace is the key regression
 // guard for the design pkg/crypto documents: a legacy plaintext secret must
-// still validate TOTP codes correctly after the backfill re-encrypts it —
-// mirrors pkg/invitation's TestBackfillTokenHashes_PreservesRedeemability for
-// the same reason (in-place convergence must not break the value it converts).
+// still validate TOTP codes correctly after the backfill re-encrypts it.
 func TestResealTOTPSecrets_EncryptsLegacyPlaintextInPlace(t *testing.T) {
 	db := setupPostgres(t)
 	svc, us, ts := newTestService(t, db)

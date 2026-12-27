@@ -40,7 +40,7 @@ type Invitation struct {
 	// TokenHash is the SHA-256 hex digest of the invitation token. The
 	// plaintext never touches the database — an invitation token grants
 	// account-creation capability on its own, so a DB read must not yield a
-	// usable one. See migration 020 and BackfillTokenHashes.
+	// usable one.
 	TokenHash  string           `json:"-" gorm:"column:token_hash;size:64;not null;uniqueIndex"`
 	Status     InvitationStatus `json:"status" gorm:"size:20;default:pending;index"`
 	Message    string           `json:"message" gorm:"type:text"`
