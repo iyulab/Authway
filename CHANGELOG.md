@@ -199,6 +199,12 @@
 
 ### Fixed
 
+- **Telemetry carried the tokens of emailed links** — where Application
+  Insights was configured, the screens reported their own address and the
+  requests they made as they were: the token of an invitation or a password
+  reset, an authorization code, a flow id. Queries, fragments and values in paths are
+  now taken out before anything is sent.
+
 - **A machine-to-machine token for nobody** — a client that put `/oauth2/token`
   behind the issuer instead of reading `token_endpoint` from discovery reached the
   authorization server's own endpoint, and without an `audience` in the request got
