@@ -70,7 +70,7 @@ func (m *moving) count(t *testing.T, query string, with ...any) (n int64) {
 
 func (m *moving) move(t *testing.T, u *User, to string) *Moved {
 	t.Helper()
-	moved, err := m.addresses.Move(u.ID, m.now(t, u).Email, to, "en")
+	moved, err := m.addresses.Move(m.now(t, u), to, "en", true)
 	if err != nil {
 		t.Fatalf("Move to %s: %v", to, err)
 	}
@@ -113,7 +113,7 @@ func TestMove_TheAccountHasTheNewAddressAndTheOldOneIsHeld(t *testing.T) {
 		t.Errorf("an account for the held address: %v, want ErrAddressHeld", err)
 	}
 	other := m.person(t)
-	if _, err := m.addresses.Move(other.ID, other.Email, u.Email, "en"); !errors.Is(err, ErrAddressTaken) {
+	if _, err := m.addresses.Move(other, u.Email, "en", true); !errors.Is(err, ErrAddressTaken) {
 		t.Errorf("another account moving to the held address: %v, want ErrAddressTaken", err)
 	}
 	if m.now(t, other).Email != other.Email {
@@ -121,7 +121,7 @@ func TestMove_TheAccountHasTheNewAddressAndTheOldOneIsHeld(t *testing.T) {
 	}
 
 	// Its time is up.
-	m.exec(t, `UPDATE held_addresses SET held_until = now() - interval '1 minute' WHERE user_id = ?`, u.ID)
+	m.exec(t, `UPDATE held_addresses SET held_until = now() - interval '1 minute', changed_at = now() - interval '8 days' WHERE user_id = ?`, u.ID)
 	if _, _, err := m.addresses.Undo(moved.UndoToken); !errors.Is(err, ErrNoSuchChange) {
 		t.Errorf("undoing after the hold: %v, want ErrNoSuchChange", err)
 	}
@@ -131,14 +131,20 @@ func TestMove_TheAccountHasTheNewAddressAndTheOldOneIsHeld(t *testing.T) {
 func TestMove_RefusesWhatIsTakenAndWhatWasBegunElsewhere(t *testing.T) {
 	m := newMoving(t)
 	u, other := m.person(t), m.person(t)
-	if _, err := m.addresses.Move(u.ID, u.Email, other.Email, "en"); !errors.Is(err, ErrAddressTaken) {
+	if _, err := m.addresses.Move(u, other.Email, "en", true); !errors.Is(err, ErrAddressTaken) {
 		t.Errorf("a taken address: %v, want ErrAddressTaken", err)
 	}
 	if holder, _ := m.addresses.Holder(m.tenant, u.Email); holder != uuid.Nil {
 		t.Error("a refused move held the address")
 	}
-	if _, err := m.addresses.Move(u.ID, "elsewhere@example.com", m.address(), "en"); !errors.Is(err, ErrAddressMoved) {
+	elsewhere := *u
+	elsewhere.Email = "elsewhere@example.com"
+	if _, err := m.addresses.Move(&elsewhere, m.address(), "en", true); !errors.Is(err, ErrAddressMoved) {
 		t.Errorf("begun at another address: %v, want ErrAddressMoved", err)
+	}
+	m.exec(t, `UPDATE users SET password_hash = 'set since' WHERE id = ?`, u.ID)
+	if _, err := m.addresses.Move(u, m.address(), "en", true); !errors.Is(err, ErrAddressMoved) {
+		t.Errorf("let in before the password was set again: %v, want ErrAddressMoved", err)
 	}
 }
 
@@ -148,7 +154,7 @@ func TestMove_AnUnprovedAddressIsNotLeft(t *testing.T) {
 	m := newMoving(t)
 	u := newAccount(t, m.svc, m.tenant, "correct-horse-9")
 	t.Cleanup(func() { m.db.Exec(`DELETE FROM users WHERE id = ?`, u.ID) })
-	if _, err := m.addresses.Move(u.ID, u.Email, m.address(), "en"); !errors.Is(err, ErrAddressMoved) {
+	if _, err := m.addresses.Move(u, m.address(), "en", true); !errors.Is(err, ErrAddressMoved) {
 		t.Errorf("Move = %v, want ErrAddressMoved", err)
 	}
 	if got := m.now(t, u); got.Email != u.Email || got.EmailVerified {
@@ -219,7 +225,7 @@ func TestMove_TwoRacingForOneAddress(t *testing.T) {
 	errs := make([]error, len(people)+1)
 	var wg sync.WaitGroup
 	for i, u := range people {
-		wg.Go(func() { _, errs[i] = m.addresses.Move(u.ID, u.Email, to, "en") })
+		wg.Go(func() { _, errs[i] = m.addresses.Move(u, to, "en", true) })
 	}
 	wg.Go(func() { _, errs[len(people)] = m.svc.Create(m.tenant, &CreateUserRequest{Email: to, Name: "New"}) })
 	wg.Wait()
@@ -242,8 +248,8 @@ func TestMove_AnAddressBeingLeftIsNotTakenOnTheWay(t *testing.T) {
 		leaving, arriving := m.person(t), m.person(t)
 		var wg sync.WaitGroup
 		var left, arrived, created error
-		wg.Go(func() { _, left = m.addresses.Move(leaving.ID, leaving.Email, m.address(), "en") })
-		wg.Go(func() { _, arrived = m.addresses.Move(arriving.ID, arriving.Email, leaving.Email, "en") })
+		wg.Go(func() { _, left = m.addresses.Move(leaving, m.address(), "en", true) })
+		wg.Go(func() { _, arrived = m.addresses.Move(arriving, leaving.Email, "en", true) })
 		wg.Go(func() { _, created = m.svc.Create(m.tenant, &CreateUserRequest{Email: leaving.Email, Name: "New"}) })
 		wg.Wait()
 		if left != nil || arrived == nil || created == nil {
@@ -263,7 +269,7 @@ func TestHeldAddresses_GoWithTheAccountAndWithTime(t *testing.T) {
 	if holder, err := m.addresses.Holder(m.tenant, gone.Email); err != nil || holder != uuid.Nil {
 		t.Errorf("the address of a deleted account is held for %v, %v", holder, err)
 	}
-	m.exec(t, `UPDATE held_addresses SET held_until = now() - interval '1 minute' WHERE user_id = ?`, stays.ID)
+	m.exec(t, `UPDATE held_addresses SET held_until = now() - interval '1 minute', changed_at = now() - interval '8 days' WHERE user_id = ?`, stays.ID)
 	if _, err := m.addresses.PurgeHeld(); err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +361,9 @@ func TestNextToTell(t *testing.T) {
 			}
 		}
 	}
-	due := func() { m.exec(t, `UPDATE held_addresses SET tell_after = now() WHERE user_id = ?`, u.ID) }
+	due := func() {
+		m.exec(t, `UPDATE held_addresses SET tell_after = now() WHERE user_id = ? AND tell_after IS NOT NULL`, u.ID)
+	}
 
 	old := next()
 	if old == nil || old.Address != u.Email || old.UndoToken != moved.UndoToken || old.Locale != "en" {
@@ -377,5 +385,204 @@ func TestNextToTell(t *testing.T) {
 	}
 	if _, err := m.addresses.UndoneBy(moved.UndoToken); err != nil {
 		t.Errorf("the link no longer works once it was mailed: %v", err)
+	}
+}
+
+// A change an administrator proposed: the person made it and both agreed, so
+// the old address is told without an undo, and can be made free.
+func TestMove_ToAProposedAddressHasNoUndo(t *testing.T) {
+	m := newMoving(t)
+	u, to := m.person(t), m.address()
+	if _, err := m.addresses.Propose(u.ID, u.Email, m.address()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.addresses.Propose(u.ID, u.Email, to); err != nil {
+		t.Fatalf("a second proposal: %v", err)
+	}
+	proposed, err := m.addresses.Proposed(u)
+	if err != nil || proposed == nil || proposed.Email != to || time.Until(proposed.ExpiresAt) < AddressProposedFor-time.Minute {
+		t.Fatalf("proposed %+v, %v; want the latest for a week", proposed, err)
+	}
+
+	moved := m.move(t, u, to)
+	if moved.UndoToken != "" {
+		t.Error("the change can be undone")
+	}
+	if left, _ := m.addresses.Proposed(m.now(t, u)); left != nil || m.count(t, `SELECT count(*) FROM proposed_addresses WHERE user_id = ?`, u.ID) != 0 {
+		t.Error("the proposal outlived the change")
+	}
+	var told *Told
+	for {
+		if told, err = m.addresses.NextToTell(); err != nil {
+			t.Fatal(err)
+		}
+		if told == nil || told.TenantID == m.tenant {
+			break
+		}
+	}
+	if told == nil || told.Address != u.Email || told.UndoToken != "" {
+		t.Fatalf("due = %+v, want the old address without a token", told)
+	}
+	if err := m.addresses.HasBeenTold(told.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.addresses.UndoneBy(""); !errors.Is(err, ErrNoSuchChange) {
+		t.Errorf("no token undoes a change: %v", err)
+	}
+
+	held, err := m.addresses.HeldFor(u.ID)
+	if err != nil || len(held) != 1 || held[0].Email != u.Email || held[0].Undoable() {
+		t.Fatalf("held %+v, %v; want the old address without an undo", held, err)
+	}
+	if _, err := m.addresses.Release(m.person(t).ID, held[0].ID); !errors.Is(err, ErrNoSuchChange) {
+		t.Errorf("freed for another account: %v", err)
+	}
+	if address, err := m.addresses.Release(u.ID, held[0].ID); err != nil || address != u.Email {
+		t.Fatalf("Release = %q, %v", address, err)
+	}
+	if holder, err := m.addresses.Holder(m.tenant, u.Email); err != nil || holder != uuid.Nil {
+		t.Errorf("still held for %v, %v", holder, err)
+	}
+}
+
+// Freed before its mail went out, an address is told all the same.
+func TestRelease_TheOldAddressIsStillTold(t *testing.T) {
+	m := newMoving(t)
+	u, to := m.person(t), m.address()
+	if _, err := m.addresses.Propose(u.ID, u.Email, to); err != nil {
+		t.Fatal(err)
+	}
+	m.move(t, u, to)
+	held, err := m.addresses.HeldFor(u.ID)
+	if err != nil || len(held) != 1 {
+		t.Fatalf("held %+v, %v", held, err)
+	}
+	if _, err := m.addresses.Release(u.ID, held[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := m.addresses.HeldFor(u.ID); err != nil || len(left) != 0 {
+		t.Errorf("held %+v, %v after it was freed", left, err)
+	}
+	if _, err := m.addresses.PurgeHeld(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		told, err := m.addresses.NextToTell()
+		if err != nil || told == nil {
+			t.Fatalf("the old address is not told: %v", err)
+		}
+		if told.Address != u.Email {
+			continue
+		}
+		if err := m.addresses.HasBeenTold(told.ID); err != nil {
+			t.Fatal(err)
+		}
+		break
+	}
+	if _, err := m.addresses.PurgeHeld(); err != nil || m.count(t, `SELECT count(*) FROM held_addresses WHERE user_id = ?`, u.ID) != 0 {
+		t.Errorf("a freed address outlives its mail: %v", err)
+	}
+}
+
+// Where people may not choose an address, only the one proposed will do.
+func TestMove_WithoutAChoiceNeedsTheProposal(t *testing.T) {
+	m := newMoving(t)
+	u, to := m.person(t), m.address()
+	if _, err := m.addresses.Propose(u.ID, u.Email, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.addresses.Move(u, m.address(), "en", false); !errors.Is(err, ErrAddressMoved) {
+		t.Errorf("moved to an address nobody proposed: %v", err)
+	}
+	if _, err := m.addresses.WithdrawProposed(u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.addresses.Move(u, to, "en", false); !errors.Is(err, ErrAddressMoved) {
+		t.Errorf("moved to an address that was withdrawn: %v", err)
+	}
+	if _, err := m.addresses.Propose(u.ID, u.Email, to); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := m.addresses.Move(u, to, "en", false); err != nil || moved.UndoToken != "" {
+		t.Errorf("Move = %+v, %v; want the proposed change, without an undo", moved, err)
+	}
+}
+
+func TestPropose_ChangesNothingAboutAnotherChange(t *testing.T) {
+	m := newMoving(t)
+	u := m.person(t)
+	if _, err := m.addresses.Propose(u.ID, u.Email, m.address()); err != nil {
+		t.Fatal(err)
+	}
+	// The person chose another address: theirs, with its undo.
+	moved := m.move(t, u, m.address())
+	if moved.UndoToken == "" {
+		t.Fatal("a change to an address nobody proposed has no undo")
+	}
+	held, err := m.addresses.HeldFor(u.ID)
+	if err != nil || len(held) != 1 || !held[0].Undoable() {
+		t.Fatalf("held %+v, %v; want one that can be undone", held, err)
+	}
+	if _, err := m.addresses.Release(u.ID, held[0].ID); !errors.Is(err, ErrHeldWithUndo) {
+		t.Errorf("an undo was taken from its mailbox: %v", err)
+	}
+}
+
+func TestPropose_HoldsForTheAddressItWasMadeAt(t *testing.T) {
+	m := newMoving(t)
+	u := m.person(t)
+	if _, err := m.addresses.Propose(u.ID, "elsewhere@example.com", m.address()); !errors.Is(err, ErrAddressMoved) {
+		t.Errorf("proposed for an address the account has not: %v", err)
+	}
+	if _, err := m.addresses.Propose(u.ID, u.Email, m.address()); err != nil {
+		t.Fatal(err)
+	}
+	m.exec(t, `UPDATE users SET email = ? WHERE id = ?`, m.address(), u.ID)
+	if p, err := m.addresses.Proposed(m.now(t, u)); err != nil || p != nil {
+		t.Errorf("proposed %+v, %v for an address the account left", p, err)
+	}
+	m.exec(t, `UPDATE users SET email = ? WHERE id = ?`, u.Email, u.ID)
+	m.exec(t, `UPDATE proposed_addresses SET expires_at = now() - interval '1 second' WHERE user_id = ?`, u.ID)
+	if p, err := m.addresses.Proposed(u); err != nil || p != nil {
+		t.Errorf("proposed %+v, %v after its week", p, err)
+	}
+	if _, err := m.addresses.PurgeHeld(); err != nil || m.count(t, `SELECT count(*) FROM proposed_addresses WHERE user_id = ?`, u.ID) != 0 {
+		t.Errorf("a proposal outlives its week: %v", err)
+	}
+
+	m.exec(t, `UPDATE users SET email_verified = false WHERE id = ?`, u.ID)
+	if _, err := m.addresses.Propose(u.ID, u.Email, m.address()); !errors.Is(err, ErrAddressMoved) {
+		t.Errorf("proposed for an account whose address nobody proved: %v", err)
+	}
+}
+
+// Only an account a program operates is given an address without anyone's say.
+func TestSet_IsForAccountsAProgramOperates(t *testing.T) {
+	m := newMoving(t)
+	person := m.person(t)
+	if _, err := m.addresses.Set(person.ID, m.address()); !errors.Is(err, ErrAddressMoved) {
+		t.Fatalf("a person's account was moved: %v", err)
+	}
+	agent, err := m.svc.Create(m.tenant, &CreateUserRequest{Email: m.address(), Name: "Agent", Kind: KindAutomation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.db.Exec(`DELETE FROM users WHERE id = ?`, agent.ID) })
+	if _, err := m.addresses.Set(agent.ID, person.Email); !errors.Is(err, ErrAddressTaken) {
+		t.Errorf("took a person's address: %v", err)
+	}
+	m.move(t, person, m.address())
+	if _, err := m.addresses.Set(agent.ID, person.Email); !errors.Is(err, ErrAddressTaken) {
+		t.Errorf("took a held address: %v", err)
+	}
+	to := m.address()
+	if from, err := m.addresses.Set(agent.ID, to); err != nil || from != agent.Email {
+		t.Fatalf("Set = %q, %v", from, err)
+	}
+	if got := m.now(t, agent); got.Email != to || got.EmailVerified {
+		t.Errorf("the account has %s (proved %v), want %s unproved", got.Email, got.EmailVerified, to)
+	}
+	if holder, err := m.addresses.Holder(m.tenant, agent.Email); err != nil || holder != uuid.Nil {
+		t.Errorf("the address it had is held: %v, %v", holder, err)
 	}
 }

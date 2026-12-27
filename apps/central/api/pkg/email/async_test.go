@@ -57,6 +57,9 @@ func (s *slowSender) SendAddressTakenEmail(string, string, string) error        
 func (s *slowSender) SendAddressChangedEmail(string, string, string, string, time.Time, time.Time) error {
 	return s.deliver()
 }
+func (s *slowSender) SendAddressMovedEmail(string, string, string, time.Time) error {
+	return s.deliver()
+}
 
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
@@ -295,6 +298,10 @@ func (l *localeSender) SendAddressTakenEmail(_, locale, _ string) error {
 }
 func (l *localeSender) SendAddressChangedEmail(_, locale, _, _ string, _, _ time.Time) error {
 	l.note("address_changed", locale)
+	return nil
+}
+func (l *localeSender) SendAddressMovedEmail(_, locale, _ string, _ time.Time) error {
+	l.note("address_moved", locale)
 	return nil
 }
 

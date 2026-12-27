@@ -52,6 +52,33 @@ describe('AccountEmail', () => {
     expect(call.mock.calls.slice(1).map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ email: 'new@example.com' }, { code: 'BCDF-GHJK' }])
   })
 
+  it('moves to the address an administrator proposes, where people may not choose one', async () => {
+    const proposed = { email: 'new@example.com', expires_at: '2030-01-01T00:00:00Z' }
+    const call = show(
+      { 'POST /': () => json(200, pending), 'POST /confirm': () => json(200, { email: 'new@example.com', sessions_ended: 'others' }) },
+      { allowed: false, proposed },
+    )
+    expect(await screen.findByText(/asks you to move this account to new@example.com/)).toHaveTextContent('cannot undo')
+    expect(screen.queryByRole('button', { name: 'Choose another address' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send the code to the proposed address' }))
+    await user.type(await screen.findByLabelText('Code from the email'), 'BCDF-GHJK')
+    await user.click(screen.getByRole('button', { name: 'Change address' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Your address is now new@example.com')
+    expect(screen.queryByText(/asks you to move/)).not.toBeInTheDocument()
+    expect(JSON.parse(String(call.mock.calls[1][1]?.body))).toEqual({ email: 'new@example.com' })
+  })
+
+  it('no longer offers a proposed address that was withdrawn, and says so', async () => {
+    const state: Record<string, unknown> = { allowed: false, proposed: { email: 'new@example.com', expires_at: '2030-01-01T00:00:00Z' } }
+    show({ 'POST /': () => json(403, { code: 'email_change_off' }) }, state)
+    const send = await screen.findByRole('button', { name: 'Send the code to the proposed address' })
+    state.proposed = null
+    await user.click(send)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Send the code to the proposed address' })).toBeNull())
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
   it('asks to sign in with the new address when this session ended too', async () => {
     show({ 'POST /confirm': () => json(200, { email: 'new@example.com', sessions_ended: 'all' }) }, { pending })
     await user.type(await screen.findByLabelText('Code from the email'), 'BCDF-GHJK')
@@ -69,11 +96,13 @@ describe('AccountEmail', () => {
 
   it('keeps the form after a wrong code, and starts over when nothing waits any more', async () => {
     let code = 'invalid_code'
-    show({ 'POST /confirm': () => json(code === 'invalid_code' ? 400 : 409, { code }) }, { pending })
+    const state = { pending: pending as object | null }
+    show({ 'POST /confirm': () => json(code === 'invalid_code' ? 400 : 409, { code }) }, state)
     await user.type(await screen.findByLabelText('Code from the email'), 'BCDF-GHJK')
     await user.click(screen.getByRole('button', { name: 'Change address' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('The code is not right')
     code = 'no_email_change'
+    state.pending = null
     await user.click(screen.getByRole('button', { name: 'Change address' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The code no longer works'))
     expect(screen.queryByLabelText('Code from the email')).toBeNull()

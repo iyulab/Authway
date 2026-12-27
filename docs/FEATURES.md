@@ -208,7 +208,7 @@ settings (`settings` on `POST` / `PUT /api/v1/tenants`) decide:
 | `signup_contact` | Whom someone without an invitation asks for one, shown on the sign-in screens where `signup_mode` is `closed`: one line of text (up to 200 characters), or an email or `https` address alone, which becomes a link. Anyone who opens the sign-in screen reads it. |
 | `invite_scope` | Who can be invited, or have an account created by an administrator: `domains`, only an address in `allowed_domains` (`email_domain_not_allowed` otherwise); `any`, anyone. Left out, it is `domains` where `allowed_domains` names any. |
 | `password_min_length` | The least length of a password, when the tenant asks for more than the 8 characters every tenant gets (up to 72). A shorter password is refused with `password_too_short` and the length in force in `min_length`, wherever a password is set. The two lookups a screen makes before asking for one — `GET /api/v1/invitations/token/{token}` and `GET /api/v1/email/verify-reset-token` — answer it as `password_min_length`, and the login UI states and checks that length. |
-| `email_change` | Whether people may [change the address of their account](api/account.md#8-changing-the-address) themselves: `off` (the default) or `on`. Before turning it on, check that no application finds people by `email` instead of `sub`. |
+| `email_change` | Whether people may [change the address of their account](api/account.md#8-changing-the-address) themselves: `off` (the default) or `on`. [An address an administrator proposes](api/account.md#an-administrator-proposes-the-address) does not depend on it. Before turning it on, check that no application finds people by `email` instead of `sub`. |
 
 For example:
 

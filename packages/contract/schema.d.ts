@@ -756,7 +756,9 @@ export interface paths {
         /**
          * Whether the user may change the address of their account, and the change that waits
          * @description `allowed` says whether the tenant lets people change it themselves
-         *     (`settings.email_change`). `pending` is the change this session began that
+         *     (`settings.email_change`). `proposed` is the address an administrator asks
+         *     the user to move to (POST /api/v1/users/{id}/email-change), which they may
+         *     whatever `allowed` says. `pending` is the change this session began that
          *     waits for the code sent to the new address. Only with a token issued to
          *     the account screen (`403 account_application_required` otherwise), as
          *     everything here.
@@ -766,8 +768,8 @@ export interface paths {
         /**
          * Send a code to the address the account should have
          * @description Needs a recent sign-in (`401 insufficient_user_authentication` with
-         *     `max_age`), and a tenant that lets people change their address (`403
-         *     email_change_off`). The code replaces one sent before, works for 15
+         *     `max_age`), and a tenant that lets people change their address or an
+         *     administrator who proposed this one (`403 email_change_off`). The code replaces one sent before, works for 15
          *     minutes and stops after five wrong tries.
          *
          *     The answer is the same whether or not another account has the address:
@@ -803,7 +805,9 @@ export interface paths {
          *     sessions end, with the tokens issued in them (`sessions_ended`, as for a
          *     password change), and what was mailed to the old address stops working.
          *     The old address is mailed a link that undoes the change, and for a week
-         *     no other account can have it. `sub` stays what it was.
+         *     no other account can have it. When an administrator had proposed the
+         *     address both agreed: the mail then has no link, and an administrator can
+         *     free the old address sooner. `sub` stays what it was.
          *
          *     A wrong code is `400 invalid_code`. With no change waiting in this
          *     session it is `409 no_email_change`; when another account took the
@@ -3538,6 +3542,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/email-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * An account's address, the one proposed for it and those held for it
+         * @description Offered when `capabilities.email_change` is true, as everything here. It
+         *     takes the admin key or an administrator's console session, no service
+         *     credential.
+         */
+        get: operations["getAccountAddress"];
+        put?: never;
+        /**
+         * Have an account move to another address
+         * @description A `person` account is only proposed the address. Its person finds it on
+         *     the account screen for a week, whatever `settings.email_change` says, and
+         *     finishes the change with the code that address gets
+         *     (POST /api/v1/users/email-change). An administrator cannot: whoever can
+         *     move an account alone can take it. A new proposal replaces the one
+         *     before, and one lapses when the account gets another address.
+         *
+         *     An `automation` account has nobody to ask: it has the address at once,
+         *     unproved as at its creation, and its sessions end. The address it had is
+         *     free.
+         *
+         *     `400 address_unchanged` and `400 address_not_allowed` as for the user's own
+         *     change. `409 address_taken` when another account has the address, `409
+         *     address_held` while it is held, and `409 address_unproved` for a person
+         *     whose own address nobody has proved: its mailbox may still claim the
+         *     account. The address of a test account is part of its description (`403
+         *     not_allowed`).
+         */
+        post: operations["startAccountEmailChange"];
+        /** Withdraw the address proposed for an account */
+        delete: operations["withdrawAccountEmailChange"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/held-addresses/{held}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                held: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Free an address an account moved away from
+         * @description Before its week is over, so that another account can have it. Only an
+         *     address left for one an administrator had proposed: any other can still
+         *     undo the change (`409 address_undoable`), and that is the person's.
+         */
+        delete: operations["releaseHeldAddress"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/search": {
         parameters: {
             query?: never;
@@ -4857,6 +4931,27 @@ export interface components {
              */
             email_change?: "" | "off" | "on";
         };
+        /** @description The address an administrator asks a person to move their account to. */
+        ProposedAddress: {
+            email: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AccountAddress: {
+            email: string;
+            email_verified: boolean;
+            /** @description What waits for the person, null when nothing does. */
+            proposed: components["schemas"]["ProposedAddress"] | null;
+            /** @description The addresses the account moved away from that nobody else can have yet, the latest first. */
+            held: {
+                id: string;
+                email: string;
+                /** Format: date-time */
+                held_until: string;
+                /** @description Its mailbox can undo the change until then. */
+                undoable: boolean;
+            }[];
+        };
         /** @description A change of address that waits for the code sent to the new one. */
         PendingEmailChange: {
             /** @description The new address. */
@@ -5254,7 +5349,7 @@ export interface components {
              *     password_too_short, password_too_long, password_breached, system_client,
              *     unknown_client, account_unavailable, invalid_current_password,
              *     email_change_off, no_email_change, address_unchanged, address_not_allowed,
-             *     address_held, address_taken, address_unproved,
+             *     address_held, address_taken, address_unproved, address_undoable,
              *     insufficient_user_authentication, not_connected,
              *     last_sign_in_method, invalid_scope, internal_error,
              *     invalid_enabled_auth_providers, client_id_taken, invalid_client_id,
@@ -5286,6 +5381,15 @@ export interface components {
                 "application/json": {
                     message: string;
                 };
+            };
+        };
+        /** @description The account's address, the one proposed for it and those held for it */
+        AccountAddress: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AccountAddress"];
             };
         };
         /** @description Continue in the browser */
@@ -6372,6 +6476,7 @@ export interface operations {
                         /** @description The address the account has. */
                         email: string;
                         allowed: boolean;
+                        proposed: components["schemas"]["ProposedAddress"] | null;
                         pending: components["schemas"]["PendingEmailChange"] | null;
                     };
                 };
@@ -11411,6 +11516,96 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    getAccountAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AccountAddress"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startAccountEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["AccountAddress"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    withdrawAccountEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description None is proposed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    releaseHeldAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                held: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Free */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     searchUsers: {

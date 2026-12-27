@@ -31,6 +31,9 @@ type EmailService interface {
 	// SendAddressChangedEmail tells the address an account moved away from,
 	// with a link that undoes it until until.
 	SendAddressChangedEmail(toEmail, locale, organization, undoURL string, at, until time.Time) error
+	// SendAddressMovedEmail tells it of a change an administrator had proposed,
+	// which has no undo.
+	SendAddressMovedEmail(toEmail, locale, organization string, at time.Time) error
 	// SendSignInChangeEmail tells the account's owner that how the account
 	// signs in changed. It carries no link and no secret: what changed, when,
 	// and what to do if the owner did not do it. provider names the provider

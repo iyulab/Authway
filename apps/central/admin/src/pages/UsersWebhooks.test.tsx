@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { render, screen } from '@/test/utils'
+import { render, screen, waitFor } from '@/test/utils'
 import toast from 'react-hot-toast'
 import UsersPage from './UsersPage'
 import WebhooksPage from './WebhooksPage'
@@ -96,6 +96,62 @@ describe('users', () => {
     expect(reset).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Turn off' }))
     expect(reset).toHaveBeenCalledWith('u1')
+  })
+
+  it('proposes an address to a person, and frees one the account left', async () => {
+    const user = userEvent.setup()
+    const person = { id: 'u1', tenant_id: 't1', name: 'Pat', email: 'a@example.com', email_verified: true, active: true, connections: [], created_at: '', updated_at: '' }
+    vi.spyOn(usersApi, 'list').mockResolvedValue(answer({ users: [person], total: 1, limit: 10, offset: 0 }))
+    const held = [
+      { id: 'h1', email: 'free@example.com', held_until: '2030-01-01T00:00:00Z', undoable: false },
+      { id: 'h2', email: 'theirs@example.com', held_until: '2030-01-01T00:00:00Z', undoable: true },
+    ]
+    const now = { email: 'a@example.com', email_verified: true, proposed: null, held }
+    const read = vi.spyOn(usersApi, 'address').mockResolvedValue(answer(now))
+    const waiting = { ...now, proposed: { email: 'b@example.com', expires_at: '2030-01-01T00:00:00Z' } }
+    const change = vi
+      .spyOn(usersApi, 'changeAddress')
+      .mockRejectedValueOnce({ response: { data: { code: 'address_taken', field: 'email' } } })
+      .mockImplementation(async () => {
+        read.mockResolvedValue(answer(waiting))
+        return answer(waiting)
+      })
+    const withdraw = vi.spyOn(usersApi, 'withdrawAddress').mockImplementation(async () => {
+      read.mockResolvedValue(answer(now))
+      return answer('')
+    })
+    const release = vi.spyOn(usersApi, 'releaseAddress').mockResolvedValue(answer(''))
+    render(<UsersPage />)
+
+    await user.click(await screen.findByTitle('Edit'))
+    await user.click(screen.getByRole('button', { name: 'Change address' }))
+    await user.type(await screen.findByLabelText('New address'), 'b@example.com')
+    await user.click(screen.getByRole('button', { name: 'Propose the address' }))
+    expect(await screen.findByText('Another account of the tenant has this address.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Propose the address' }))
+    expect(change).toHaveBeenLastCalledWith('u1', 'b@example.com')
+    expect(await screen.findByText(/b@example.com is proposed and waits/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }))
+    await waitFor(() => expect(screen.queryByText(/is proposed and waits/)).not.toBeInTheDocument())
+    expect(withdraw).toHaveBeenCalledWith('u1')
+
+    // One whose mailbox can undo the change is not the administrator's to free.
+    expect(screen.queryByRole('button', { name: 'Free theirs@example.com' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Free free@example.com' }))
+    expect(release).toHaveBeenCalledWith('u1', 'h1')
+  })
+
+  it('changes the address of an automation account at once', async () => {
+    const user = userEvent.setup()
+    const agent = { id: 'u1', tenant_id: 't1', name: 'Agent', account_kind: 'automation', email: 'a@example.com', email_verified: false, active: true, connections: [], created_at: '', updated_at: '' }
+    vi.spyOn(usersApi, 'list').mockResolvedValue(answer({ users: [agent], total: 1, limit: 10, offset: 0 }))
+    vi.spyOn(usersApi, 'address').mockResolvedValue(answer({ email: 'a@example.com', email_verified: false, proposed: null, held: [] }))
+    render(<UsersPage />)
+    await user.click(await screen.findByTitle('Edit'))
+    await user.click(screen.getByRole('button', { name: 'Change address' }))
+    expect(await screen.findByText(/the address changes at once/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Propose the address' })).not.toBeInTheDocument()
   })
 
   it('names a people manager after asking, and offers it for a person’s account only', async () => {

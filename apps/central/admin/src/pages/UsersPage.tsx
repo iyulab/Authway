@@ -29,7 +29,7 @@ import {
   Input,
   Pagination,
 } from '@/components/ui'
-import { UserFormModal, UserFormData, UserAvatar } from '@/components/users'
+import { AccountAddressModal, UserFormModal, UserFormData, UserAvatar } from '@/components/users'
 import { useTenantStore } from '@/stores/tenant'
 
 const UsersPage: React.FC = () => {
@@ -49,6 +49,7 @@ const UsersPage: React.FC = () => {
   const [showSuspendConfirm, setShowSuspendConfirm] = useState(false)
   const [showManagerConfirm, setShowManagerConfirm] = useState(false)
   const [showFactorConfirm, setShowFactorConfirm] = useState(false)
+  const [showAddress, setShowAddress] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
 
   const searched = useSettled(searchTerm.trim())
@@ -451,7 +452,27 @@ const UsersPage: React.FC = () => {
           }}
           onSubmit={handleEditSubmit}
           user={selectedUser}
+          // A test account's address is part of its description.
+          onChangeAddress={
+            selectedUser.account_kind === 'test'
+              ? undefined
+              : () => {
+                  setShowEditModal(false)
+                  setShowAddress(true)
+                }
+          }
           isSubmitting={updateMutation.isPending}
+        />
+      )}
+
+      {/* The account's address */}
+      {selectedUser && showAddress && (
+        <AccountAddressModal
+          user={selectedUser}
+          onClose={() => {
+            setShowAddress(false)
+            setSelectedUser(null)
+          }}
         />
       )}
 

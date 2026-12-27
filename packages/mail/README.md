@@ -43,6 +43,7 @@ locales/
 | `addresscode` | `organization`, `code` |
 | `addresstaken` | `organization` |
 | `addresschanged` | `link`, `organization`, `at` (UTC time), `until` (UTC time: how long the link works) |
+| `addressmoved` | `organization`, `at` (UTC time): the same change where an administrator had proposed it, which has no undo |
 
 `organization` names the tenant whose account a message is about, when the
 address may have accounts in several.

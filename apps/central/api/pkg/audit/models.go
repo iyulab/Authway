@@ -43,10 +43,15 @@ const (
 	// DetailEarlierWaysRemoved when that removed ways in added before.
 	ActionUserEmailVerified             AuditAction = "user.email_verified"
 	// The address of an account: a change begun, made, and undone by the
-	// mailbox of the old address. The details have both as from and to.
+	// mailbox of the old address, or a proposed one withdrawn. The details have
+	// both as from and to.
 	ActionUserEmailChangeStarted        AuditAction = "user.email_change_started"
+	ActionUserEmailChangeWithdrawn      AuditAction = "user.email_change_withdrawn"
 	ActionUserEmailChanged              AuditAction = "user.email_changed"
 	ActionUserEmailChangeUndone         AuditAction = "user.email_change_undone"
+	// ActionUserAddressReleased is an address held after a change made free by
+	// an administrator.
+	ActionUserAddressReleased           AuditAction = "user.address_released"
 	ActionUserClaimsUpdated             AuditAction = "user.claims_updated"
 	ActionUserTermsAccepted             AuditAction = "user.terms_accepted"
 	ActionUserSuspended                 AuditAction = "user.suspended"
@@ -143,9 +148,11 @@ var Actions = []struct {
 	{ActionUserMFAReset, "MFA turned off by an administrator"},
 	{ActionUserMFAFailed, "MFA code refused"},
 	{ActionUserEmailVerified, "Email address verified"},
-	{ActionUserEmailChangeStarted, "Change of address begun by the account's owner"},
-	{ActionUserEmailChanged, "Address of the account changed by its owner"},
+	{ActionUserEmailChangeStarted, "Change of address begun by the account's owner, or proposed by an administrator"},
+	{ActionUserEmailChangeWithdrawn, "Proposed address withdrawn by an administrator"},
+	{ActionUserEmailChanged, "Address of the account changed"},
 	{ActionUserEmailChangeUndone, "Change of address undone by the old address"},
+	{ActionUserAddressReleased, "Held address of the account made free by an administrator"},
 	{ActionUserClaimsUpdated, "Claims stored for the user set or removed"},
 	{ActionUserTermsAccepted, "User accepted the documents of the tenant at sign-in"},
 	{ActionUserSuspended, "User account suspended by an administrator"},

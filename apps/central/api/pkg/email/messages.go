@@ -62,5 +62,9 @@ func addressChangedMessage(locale, organization, link string, at, until time.Tim
 	})
 }
 
+func addressMovedMessage(locale, organization string, at time.Time) (mail.Message, error) {
+	return mail.Render("addressmoved", locale, map[string]any{"organization": organization, "at": toTheMinute(at)})
+}
+
 // toTheMinute writes a time the same in every language.
 func toTheMinute(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }

@@ -787,6 +787,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// So is turning off a second factor its owner has lost: it takes away what
 	// stands between a stolen password and the account.
 	v1.Delete("/users/:id/mfa", adminAuth, mfaHandler.ResetForAccount)
+	// And moving an account to another address, which its person finishes.
+	v1.Get("/users/:id/email-change", adminAuth, emailChangeHandler.GetForAccount)
+	v1.Post("/users/:id/email-change", adminAuth, emailChangeHandler.StartForAccount)
+	v1.Delete("/users/:id/email-change", adminAuth, emailChangeHandler.WithdrawForAccount)
+	v1.Delete("/users/:id/held-addresses/:held", adminAuth, emailChangeHandler.ReleaseForAccount)
 	v1.Post("/users/search", usersReadAuth, userHandler.Search)
 	v1.Get("/users/:id", accountsReadAuth, agentAccountsAuth("id"), userHandler.Get)
 	v1.Put("/users/:id", usersWriteAuth, agentAccountsAuth("id"), userHandler.Update)

@@ -19,6 +19,7 @@ export interface UserFormProps {
   initialData?: User
   onSubmit: (data: UserFormData) => void
   onCancel: () => void
+  onChangeAddress?: () => void
   isSubmitting?: boolean
   submitLabel?: string
 }
@@ -27,6 +28,7 @@ export const UserForm: React.FC<UserFormProps> = ({
   initialData,
   onSubmit,
   onCancel,
+  onChangeAddress,
   isSubmitting = false,
   submitLabel,
 }) => {
@@ -55,7 +57,14 @@ export const UserForm: React.FC<UserFormProps> = ({
         <div className="space-y-3 mb-4 p-3 bg-gray-50 rounded-lg">
           <div>
             <label className="block text-sm font-medium text-gray-500">{t('form.email')}</label>
-            <p className="mt-1 text-sm text-gray-900">{initialData.email}</p>
+            <div className="mt-1 flex items-center justify-between gap-3 text-sm">
+              <span className="min-w-0 break-all text-gray-900">{initialData.email}</span>
+              {onChangeAddress && (
+                <button type="button" onClick={onChangeAddress} className="shrink-0 font-medium text-indigo-600 hover:text-indigo-900">
+                  {t('address.open')}
+                </button>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>

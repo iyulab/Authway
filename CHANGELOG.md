@@ -13,6 +13,19 @@
   the event `user.email_changed`, `capabilities.email_change`, and the login UI's
   page `/undo-email-change`. Migration 077 adds the table `held_addresses`.
 
+- **An administrator proposes a new address** — for a person whose company
+  changed their address or whose old mailbox is gone, whether or not the tenant
+  lets people change it themselves. The console's user dialog proposes the
+  address; the person finds it on the account screen and finishes the change with
+  the code sent there. An administrator cannot finish it: whoever can move an
+  account alone can take it. As both agreed, the old address is told but cannot
+  undo the change, and an administrator can free it before its seven days are
+  over. An automation account has nobody to ask and has the address at once. New:
+  `/api/v1/users/{id}/email-change` and
+  `DELETE /api/v1/users/{id}/held-addresses/{held}`. `GET
+  /api/v1/users/email-change` answers `proposed` too. Migration 078 adds the table
+  `proposed_addresses`.
+
 - **One browser, signed in to several tenants** — signing in to an application of
   one tenant ended the session of another, so a person going back and forth
   signed in at every turn, whatever session length the tenants set. A browser now

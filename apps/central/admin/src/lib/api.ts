@@ -158,6 +158,17 @@ export const usersApi = {
 
   /** Turns off a second factor its owner has lost; the account's sessions end. */
   resetSecondFactor: (id: string) => send('delete', '/api/v1/users/{id}/mfa', { path: { id } }),
+
+  /** The account's address, the one proposed for it and those held for it. */
+  address: (id: string) => send('get', '/api/v1/users/{id}/email-change', { path: { id } }),
+
+  /** Proposes an address to a person, who finishes the change; an automation account has it at once. */
+  changeAddress: (id: string, email: string) => send('post', '/api/v1/users/{id}/email-change', { path: { id }, body: { email } }),
+
+  withdrawAddress: (id: string) => send('delete', '/api/v1/users/{id}/email-change', { path: { id } }),
+
+  /** Frees an address the account moved away from, for others to have. */
+  releaseAddress: (id: string, held: string) => send('delete', '/api/v1/users/{id}/held-addresses/{held}', { path: { id, held } }),
 }
 
 export type Group = Answer<'get', '/api/v1/groups/{id}'>

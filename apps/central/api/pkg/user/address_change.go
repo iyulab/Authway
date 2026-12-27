@@ -42,21 +42,26 @@ var (
 
 // HeldAddress is an address an account moved away from.
 type HeldAddress struct {
-	ID            uuid.UUID `gorm:"type:uuid;primaryKey"`
-	TenantID      uuid.UUID `gorm:"type:uuid;not null"`
-	UserID        uuid.UUID `gorm:"type:uuid;not null"`
-	Email         string    `gorm:"not null"`
-	UndoTokenHash string    `gorm:"not null"`
+	ID       uuid.UUID `gorm:"type:uuid;primaryKey"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null"`
+	UserID   uuid.UUID `gorm:"type:uuid;not null"`
+	Email    string    `gorm:"not null"`
+	// UndoTokenHash finds the change its mailbox can undo; nil when an
+	// administrator had proposed the change, which has no undo.
+	UndoTokenHash *string
 	// UndoToken is the token itself, sealed, until its mail has gone out; the
-	// mail is worded in Locale and due at TellAfter.
+	// mail is worded in Locale and due at TellAfter, nil once it went.
 	UndoToken *string
 	Locale    string
-	TellAfter time.Time
+	TellAfter *time.Time
 	ChangedAt time.Time `gorm:"not null"`
 	HeldUntil time.Time `gorm:"not null"`
 }
 
 func (HeldAddress) TableName() string { return "held_addresses" }
+
+// Undoable reports whether the address's mailbox can undo the change.
+func (h HeldAddress) Undoable() bool { return h.UndoTokenHash != nil }
 
 // HeldBy returns the account the address is held for in the tenant, uuid.Nil
 // when it is not held.
@@ -100,39 +105,59 @@ type Moved struct {
 	// From is the address the account left, held until Until.
 	From      string
 	At, Until time.Time
-	// UndoToken undoes the change, given to the mailbox of From.
+	// UndoToken undoes the change, given to the mailbox of From. It is empty
+	// when an administrator had proposed the change.
 	UndoToken string
 }
 
-// Move gives account the address to, which its person has just proved, and
-// holds from, the address it was begun at. What was mailed to the old address
+// Move gives the account admitted, as it was when the request was let in, the
+// address to, which its person has just proved, and holds the one it had. Another
+// address or password since then refuses it: whoever sent the request is out. What was mailed to the old address
 // stops working, and what waits for a person to come in with the new one is
-// over: they are in. The mail that lets the old address undo it, in locale,
-// waits for NextToTell.
-func (a *Addresses) Move(account uuid.UUID, from, to, locale string) (*Moved, error) {
+// over: they are in. The mail that tells the old address, in locale, waits for
+// NextToTell; it lets the address undo the change, unless an administrator had
+// proposed it: then both agreed. Without mayChoose, only an address an
+// administrator proposes will do.
+func (a *Addresses) Move(admitted *User, to, locale string, mayChoose bool) (*Moved, error) {
+	from := admitted.Email
 	to = emailaddr.Normalize(to)
 	now := time.Now().UTC()
 	moved := &Moved{From: from, At: now, Until: now.Add(AddressHeldFor)}
 	err := a.db.Transaction(func(tx *gorm.DB) error {
-		u, err := lockedAccount(tx, account)
+		u, err := lockedAccount(tx, admitted.ID)
 		if err != nil {
 			return err
 		}
-		if u.Email != from || !u.EmailVerified || !u.Active || !u.IsPerson() {
+		if u.CredentialState() != admitted.CredentialState() || !u.EmailVerified || !u.Active || !u.IsPerson() {
 			return ErrAddressMoved
 		}
 		if err := tx.Exec(`DELETE FROM held_addresses WHERE tenant_id = ? AND email IN (?, ?) AND held_until <= ?`, u.TenantID, from, to, now).Error; err != nil {
 			return err
 		}
-		held := HeldAddress{ID: uuid.New(), TenantID: u.TenantID, UserID: u.ID, Email: from, Locale: locale, ChangedAt: now, TellAfter: now, HeldUntil: moved.Until}
-		if moved.UndoToken, err = tokenhash.Generate(); err != nil {
+		held := HeldAddress{ID: uuid.New(), TenantID: u.TenantID, UserID: u.ID, Email: from, Locale: locale, ChangedAt: now, TellAfter: &now, HeldUntil: moved.Until}
+		// Taken, so that a proposal withdrawn at this moment either stands here or
+		// was withdrawn before.
+		agreed := tx.Exec(`DELETE FROM proposed_addresses WHERE user_id = ? AND from_email = ? AND email = ? AND expires_at > ?`, u.ID, from, to, now)
+		if agreed.Error != nil {
+			return agreed.Error
+		}
+		if agreed.RowsAffected == 0 {
+			if !mayChoose {
+				return ErrAddressMoved
+			}
+			if moved.UndoToken, err = tokenhash.Generate(); err != nil {
+				return err
+			}
+			sealed, err := a.seal.Encrypt(moved.UndoToken)
+			if err != nil {
+				return err
+			}
+			hash := tokenhash.Hash(moved.UndoToken)
+			held.UndoTokenHash, held.UndoToken = &hash, &sealed
+		}
+		if err := tx.Exec(`DELETE FROM proposed_addresses WHERE user_id = ?`, u.ID).Error; err != nil {
 			return err
 		}
-		sealed, err := a.seal.Encrypt(moved.UndoToken)
-		if err != nil {
-			return err
-		}
-		held.UndoTokenHash, held.UndoToken = tokenhash.Hash(moved.UndoToken), &sealed
 		if err := tx.Create(&held).Error; err != nil {
 			return err
 		}
@@ -178,7 +203,7 @@ type Told struct {
 	TenantID uuid.UUID
 	Address  string
 	Locale   string
-	// UndoToken is what its mail undoes the change with.
+	// UndoToken is what its mail undoes the change with, empty when it cannot.
 	UndoToken string
 	At, Until time.Time
 }
@@ -188,25 +213,28 @@ type Told struct {
 func (a *Addresses) NextToTell() (*Told, error) {
 	var due []HeldAddress
 	if err := a.db.Raw(`UPDATE held_addresses SET tell_after = now() + GREATEST(interval '1 minute', now() - changed_at)
-		WHERE id = (SELECT id FROM held_addresses WHERE undo_token IS NOT NULL AND tell_after <= now() AND held_until > now()
+		WHERE id = (SELECT id FROM held_addresses WHERE tell_after <= now() AND changed_at > ?
 			ORDER BY tell_after LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING *`).Scan(&due).Error; err != nil {
+		RETURNING *`, time.Now().Add(-AddressHeldFor)).Scan(&due).Error; err != nil {
 		return nil, fmt.Errorf("failed to look for an address to tell: %w", err)
 	}
 	if len(due) == 0 {
 		return nil, nil
 	}
 	h := due[0]
-	token, err := a.seal.Decrypt(*h.UndoToken)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open the token of a held address: %w", err)
+	token := ""
+	if h.UndoToken != nil {
+		var err error
+		if token, err = a.seal.Decrypt(*h.UndoToken); err != nil {
+			return nil, fmt.Errorf("failed to open the token of a held address: %w", err)
+		}
 	}
 	return &Told{ID: h.ID, TenantID: h.TenantID, Address: h.Email, Locale: h.Locale, UndoToken: token, At: h.ChangedAt, Until: h.HeldUntil}, nil
 }
 
 // HasBeenTold notes that the mail went out, and forgets its token.
 func (a *Addresses) HasBeenTold(id uuid.UUID) error {
-	return a.db.Exec(`UPDATE held_addresses SET undo_token = NULL WHERE id = ?`, id).Error
+	return a.db.Exec(`UPDATE held_addresses SET undo_token = NULL, tell_after = NULL WHERE id = ?`, id).Error
 }
 
 // UndoneBy returns the account whose change the token undoes; ErrNoSuchChange
@@ -246,6 +274,7 @@ func (a *Addresses) Undo(token string) (account *User, left string, err error) {
 			with []any
 		}{
 			{`DELETE FROM held_addresses WHERE user_id = ? AND changed_at >= ?`, []any{u.ID, held.ChangedAt}},
+			{`DELETE FROM proposed_addresses WHERE user_id = ?`, []any{u.ID}},
 			{`UPDATE users SET email = ?, email_verified = true, password_hash = '', updated_at = now() WHERE id = ?`, []any{held.Email, u.ID}},
 			{`UPDATE users SET totp_enabled = false, totp_secret = NULL, totp_verified_at = NULL, totp_last_step = NULL, recovery_codes = NULL
 				WHERE id = ? AND (NOT totp_enabled OR totp_verified_at >= ?)`, []any{u.ID, since}},
@@ -271,9 +300,14 @@ func (a *Addresses) Undo(token string) (account *User, left string, err error) {
 	return account, left, err
 }
 
-// PurgeHeld removes the addresses whose time is up.
+// PurgeHeld removes the addresses held and proposed whose time is up. One that
+// was freed early stays until it has been told.
 func (a *Addresses) PurgeHeld() (int64, error) {
-	done := a.db.Exec(`DELETE FROM held_addresses WHERE held_until <= ?`, time.Now())
+	now := time.Now()
+	if err := a.db.Exec(`DELETE FROM proposed_addresses WHERE expires_at <= ?`, now).Error; err != nil {
+		return 0, err
+	}
+	done := a.db.Exec(`DELETE FROM held_addresses WHERE held_until <= ? AND (tell_after IS NULL OR changed_at <= ?)`, now, now.Add(-AddressHeldFor))
 	return done.RowsAffected, done.Error
 }
 

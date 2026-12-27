@@ -92,6 +92,11 @@ func (s *Service) SendAddressChangedEmail(toEmail, locale, organization, undoURL
 	return s.send(toEmail)(addressChangedMessage(locale, organization, undoURL, at, until))
 }
 
+// SendAddressMovedEmail tells it of a change an administrator had proposed.
+func (s *Service) SendAddressMovedEmail(toEmail, locale, organization string, at time.Time) error {
+	return s.send(toEmail)(addressMovedMessage(locale, organization, at))
+}
+
 // send sends a rendered message to `to`; a message that failed to render is
 // not sent.
 func (s *Service) send(to string) func(mail.Message, error) error {

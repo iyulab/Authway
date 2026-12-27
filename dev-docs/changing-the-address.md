@@ -3,8 +3,7 @@
 **Question:** how does a person move their account to another email address
 without losing it, without someone else taking it that way, and without an
 application mistaking them for a new person?
-**Level:** L3 · **Status:** the person's change and its undo are built; an
-administrator's start and Authway.NET are not · **Baseline:** `386f285`
+**Level:** L3 · **Status:** built · **Baseline:** `9f4dab4`
 (`apps/central/api/pkg/user`) · **Source:** this page; accounts.md holds the rules
 it relies on
 
@@ -19,13 +18,17 @@ Whoever can move the address can take the account. So a change needs the account
 
 ```mermaid
 stateDiagram-v2
+  [*] --> Proposed: an administrator names an address
+  Proposed --> [*]: 7 days pass, or withdrawn
+  Proposed --> Asked: account screen, recent sign-in
   [*] --> Asked: account screen, recent sign-in
   Asked --> Asked: code mailed to the new address
   Asked --> [*]: 15 minutes pass, or withdrawn
   Asked --> Changed: the person enters the code
   Changed --> Settled: 7 days pass
-  Changed --> Undone: the old mailbox confirms
+  Changed --> Undone: the old mailbox confirms, unless it was proposed
   Undone --> [*]: old address back, sessions over
+  Changed --> Settled: an administrator frees a proposed change's old address
   Settled --> [*]: old address free again
 ```
 
@@ -101,18 +104,32 @@ administrator starts is for.
 ## An administrator
 
 An administrator can **start** a change, for a person whose address the company
-changed or whose old mailbox is gone, and cannot finish one. The person finds it
-waiting on the account screen and enters the code sent to the new address. As
-both agreed, there is no undo; the old address is told, without a link, and is
-free as soon as an administrator releases it.
+changed or whose old mailbox is gone, and cannot finish one. What they start is a
+proposal: it names an address and gives nothing else. The person finds it waiting
+on the account screen, for seven days, and goes on as with an address of their
+own choice: recent sign-in, code, change. The proposal holds for the address the
+account had, a new one replaces it, and no mail announces it: the administrator
+tells the person.
+
+Whether there is an undo is decided when the account moves: to the address that is
+proposed at that moment, both agreed and there is none. The old address is told,
+without a link, and is free as soon as an administrator releases it: the
+mail still goes out, unless another account moves to or from the address first.
+An address the person left by their own choice is not the administrator's to
+release: that would end the undo.
 
 An administrator who could finish it alone could move any account to a mailbox of
 their own and reset its password. That is entering around the person, which
 sign-in tickets already refuse. A person who can reach neither their account nor
 their old mailbox is therefore outside this design; they are invited again.
 
+The address the account has must be proved here too. Until it is, its mailbox can
+still claim the account, and the person is invited at the new address instead.
+
 An account a program operates has nobody to agree, so an administrator sets its
-address directly, unverified as at its creation.
+address directly, unverified as at its creation; its sessions end, and the address
+it had is free. A test account's address is part of its description
+(test-accounts.md).
 
 ## What the tenant decides
 
@@ -138,19 +155,18 @@ about the tenant. Approval is not asked again: the person was already let in.
 ## Record and removal
 
 `user.email_changed`, `user.email_change_started` and `user.email_change_undone`
-are audited with both addresses. A held address is removed when its time is up,
-and with the account: whoever can delete the account can end the undo too, as they
-could delete it before there was one.
+are audited with both addresses, as is a proposal withdrawn
+(`user.email_change_withdrawn`); `user.address_released` names the address freed.
+A held address is removed when its time is up, and with the account: whoever can
+delete the account can end the undo too, as they could delete it before there was
+one.
 
 ## Both editions
 
 The contract and conformance scenarios are the same; `capabilities.email_change`
-says whether an implementation offers it. An implementation without mail offers
-only the administrator's change of an automation account.
+says whether an implementation offers it. An installation that sends no mail offers
+none of it: the code proves the new mailbox, and the old one hears by mail.
 
-## Order of building
-
-1. The person's change and its undo, from the contract to the account screen and
-   the undo page, with the held address and the tenant setting.
-2. The administrator's start, in the console.
-3. Authway.NET.
+Authway.NET does not tell one session from another, so there the change ends the
+session that made it too, as a new password does, and the person signs in with the
+new address.

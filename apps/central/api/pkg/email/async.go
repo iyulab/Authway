@@ -135,3 +135,7 @@ func (a *Async) SendAddressChangedEmail(toEmail, locale, organization, undoURL s
 		return a.inner.SendAddressChangedEmail(toEmail, locale, organization, undoURL, at, until)
 	})
 }
+
+func (a *Async) SendAddressMovedEmail(toEmail, locale, organization string, at time.Time) error {
+	return a.send("address_moved", toEmail, func() error { return a.inner.SendAddressMovedEmail(toEmail, locale, organization, at) })
+}

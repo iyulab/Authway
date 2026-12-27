@@ -131,6 +131,11 @@ func (s *SendwayEmailService) SendAddressChangedEmail(toEmail, locale, organizat
 	return s.send(toEmail)(addressChangedMessage(locale, organization, undoURL, at, until))
 }
 
+// SendAddressMovedEmail tells it of a change an administrator had proposed.
+func (s *SendwayEmailService) SendAddressMovedEmail(toEmail, locale, organization string, at time.Time) error {
+	return s.send(toEmail)(addressMovedMessage(locale, organization, at))
+}
+
 // send hands a rendered message to Sendway; a message that failed to render
 // is not sent.
 func (s *SendwayEmailService) send(to string) func(mail.Message, error) error {

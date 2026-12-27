@@ -15,6 +15,7 @@ interface Props {
 }
 
 type Pending = Schemas['PendingEmailChange']
+type Proposed = Schemas['ProposedAddress']
 
 /** Refusals this screen words itself; the others say what the server says. */
 const REFUSALS: Record<string, string> = {
@@ -31,12 +32,13 @@ const REFUSALS: Record<string, string> = {
 
 /**
  * The account screen's address: move the account to another one with the code
- * mailed there. Nothing is shown where the organization, or the server, does
- * not let people change it themselves.
+ * mailed there. Where the organization, or the server, does not let people
+ * change it themselves, only an address an administrator proposes is shown.
  */
 const AccountEmail: React.FC<Props> = ({ call, onAddress, signInAgain }) => {
   const { t } = useTranslation(['auth', 'common'])
   const [allowed, setAllowed] = useState(false)
+  const [proposed, setProposed] = useState<Proposed | null>(null)
   const [current, setCurrent] = useState('')
   const [pending, setPending] = useState<Pending | null>(null)
   const [open, setOpen] = useState(false)
@@ -47,22 +49,24 @@ const AccountEmail: React.FC<Props> = ({ call, onAddress, signInAgain }) => {
   const [done, setDone] = useState<'others' | 'all' | 'none' | null>(null)
   const [busy, setBusy] = useState(false)
 
-  useLoad(
-    useCallback(
-      async (signal: AbortSignal) => {
-        const res = await call('/api/v1/users/email-change', { signal })
-        if (!res.ok) return
-        const answer = (await res.json()) as { email: string; allowed: boolean; pending: Pending | null }
-        if (signal.aborted) return
-        onAddress(answer.email)
-        setCurrent(answer.email)
-        setAllowed(answer.allowed)
-        setPending(answer.pending)
-      },
-      [call, onAddress],
-    ),
-    () => setAllowed(false),
+  const read = useCallback(
+    async (signal?: AbortSignal) => {
+      const res = await call('/api/v1/users/email-change', { signal })
+      if (!res.ok) return
+      const answer = (await res.json()) as { email: string; allowed: boolean; proposed?: Proposed | null; pending: Pending | null }
+      if (signal?.aborted) return
+      onAddress(answer.email)
+      setCurrent(answer.email)
+      setAllowed(answer.allowed)
+      setProposed(answer.proposed ?? null)
+      setPending(answer.pending)
+    },
+    [call, onAddress],
   )
+  useLoad(read, () => {
+    setAllowed(false)
+    setProposed(null)
+  })
 
   /** Calls the API and does what comes after, or says why it was refused. */
   const run = async (path: string, init: RequestInit, then: (body: any) => void) => {
@@ -80,6 +84,8 @@ const AccountEmail: React.FC<Props> = ({ call, onAddress, signInAgain }) => {
       else if (REFUSALS[body.code]) setError(t(`auth:account.email.${REFUSALS[body.code]}`))
       else setError(problemMessage(body, t('common:errorOccurred')))
       if (body.code === 'no_email_change' || body.code === 'address_taken') setPending(null)
+      // The address an administrator proposed was withdrawn, or its week is over.
+      if (body.code === 'no_email_change' || body.code === 'email_change_off') await read().catch(() => setProposed(null))
     } catch {
       setError(t('common:errorOccurred'))
     } finally {
@@ -87,13 +93,15 @@ const AccountEmail: React.FC<Props> = ({ call, onAddress, signInAgain }) => {
     }
   }
 
-  const start = (e: React.FormEvent) => {
-    e.preventDefault()
-    void run('/api/v1/users/email-change', { method: 'POST', body: JSON.stringify({ email: email.trim() }) }, (body: Pending) => {
+  const sendCode = (address: string) =>
+    void run('/api/v1/users/email-change', { method: 'POST', body: JSON.stringify({ email: address }) }, (body: Pending) => {
       setPending(body)
       setDone(null)
       setCode('')
     })
+  const start = (e: React.FormEvent) => {
+    e.preventDefault()
+    sendCode(email.trim())
   }
   const confirm = (e: React.FormEvent) => {
     e.preventDefault()
@@ -102,6 +110,7 @@ const AccountEmail: React.FC<Props> = ({ call, onAddress, signInAgain }) => {
       setCurrent(body.email)
       setDone(body.sessions_ended)
       setPending(null)
+      setProposed(null)
       setOpen(false)
       setEmail('')
     })
@@ -112,7 +121,7 @@ const AccountEmail: React.FC<Props> = ({ call, onAddress, signInAgain }) => {
       setOpen(false)
     })
 
-  if (!allowed) return null
+  if (!allowed && !proposed && !pending && !done && !error) return null
   const errorLine = error && (
     <p role="alert" className="text-sm text-red-600">
       {error}
@@ -184,10 +193,20 @@ const AccountEmail: React.FC<Props> = ({ call, onAddress, signInAgain }) => {
       ) : (
         <div className="space-y-3">
           <p className="text-sm text-gray-700">{t('auth:account.email.has', { email: current })}</p>
+          {proposed && (
+            <div className="space-y-3 rounded-md bg-amber-50 p-3">
+              <p className="text-sm text-amber-900">{t('auth:account.email.proposed', { email: proposed.email })}</p>
+              <button type="button" disabled={busy} onClick={() => sendCode(proposed.email)} className={primary}>
+                {t('auth:account.email.sendProposedCode')}
+              </button>
+            </div>
+          )}
           {errorLine}
-          <button type="button" onClick={() => setOpen(true)} className="w-full py-2 px-3 rounded-md border border-gray-300 text-sm">
-            {t('auth:account.email.change')}
-          </button>
+          {allowed && (
+            <button type="button" onClick={() => setOpen(true)} className="w-full py-2 px-3 rounded-md border border-gray-300 text-sm">
+              {t(proposed ? 'auth:account.email.chooseAnother' : 'auth:account.email.change')}
+            </button>
+          )}
         </div>
       )}
     </section>

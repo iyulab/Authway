@@ -27,6 +27,8 @@ describe.skipIf(!(await provider.offers('email_change')))('a user changes the ad
   const to = newAddress()
   const subs: string[] = []
 
+  /** The contract's path of a call that names an account. */
+  const operation = (path: string) => `/api/v1${path}`.replace(/\/users\/[0-9a-f-]{36}/, '/users/{id}').replace(/\/held-addresses\/.+/, '/held-addresses/{held}')
   const signIn = async (client: TestClient, who: TestUser): Promise<SignedIn> => {
     const outcome = await provider.login(client, who)
     if (outcome.kind !== 'code') throw new Error(`Signing in failed: ${JSON.stringify(outcome)}`)
@@ -39,7 +41,7 @@ describe.skipIf(!(await provider.offers('email_change')))('a user changes the ad
       headers: { 'Accept-Language': 'en', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
-    await conform(method, `/api/v1${path}`, res.clone())
+    await conform(method, operation(path), res.clone())
     return { status: res.status, body: res.status === 204 ? {} : ((await res.json()) as Record<string, any>) }
   }
   const change = (method: string, body?: unknown, token = here.tokens.access_token) => send(method, '/users/email-change', body, token)
@@ -47,6 +49,12 @@ describe.skipIf(!(await provider.offers('email_change')))('a user changes the ad
   const undo = (token: string) => send('POST', '/email-changes/undo', { token })
   const codeSentTo = async (address: string) =>
     (await waitForMessage(config.mailApi, address, (text) => text.includes('Confirm your new address'))).match(/\b[B-Z]{4}-[B-Z]{4}\b/)![0]
+  /** An administrator's call about the address of an account. */
+  const manage = async (method: string, sub: string, body?: unknown, path = 'email-change'): Promise<Answer> => {
+    const res = await provider.admin(`/api/v1/users/${sub}/${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) })
+    await conform(method, operation(`/users/${sub}/${path}`), res.clone())
+    return { status: res.status, body: res.status === 204 ? {} : ((await res.json()) as Record<string, any>) }
+  }
   const setting = async (changed: Record<string, unknown>) => {
     const res = await provider.admin(`/api/v1/tenants/${await provider.tenantId()}`, { method: 'PUT', body: JSON.stringify({ settings: { ...settings, ...changed } }) })
     await conform('PUT', '/api/v1/tenants/{id}', res.clone())
@@ -73,11 +81,11 @@ describe.skipIf(!(await provider.offers('email_change')))('a user changes the ad
   })
 
   it('is offered only where the tenant lets people, and only to the account screen', async () => {
-    expect((await change('GET')).body).toEqual({ email: user.email, allowed: false, pending: null })
+    expect((await change('GET')).body).toEqual({ email: user.email, allowed: false, proposed: null, pending: null })
     expect(await change('POST', { email: to })).toMatchObject({ status: 403, body: { code: 'email_change_off' } })
 
     await setting({ email_change: 'on' })
-    expect((await change('GET')).body).toEqual({ email: user.email, allowed: true, pending: null })
+    expect((await change('GET')).body).toEqual({ email: user.email, allowed: true, proposed: null, pending: null })
     expect(await change('POST', { email: to }, elsewhere.tokens.access_token)).toMatchObject({ status: 403, body: { code: 'account_application_required' } })
     expect(await confirm('BCDF-GHJK')).toMatchObject({ status: 409, body: { code: 'no_email_change' } })
   })
@@ -134,6 +142,13 @@ describe.skipIf(!(await provider.offers('email_change')))('a user changes the ad
     }
   })
 
+  it('leaves that address to the person, whom an administrator cannot overrule', async () => {
+    const { body } = await manage('GET', here.sub)
+    expect(body).toMatchObject({ email: to, email_verified: true, proposed: null, held: [{ email: user.email, undoable: true }] })
+    expect(await manage('DELETE', here.sub, undefined, `held-addresses/${body.held[0].id}`)).toMatchObject({ status: 409, body: { code: 'address_undoable' } })
+    expect(await manage('POST', here.sub, { email: user.email })).toMatchObject({ status: 409, body: { code: 'address_held', field: 'email' } })
+  })
+
   it('goes back when the old address asks, and nothing opened since stays', async () => {
     const link = await waitForLink(config.mailApi, user.email, '/undo-email-change')
     const token = link.searchParams.get('token')!
@@ -154,6 +169,63 @@ describe.skipIf(!(await provider.offers('email_change')))('a user changes the ad
     const password = `Cf-${randomToken(12)}`
     expect((await send('POST', '/email/reset-password', { token: reset.searchParams.get('token'), new_password: password })).status).toBe(200)
     expect((await signIn(app, { ...user, password })).sub).toBe(here.sub)
+  })
+
+  it('moves to the address an administrator proposes, and only with the person', async () => {
+    await setting({ email_change: 'off' })
+    const session = await signIn(account, other)
+    const token = session.tokens.access_token
+    const proposed = newAddress()
+    for (const [email, status, code] of [
+      ['not an address', 400, 'invalid_request'],
+      [other.email, 400, 'address_unchanged'],
+      [user.email, 409, 'address_taken'],
+    ] as const)
+      expect(await manage('POST', session.sub, { email })).toMatchObject({ status, body: { code, field: 'email' } })
+    expect((await manage('POST', session.sub, { email: newAddress() })).status).toBe(200)
+    expect((await manage('DELETE', session.sub)).status).toBe(204)
+    expect((await change('GET', undefined, token)).body.proposed).toBeNull()
+
+    const asked = await manage('POST', session.sub, { email: proposed.toUpperCase() })
+    expect(asked).toMatchObject({ status: 200, body: { email: other.email, proposed: { email: proposed }, held: [] } })
+    expect(Date.parse(asked.body.proposed.expires_at)).toBeGreaterThan(Date.now() + 24 * 3600_000)
+    // The person's own token is not an administrator's.
+    expect([401, 403]).toContain((await send('POST', `/users/${session.sub}/email-change`, { email: proposed }, token)).status)
+
+    // The tenant does not let people choose an address: this one is all they may move to.
+    expect((await change('GET', undefined, token)).body).toMatchObject({ email: other.email, allowed: false, proposed: { email: proposed }, pending: null })
+    expect(await change('POST', { email: newAddress() }, token)).toMatchObject({ status: 403, body: { code: 'email_change_off' } })
+    expect(await change('POST', { email: proposed }, token)).toMatchObject({ status: 200, body: { email: proposed } })
+    const code = await codeSentTo(proposed)
+    // Withdrawn meanwhile, the code moves nothing.
+    expect((await manage('DELETE', session.sub)).status).toBe(204)
+    expect(await confirm(code, token)).toMatchObject({ status: 409, body: { code: 'no_email_change' } })
+    expect((await manage('POST', session.sub, { email: proposed })).status).toBe(200)
+    expect(await confirm(code, token)).toMatchObject({ status: 200, body: { email: proposed } })
+
+    // Both agreed: the old address is told and cannot undo it, and is freed on the administrator's word.
+    const told = await waitForMessage(config.mailApi, other.email, (text) => text.includes('The address of your account changed'))
+    expect(told).not.toContain('/undo-email-change')
+    const { body } = await manage('GET', session.sub)
+    expect(body).toMatchObject({ email: proposed, proposed: null, held: [{ email: other.email, undoable: false }] })
+    const held = `held-addresses/${body.held[0].id}`
+    expect((await manage('DELETE', here.sub, undefined, held)).status, 'by way of another account').toBe(404)
+    expect((await manage('DELETE', session.sub, undefined, held)).status).toBe(204)
+    expect((await manage('DELETE', session.sub, undefined, held)).status).toBe(404)
+    expect((await manage('GET', session.sub)).body.held).toEqual([])
+  })
+
+  it('is an administrator’s to change where a program operates the account', async ({ skip }) => {
+    if (!(await provider.offers('administrator_created_accounts'))) skip()
+    await setting({ automation_accounts: true })
+    const was = newAddress()
+    const created = await provider.admin('/api/v1/users', { method: 'POST', body: JSON.stringify({ email: was, name: 'Agent', account_kind: 'automation' }) })
+    expect(created.status, await created.clone().text()).toBe(201)
+    const { id } = ((await created.json()) as { user: { id: string } }).user
+    subs.push(id)
+    const now = newAddress()
+    expect(await manage('POST', id, { email: now })).toMatchObject({ status: 200, body: { email: now, email_verified: false, proposed: null, held: [] } })
+    expect(await manage('POST', id, { email: user.email })).toMatchObject({ status: 409, body: { code: 'address_taken' } })
   })
 
   it('is kept in the audit log with both addresses', async () => {

@@ -9,6 +9,8 @@ export interface UserFormModalProps {
   onClose: () => void
   onSubmit: (data: UserFormData) => void
   user: User
+  /** Opens what changes the account's address. */
+  onChangeAddress?: () => void
   isSubmitting?: boolean
 }
 
@@ -17,6 +19,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
   onClose,
   onSubmit,
   user,
+  onChangeAddress,
   isSubmitting = false,
 }) => {
   const { t } = useTranslation('users')
@@ -26,6 +29,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
         initialData={user}
         onSubmit={onSubmit}
         onCancel={onClose}
+        onChangeAddress={onChangeAddress}
         isSubmitting={isSubmitting}
         submitLabel={t('form.update')}
       />

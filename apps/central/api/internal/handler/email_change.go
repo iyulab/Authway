@@ -41,6 +41,7 @@ type EmailChangeMailer interface {
 	SendAddressCodeEmail(toEmail, locale, organization, code string) error
 	SendAddressTakenEmail(toEmail, locale, organization string) error
 	SendAddressChangedEmail(toEmail, locale, organization, undoURL string, at, until time.Time) error
+	SendAddressMovedEmail(toEmail, locale, organization string, at time.Time) error
 }
 
 // AccountSessions ends an account's sessions at the authorization server.
@@ -51,7 +52,8 @@ type AccountSessions interface {
 
 // EmailChangeHandler moves the signed-in user's account to another address
 // (dev-docs/changing-the-address.md): a code proves the new mailbox, and the
-// old one can undo it for a while.
+// old one can undo it for a while. An administrator proposes an address, and
+// the person moves to it in the same way.
 type EmailChangeHandler struct {
 	Users     user.Service
 	Clients   client.Service
@@ -95,7 +97,7 @@ func (h *EmailChangeHandler) account(c *fiber.Ctx, needRecent bool) *user.User {
 	return accountScreenUser(c, h.Clients, h.Users, needRecent, "change your address", "Change your address on the account screen")
 }
 
-// offered reports whether the account's person may change its address.
+// offered reports whether the account's person may choose another address.
 func (h *EmailChangeHandler) offered(u *user.User) (*tenant.Tenant, bool, error) {
 	t, err := h.Tenants(u.TenantID)
 	if err != nil {
@@ -110,7 +112,8 @@ func (h *EmailChangeHandler) failed(c *fiber.Ctx, what string, u *user.User, err
 }
 
 // Get handles GET /api/v1/users/email-change: whether the user may change
-// their address, and the change that waits for its code, if one does.
+// their address, the one an administrator proposes, and the change that waits
+// for its code, if one does.
 func (h *EmailChangeHandler) Get(c *fiber.Ctx) error {
 	u := h.account(c, false)
 	if u == nil {
@@ -120,15 +123,16 @@ func (h *EmailChangeHandler) Get(c *fiber.Ctx) error {
 	if err != nil {
 		return h.failed(c, "reading the tenant's settings", u, err)
 	}
-	answer := fiber.Map{"email": u.Email, "allowed": offered, "pending": nil}
-	if !offered {
-		return c.JSON(answer)
+	proposed, err := h.Addresses.Proposed(u)
+	if err != nil {
+		return h.failed(c, "reading the proposed address", u, err)
 	}
+	answer := fiber.Map{"email": u.Email, "allowed": offered, "proposed": proposedView(proposed), "pending": nil}
 	waiting, err := h.Pending.Fields(c.Context(), pendingEmailChange(u.ID))
 	if err != nil {
 		return h.failed(c, "reading the change that waits", u, err)
 	}
-	if h.waits(c, u, waiting) {
+	if h.waits(c, u, waiting) && (offered || isProposed(proposed, waiting["to"])) {
 		answer["pending"] = pendingView(waiting)
 	}
 	return c.JSON(answer)
@@ -146,6 +150,50 @@ func pendingView(waiting map[string]string) fiber.Map {
 	return fiber.Map{"email": waiting["to"], "expires_at": time.Unix(until, 0).UTC()}
 }
 
+func proposedView(p *user.ProposedAddress) any {
+	if p == nil {
+		return nil
+	}
+	return fiber.Map{"email": p.Email, "expires_at": p.ExpiresAt.UTC()}
+}
+
+func isProposed(p *user.ProposedAddress, address string) bool { return p != nil && p.Email == address }
+
+// newAddress reads the address the request names, in the form addresses are
+// kept. It writes the refusal itself, and then returns "".
+func (h *EmailChangeHandler) newAddress(c *fiber.Ctx) string {
+	var req StartEmailChangeRequest
+	if err := c.BodyParser(&req); err != nil {
+		_ = apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "Invalid request body")
+		return ""
+	}
+	req.Email = strings.TrimSpace(req.Email)
+	if err := h.Validate.Struct(req); err != nil {
+		_ = apierror.Invalid(c, err)
+		return ""
+	}
+	return emailaddr.Normalize(req.Email)
+}
+
+// refuseAddress refuses the address the request names.
+func refuseAddress(c *fiber.Ctx, status int, code, detail string) error {
+	return apierror.RefuseWith(c, status, code, detail, fiber.Map{"field": "email"})
+}
+
+// fits reports whether u may move to the address, as far as its tenant and the
+// address it has go. It writes the refusal itself.
+func fits(c *fiber.Ctx, t *tenant.Tenant, u *user.User, to string) bool {
+	switch {
+	case to == u.Email:
+		_ = refuseAddress(c, fiber.StatusBadRequest, "address_unchanged", "The account has this address already.")
+	case !t.Settings.AllowsSignup(to) && !t.Settings.AllowsInviting(to):
+		_ = refuseAddress(c, fiber.StatusBadRequest, "address_not_allowed", "The organization does not allow accounts with this address.")
+	default:
+		return true
+	}
+	return false
+}
+
 // Start handles POST /api/v1/users/email-change: a code goes to the new
 // address. The answer is the same whether or not that address is free; the mail
 // tells its owner when it is not.
@@ -158,31 +206,30 @@ func (h *EmailChangeHandler) Start(c *fiber.Ctx) error {
 	if err != nil {
 		return h.failed(c, "reading the tenant's settings", u, err)
 	}
-	if !offered {
+	proposed, err := h.Addresses.Proposed(u)
+	if err != nil {
+		return h.failed(c, "reading the proposed address", u, err)
+	}
+	off := func() error {
 		return apierror.Refuse(c, fiber.StatusForbidden, "email_change_off", "The organization does not let people change their address themselves. Ask an administrator.")
+	}
+	if !offered && proposed == nil {
+		return off()
 	}
 	if !u.EmailVerified {
 		// The mailbox it names may be someone else's, who can still claim the
 		// account by proving it.
 		return apierror.Refuse(c, fiber.StatusConflict, "address_unproved", "Confirm the address the account has first: sign in once with a link sent to it.")
 	}
-	var req StartEmailChangeRequest
-	if err := c.BodyParser(&req); err != nil {
-		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "Invalid request body")
+	to := h.newAddress(c)
+	if to == "" {
+		return nil
 	}
-	req.Email = strings.TrimSpace(req.Email)
-	if err := h.Validate.Struct(req); err != nil {
-		return apierror.Invalid(c, err)
+	if !offered && !isProposed(proposed, to) {
+		return off()
 	}
-	to := emailaddr.Normalize(req.Email)
-	refuse := func(status int, code, detail string) error {
-		return apierror.RefuseWith(c, status, code, detail, fiber.Map{"field": "email"})
-	}
-	if to == u.Email {
-		return refuse(fiber.StatusBadRequest, "address_unchanged", "The account has this address already.")
-	}
-	if !t.Settings.AllowsSignup(to) && !t.Settings.AllowsInviting(to) {
-		return refuse(fiber.StatusBadRequest, "address_not_allowed", "The organization does not allow accounts with this address.")
+	if !fits(c, t, u, to) {
+		return nil
 	}
 	holder, err := h.Addresses.Holder(u.TenantID, to)
 	if err != nil {
@@ -191,7 +238,7 @@ func (h *EmailChangeHandler) Start(c *fiber.Ctx) error {
 	if holder == u.ID {
 		// The mail this address got undoes the change; moving back here would
 		// leave the address in between able to undo that.
-		return refuse(fiber.StatusConflict, "address_held", "The account moved away from this address lately. Use the link in the mail that address got to go back to it.")
+		return refuseAddress(c, fiber.StatusConflict, "address_held", "The account moved away from this address lately. Use the link in the mail that address got to go back to it.")
 	}
 	if n, err := h.Pending.Hit(c.Context(), "ratelimit:email_change:"+u.ID.String(), emailChangeFor); err != nil {
 		return h.failed(c, "counting the codes sent", u, err)
@@ -285,7 +332,11 @@ func (h *EmailChangeHandler) Confirm(c *fiber.Ctx) error {
 	if err != nil {
 		return h.failed(c, "reading the change that waits", u, err)
 	}
-	if !offered || !h.waits(c, u, waiting) {
+	proposed, err := h.Addresses.Proposed(u)
+	if err != nil {
+		return h.failed(c, "reading the proposed address", u, err)
+	}
+	if !h.waits(c, u, waiting) || !offered && !isProposed(proposed, waiting["to"]) {
 		return apierror.Refuse(c, fiber.StatusConflict, "no_email_change", "No change of address is waiting for a code. Start again.")
 	}
 	typed := typedcode.Normalize(req.Code)
@@ -304,7 +355,7 @@ func (h *EmailChangeHandler) Confirm(c *fiber.Ctx) error {
 		return wrong()
 	}
 
-	moved, err := h.Addresses.Move(u.ID, waiting["from"], waiting["to"], mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)))
+	moved, err := h.Addresses.Move(u, waiting["to"], mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), offered)
 	switch {
 	case errors.Is(err, user.ErrAddressTaken):
 		return apierror.Refuse(c, fiber.StatusConflict, "address_taken", "Another account has taken this address in the meantime.")
@@ -321,13 +372,13 @@ func (h *EmailChangeHandler) Confirm(c *fiber.Ctx) error {
 		return h.failed(c, "moving the account", u, err)
 	}
 	ended := endOtherSessions(c, h.Users, h.Authentications, h.Sessions, h.Logger, u.ID, "Address changed")
-	h.record(c, u, audit.ActionUserEmailChanged, moved.From, waiting["to"], map[string]any{"sessions_ended": ended})
+	h.record(c, u, audit.ActionUserEmailChanged, moved.From, waiting["to"], map[string]any{"sessions_ended": ended, "undoable": moved.UndoToken != ""})
 	go h.TellOldAddresses()
 	return c.JSON(fiber.Map{"email": waiting["to"], "sessions_ended": ended})
 }
 
 // TellOldAddresses mails the old addresses that have yet to hear that their
-// account moved away, with the link that undoes it. One that cannot be sent is
+// account moved away, with the link that undoes it when there is one. One that cannot be sent is
 // tried again by a later call: the undo depends on it.
 func (h *EmailChangeHandler) TellOldAddresses() {
 	for {
@@ -347,7 +398,12 @@ func (h *EmailChangeHandler) TellOldAddresses() {
 			failed(err)
 			continue
 		}
-		if err := h.Send.SendAddressChangedEmail(old.Address, old.Locale, t.Name, maillink.UndoEmailChange(h.FrontendURL, old.UndoToken), old.At, old.Until); err != nil {
+		if old.UndoToken == "" {
+			err = h.Send.SendAddressMovedEmail(old.Address, old.Locale, t.Name, old.At)
+		} else {
+			err = h.Send.SendAddressChangedEmail(old.Address, old.Locale, t.Name, maillink.UndoEmailChange(h.FrontendURL, old.UndoToken), old.At, old.Until)
+		}
+		if err != nil {
 			failed(err)
 			continue
 		}

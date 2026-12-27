@@ -461,7 +461,7 @@ are untouched, and `email` changes. Offered where `GET /api/v1/capabilities` say
 
 | Call | What it does |
 |------|--------------|
-| `GET /api/v1/users/email-change` | `{ "email", "allowed", "pending" }`: whether the person may change it, and the change that waits for its code (`null` when none does) |
+| `GET /api/v1/users/email-change` | `{ "email", "allowed", "proposed", "pending" }`: whether the person may choose an address, the one [an administrator proposes](#an-administrator-proposes-the-address) and the change that waits for its code (each `null` when there is none) |
 | `POST /api/v1/users/email-change` with `{ "email" }` | Mails a code to the new address: `{ "email", "expires_at" }`. The code works for 15 minutes and five tries |
 | `POST /api/v1/users/email-change/confirm` with `{ "code" }` | Moves the account: `{ "email", "sessions_ended" }`, as for [a password](#4-changing-the-password) |
 | `DELETE /api/v1/users/email-change` | Withdraws the change that waits: `204` |
@@ -488,7 +488,7 @@ session opened in that moment may go on.
 | `400` | `invalid_code` | The code is wrong, or had five wrong tries |
 | `400` | `invalid_token` | The link to undo was used, or the change is more than a week old |
 | `401` | `insufficient_user_authentication` | Sign in again with `max_age` and retry |
-| `403` | `email_change_off` | The tenant does not let people change it |
+| `403` | `email_change_off` | The tenant does not let people change it, and no administrator proposed this address |
 | `403` | `account_application_required` | The token was not issued to the account screen |
 | `409` | `no_email_change` | No change waits in this session |
 | `409` | `address_held` | The account moved away from this address within the week: use the link its mail has |
@@ -497,6 +497,35 @@ session opened in that moment may go on.
 | `429` | `too_many_requests` | Five codes in 15 minutes |
 
 The webhook event is `user.email_changed`, for the change and for its undoing.
+
+### An administrator proposes the address
+
+For a person whose address the company changed, or whose old mailbox is gone. It
+does not depend on the tenant's setting. An administrator starts the change and
+cannot finish it, because whoever can move an account alone can take it: the
+person finds the address on the account screen for seven days, and sends and
+enters the code as above. The console has it in the dialog that edits a user.
+
+| Call | What it does |
+|------|--------------|
+| `GET /api/v1/users/{id}/email-change` | `{ "email", "email_verified", "proposed", "held" }`: the address, the one proposed (`null` when none is) and those the account left that are still held |
+| `POST /api/v1/users/{id}/email-change` with `{ "email" }` | Proposes the address in the place of one proposed before, and answers as `GET` does |
+| `DELETE /api/v1/users/{id}/email-change` | Withdraws what is proposed: `204` |
+| `DELETE /api/v1/users/{id}/held-addresses/{held}` | Frees a held address before its seven days are over: `204` |
+
+They take the admin key or an administrator's console session, no service
+credential. As both agreed, the mail to the old address has no link to undo the
+change, and only such an address can be freed (`undoable: false`); one a person
+left by themselves is `409 address_undoable`.
+
+An `automation` account has nobody to ask: `POST` gives it the address at once,
+unverified as at its creation, and its sessions end. The address of a test account
+is part of its description (`403 not_allowed`).
+
+Besides the codes above, `POST` answers `409 address_taken` when another account
+has the address, `409 address_held` while it is held for any account, and `409
+address_unproved` for a person whose own address nobody has proved: delete that
+account and invite the person at the new address.
 
 ---
 

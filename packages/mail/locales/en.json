@@ -86,5 +86,13 @@
     "textIntro": "To undo the change, open the link below:",
     "button": "Undo the change",
     "expiry": "The link works until {{until}}. If you made this change yourself, there is nothing you need to do."
+  },
+  "addressmoved": {
+    "subject": "Authway - The address of your account changed{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "🔔 The address of your account changed",
+    "intro": "Your account no longer uses this address. An administrator of your organization asked for the change, and it was confirmed from the account and from the new address.",
+    "when": "When: {{at}}",
+    "warningTitle": "⚠️ Was this not you?",
+    "warning": "Tell an administrator of your organization at once. If you confirmed the change yourself, there is nothing you need to do."
   }
 }

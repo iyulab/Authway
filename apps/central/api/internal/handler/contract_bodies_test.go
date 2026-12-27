@@ -62,6 +62,7 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"POST /api/v1/login-flows/{flow}/passkey-offer/begin", passkeyOfferBeginRequest{}},
 		{"POST /api/v1/login-flows/{flow}/passkey-offer/finish", passkeyOfferFinishRequest{}},
 		{"POST /api/v1/users/email-change", StartEmailChangeRequest{}},
+		{"POST /api/v1/users/{id}/email-change", StartEmailChangeRequest{}},
 		{"POST /api/v1/users/email-change/confirm", ConfirmEmailChangeRequest{}},
 		{"POST /api/v1/email-changes/undo", UndoEmailChangeRequest{}},
 		{"POST /api/v1/users/search", SearchUsersRequest{}},
