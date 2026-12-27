@@ -48,6 +48,8 @@ var auditEvents = map[audit.AuditAction]EventType{
 	audit.ActionUserLogout:            EventUserLogout,
 	audit.ActionUserPasswordReset:     EventUserPasswordChanged,
 	audit.ActionUserPasswordChanged:   EventUserPasswordChanged,
+	audit.ActionUserEmailChanged:      EventUserEmailChanged,
+	audit.ActionUserEmailChangeUndone: EventUserEmailChanged,
 	audit.ActionUserConnectionRemoved: EventUserUpdated,
 	audit.ActionUserMFAEnabled:        EventUserMFAEnabled,
 	audit.ActionUserMFADisabled:       EventUserMFADisabled,

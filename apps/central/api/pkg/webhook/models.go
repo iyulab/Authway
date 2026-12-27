@@ -25,6 +25,7 @@ const (
 	EventUserLogin           EventType = "user.login"
 	EventUserLogout          EventType = "user.logout"
 	EventUserPasswordChanged EventType = "user.password_changed"
+	EventUserEmailChanged    EventType = "user.email_changed"
 	EventUserMFAEnabled      EventType = "user.mfa_enabled"
 	EventUserMFADisabled     EventType = "user.mfa_disabled"
 	EventUserSuspended       EventType = "user.suspended"
@@ -56,6 +57,7 @@ var Events = []struct {
 	{EventUserLogin, "A user signed in"},
 	{EventUserLogout, "A user signed out"},
 	{EventUserPasswordChanged, "A user set a new password"},
+	{EventUserEmailChanged, "A user moved their account to another address, or its old address undid that"},
 	{EventUserMFAEnabled, "A user turned on a second factor"},
 	{EventUserMFADisabled, "A second factor was turned off, by its user or an administrator"},
 	{EventUserSuspended, "An administrator suspended a user account"},

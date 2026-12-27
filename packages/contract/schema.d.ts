@@ -746,6 +746,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/email-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the user may change the address of their account, and the change that waits
+         * @description `allowed` says whether the tenant lets people change it themselves
+         *     (`settings.email_change`). `pending` is the change this session began that
+         *     waits for the code sent to the new address. Only with a token issued to
+         *     the account screen (`403 account_application_required` otherwise), as
+         *     everything here.
+         */
+        get: operations["getOwnEmailChange"];
+        put?: never;
+        /**
+         * Send a code to the address the account should have
+         * @description Needs a recent sign-in (`401 insufficient_user_authentication` with
+         *     `max_age`), and a tenant that lets people change their address (`403
+         *     email_change_off`). The code replaces one sent before, works for 15
+         *     minutes and stops after five wrong tries.
+         *
+         *     The answer is the same whether or not another account has the address:
+         *     its owner is told by mail, which then carries no code. It is refused when
+         *     the tenant would let nobody have an account with it (`400
+         *     address_not_allowed`), when it is the account's own (`400
+         *     address_unchanged`), and when the account moved away from it within a week
+         *     (`409 address_held`; the mail that address got undoes the change), and while
+         *     nobody has proved the address it has (`409 address_unproved`). An
+         *     account gets five codes in 15 minutes, and so does an address: past
+         *     that an account is refused, and an address is sent nothing more without a word here.
+         */
+        post: operations["startOwnEmailChange"];
+        /** Withdraw the change that waits */
+        delete: operations["cancelOwnEmailChange"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/email-change/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter the code the new address got
+         * @description The account has the new address from here on, verified. The user's other
+         *     sessions end, with the tokens issued in them (`sessions_ended`, as for a
+         *     password change), and what was mailed to the old address stops working.
+         *     The old address is mailed a link that undoes the change, and for a week
+         *     no other account can have it. `sub` stays what it was.
+         *
+         *     A wrong code is `400 invalid_code`. With no change waiting in this
+         *     session it is `409 no_email_change`; when another account took the
+         *     address meanwhile, `409 address_taken`.
+         */
+        post: operations["confirmOwnEmailChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/email-changes/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an account back to the address it was moved away from
+         * @description `token` is from the link mailed to that address, and works for a week.
+         *     The account has the address again and every session ends. Its password goes, with the
+         *     passkeys, provider accounts, delegations and second factor added since the week before
+         *     the change, and so do changes made after it. `sessions_ended` is `none` when a session
+         *     opened in that moment may go on. The address is mailed a link to set a new password;
+         *     `reset_mailed` is false when the account had several lately, and then a
+         *     reset is asked for as usual. A token that undoes nothing is `400
+         *     invalid_token`.
+         */
+        post: operations["undoEmailChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/connections": {
         parameters: {
             query?: never;
@@ -3295,7 +3392,8 @@ export interface paths {
          *       `account_kind: automation`. The tenant must allow such accounts
          *       (settings.automation_accounts), or 403 automation_accounts_off.
          *     An address the tenant does not let be invited (invite_scope) is refused
-         *     (domain_not_allowed); an existing one is 409 user_exists. Accounts of
+         *     (domain_not_allowed); an existing one is 409 user_exists, and
+         *     one an account moved away from within a week 409 address_held. Accounts of
          *     the console's own tenant are not created here (403 not_allowed).
          *     Offered when capabilities.administrator_created_accounts is true.
          */
@@ -4525,7 +4623,7 @@ export interface components {
          *     lists only the events it sends.
          * @enum {string}
          */
-        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "group.created" | "group.updated" | "group.deleted" | "group.member_added" | "group.member_removed" | "signup.requested" | "test" | "*";
+        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.email_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "group.created" | "group.updated" | "group.deleted" | "group.member_added" | "group.member_removed" | "signup.requested" | "test" | "*";
         /**
          * @description The JSON body of a delivery. `id` is unique per event and the same on
          *     every retry of it. `data` names what the event is about and who caused
@@ -4750,6 +4848,21 @@ export interface components {
              *     that exists cannot sign in.
              */
             automation_accounts?: boolean;
+            /**
+             * @description Whether people may move their account to another address themselves,
+             *     on the account screen: `off` (also when it is absent or empty) or
+             *     `on`. Turn it on once no application finds people by `email`: such
+             *     an application takes a person who changed it for a new one.
+             * @enum {string}
+             */
+            email_change?: "" | "off" | "on";
+        };
+        /** @description A change of address that waits for the code sent to the new one. */
+        PendingEmailChange: {
+            /** @description The new address. */
+            email: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         /**
          * @description A row of the people page: an account, an invitation nobody accepted
@@ -5055,6 +5168,12 @@ export interface components {
              */
             webhooks?: boolean;
             /**
+             * @description People move their account to another address where the tenant lets
+             *     them (`settings.email_change`, `/api/v1/users/email-change`). Absent
+             *     or false where it is not offered.
+             */
+            email_change?: boolean;
+            /**
              * @description A tenant names groups of its people (/api/v1/groups), and a client
              *     that asks for the scope `groups` gets a person's in the tokens.
              *     Absent means false.
@@ -5134,6 +5253,8 @@ export interface components {
              *     invitation_not_pending, email_domain_not_allowed,
              *     password_too_short, password_too_long, password_breached, system_client,
              *     unknown_client, account_unavailable, invalid_current_password,
+             *     email_change_off, no_email_change, address_unchanged, address_not_allowed,
+             *     address_held, address_taken, address_unproved,
              *     insufficient_user_authentication, not_connected,
              *     last_sign_in_method, invalid_scope, internal_error,
              *     invalid_enabled_auth_providers, client_id_taken, invalid_client_id,
@@ -6229,6 +6350,157 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getOwnEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address, and what can be done about it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The address the account has. */
+                        email: string;
+                        allowed: boolean;
+                        pending: components["schemas"]["PendingEmailChange"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startOwnEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The change waits for its code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingEmailChange"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    cancelOwnEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description None waits */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    confirmOwnEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description As the mail shows it; case, spaces and the hyphen do not matter. */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        email: string;
+                        /** @enum {string} */
+                        sessions_ended: "others" | "all" | "none";
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    undoEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The address the account has again. */
+                        email: string;
+                        reset_mailed: boolean;
+                        /** @enum {string} */
+                        sessions_ended: "all" | "none";
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -9697,7 +9969,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
-            /** @description Already a member (user_already_member) or already invited (invitation_already_pending) */
+            /** @description Already a member (user_already_member), already invited (invitation_already_pending), or an address another account moved away from within a week (address_held) */
             409: {
                 headers: {
                     [name: string]: unknown;

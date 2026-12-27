@@ -22,11 +22,12 @@ const (
 	PathMagicLink        = "/magic-link"
 	PathVerifyEmail      = "/verify-email"
 	PathResetPassword    = "/reset-password"
+	PathUndoEmailChange  = "/undo-email-change"
 )
 
 // AllPaths is what the deploy-time and contract checks iterate over.
 func AllPaths() []string {
-	return []string{PathInvitationAccept, PathMagicLink, PathVerifyEmail, PathResetPassword}
+	return []string{PathInvitationAccept, PathMagicLink, PathVerifyEmail, PathResetPassword, PathUndoEmailChange}
 }
 
 func withToken(frontendURL, path, token string) string {
@@ -55,6 +56,12 @@ func VerifyEmail(frontendURL, token, clientID string) string {
 // the mail was asked from, or "" (see askedFrom).
 func ResetPassword(frontendURL, token, clientID string) string {
 	return withToken(frontendURL, PathResetPassword, token) + askedFrom(clientID)
+}
+
+// UndoEmailChange opens the page that puts an account back at the address the
+// mail went to.
+func UndoEmailChange(frontendURL, token string) string {
+	return withToken(frontendURL, PathUndoEmailChange, token)
 }
 
 // askedFrom names the application in a link, so that the page can ask for

@@ -18,6 +18,7 @@ import PasskeyOfferPage from './pages/PasskeyOfferPage'
 import MagicLinkPage from './pages/MagicLinkPage'
 import DevicePage from './pages/DevicePage'
 import DeviceDonePage from './pages/DeviceDonePage'
+import UndoEmailChangePage from './pages/UndoEmailChangePage'
 import AccountPage, { AccountCallbackPage } from './pages/AccountPage'
 import ApprovePage from './pages/ApprovePage'
 import PeoplePage from './pages/PeoplePage'
@@ -58,6 +59,7 @@ function App() {
         <Route path="/device/done" element={<DeviceDonePage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/callback" element={<AccountCallbackPage />} />
+        <Route path="/undo-email-change" element={<UndoEmailChangePage />} />
         <Route path="/approve" element={<ApprovePage />} />
         <Route path="/people" element={<PeoplePage />} />
         <Route path="*" element={<HomePage />} />

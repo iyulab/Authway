@@ -118,7 +118,7 @@ describe('settings', () => {
       {
         name: 'Tenant',
         description: '',
-        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, people_managers_edit_groups: true, audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'domains', signup_approval: 'admin', signup_contact: '', invite_scope: 'any' },
+        settings: { password_min_length: 12, session_timeout: 60, sliding_sessions: true, people_managers_edit_groups: true, email_change: 'off', audit_retention_days: 0, allowed_domains: ['a.example', 'b.example'], signup_mode: 'domains', signup_approval: 'admin', signup_contact: '', invite_scope: 'any' },
       },
     ])
   })

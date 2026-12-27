@@ -140,6 +140,9 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //     social-provider apps (google_oauth_enabled, google_client_id, ...)
 //   - webhooks: an administrator registers webhooks that are told of the
 //     events of the tenant (/api/v1/webhooks, Standard Webhooks)
+//   - email_change: where the tenant's setting email_change is on, a person
+//     moves their account to another address with a code sent to it, and the
+//     old address can undo that for a week (/api/v1/users/email-change)
 //   - groups: a tenant names groups of its people; an application asks for the
 //     scope groups to have a person's in the tokens (/api/v1/groups)
 //   - ciba: decoupled approval in the shape of OpenID CIBA (with an ID token)
@@ -170,6 +173,7 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"passkeys":                       h.passkeys,
 		"breached_password_check":        h.breachedPasswords,
 		"webhooks":                       true,
+		"email_change":                   true,
 		"groups":                         true,
 		"client_provider_apps":           true,
 		"ciba":                           false,

@@ -272,6 +272,13 @@ func account(tx *gorm.DB, tenantID uuid.UUID, key string, d Description, changes
 	if err := tx.Exec("UPDATE users SET name = ?, email = ?, email_verified = ?, active = true, updated_at = now() WHERE id = ?", d.Name, d.Email, *d.EmailVerified, id).Error; err != nil {
 		return uuid.Nil, fmt.Errorf("failed to describe a test account: %w", err)
 	}
+	// Looked for after the update, which waits for an account that is leaving
+	// this very address.
+	if err := user.RefuseHeld(tx, tenantID, d.Email); errors.Is(err, user.ErrAddressHeld) {
+		return uuid.Nil, ErrAddressTaken
+	} else if err != nil {
+		return uuid.Nil, err
+	}
 	if err := tx.Exec("UPDATE test_accounts SET note = ? WHERE user_id = ?", d.Note, id).Error; err != nil {
 		return uuid.Nil, fmt.Errorf("failed to describe a test account: %w", err)
 	}

@@ -450,11 +450,62 @@ The [account screen](#the-account-screen) offers this.
 
 ---
 
+## 8. Changing the address
+
+A person moves their account to another email address on the account screen. The
+account stays the same one: `sub`, passkeys, linked providers, groups and claims
+are untouched, and `email` changes. Offered where `GET /api/v1/capabilities` says
+`email_change: true` **and** the tenant's setting `email_change` is `on` (it is
+`off` until a tenant owner turns it on: an application that finds people by
+`email` would take the person for a new one).
+
+| Call | What it does |
+|------|--------------|
+| `GET /api/v1/users/email-change` | `{ "email", "allowed", "pending" }`: whether the person may change it, and the change that waits for its code (`null` when none does) |
+| `POST /api/v1/users/email-change` with `{ "email" }` | Mails a code to the new address: `{ "email", "expires_at" }`. The code works for 15 minutes and five tries |
+| `POST /api/v1/users/email-change/confirm` with `{ "code" }` | Moves the account: `{ "email", "sessions_ended" }`, as for [a password](#4-changing-the-password) |
+| `DELETE /api/v1/users/email-change` | Withdraws the change that waits: `204` |
+
+They take a token issued to the [account screen](#the-account-screen) only, and
+sending a code needs a [recent sign-in](#the-user-must-have-signed-in-recently).
+The answer is the same when another account has the new address; its owner is told
+by mail, which carries no code.
+
+For seven days nobody else can have the old address, by invitation, sign-up or
+otherwise (`409 address_held`). It gets a mail with a link to
+`{login screens}/undo-email-change?token=…`. The page asks first, then calls
+`POST /api/v1/email-changes/undo` with `{ "token" }`: the account has the old
+address again, every session is over, the password and what was added since the
+week before the change (passkeys, linked providers, a second factor, delegations)
+are removed, and a password reset is mailed. The answer is
+`{ "email", "reset_mailed", "sessions_ended" }`; `sessions_ended` is `none` when a
+session opened in that moment may go on.
+
+| Status | `code` | Meaning |
+|--------|--------|---------|
+| `400` | `address_unchanged` | The account has this address already |
+| `400` | `address_not_allowed` | The tenant would let nobody have an account with it |
+| `400` | `invalid_code` | The code is wrong, or had five wrong tries |
+| `400` | `invalid_token` | The link to undo was used, or the change is more than a week old |
+| `401` | `insufficient_user_authentication` | Sign in again with `max_age` and retry |
+| `403` | `email_change_off` | The tenant does not let people change it |
+| `403` | `account_application_required` | The token was not issued to the account screen |
+| `409` | `no_email_change` | No change waits in this session |
+| `409` | `address_held` | The account moved away from this address within the week: use the link its mail has |
+| `409` | `address_unproved` | Nobody has proved the address the account has: its mailbox may be someone else's. Signing in once with an emailed link proves it |
+| `409` | `address_taken` | Another account took the address while the code was on its way |
+| `429` | `too_many_requests` | Five codes in 15 minutes |
+
+The webhook event is `user.email_changed`, for the change and for its undoing.
+
+---
+
 ## The account screen
 
 Authway hosts a page where a signed-in user manages their own sign-in —
 turning two-step verification on and off, renewing recovery codes,
-changing (or setting a first) password, adding and removing passkeys,
+changing (or setting a first) password, changing their email address where the
+tenant allows it, adding and removing passkeys,
 removing the link to a sign-in provider, and signing out of every device. Link
 to it from your application:
 

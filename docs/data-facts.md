@@ -31,6 +31,8 @@ with the session, or when the user signs out everywhere.
 | Email verification links | 6 hours, then removed within the hour (only a hash of the link is stored) |
 | Password reset links | 1 hour, then removed within the hour (hash only) |
 | Invitations | Valid for 7 days. Once accepted, revoked or expired, the invitation — the invited address, who invited, the message — is removed after 90 days |
+| A change of address that waits for its code | 15 minutes: the new address, and the code encrypted |
+| The address an account moved away from | 7 days, then removed within the hour, or with the account. Its undo link is encrypted until its mail has gone out, then only a hash |
 | Sign-up requests | Where a tenant approves each person: the address, the name their sign-in provider gave, the application they came from and the language they read, for 30 days. Once answered or run out, removed after 90 days |
 | Webhook delivery records | 30 days — each delivery's payload (ids only) and the receiver's answer |
 
@@ -54,7 +56,7 @@ past the tenant's own retention.
 ## What leaves Authway
 
 - **Email** to the user's own address: verification and reset links, sign-in
-  links and codes, and invitations (with the inviter's name, the tenant's name
+  links and codes, a changed address's code and its undo link, and invitations (with the inviter's name, the tenant's name
   and the inviter's message). A tenant's people managers and console
   administrators are mailed that sign-up requests wait, with how many and not
   whose. The deployment chooses the mail service.

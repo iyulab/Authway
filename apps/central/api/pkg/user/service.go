@@ -65,7 +65,7 @@ type Service interface {
 	ChangePassword(userID uuid.UUID, req *ChangePasswordRequest) error
 	UpdateLastLogin(userID uuid.UUID) error
 	UpdateEmailVerified(userID uuid.UUID, verified bool) error
-	UpdatePassword(userID uuid.UUID, newPassword string) error
+	ResetPassword(userID, reset uuid.UUID, newPassword string) error
 	// LeastPasswordLength is the least length of a password an account of
 	// the tenant may be given — what a screen about to ask for one says.
 	LeastPasswordLength(tenantID uuid.UUID) int
@@ -172,7 +172,18 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateUserRequest) (*User, err
 		user.PasswordHash = string(hashedPassword)
 	}
 
-	if err := s.db.Create(user).Error; err != nil {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+		// Looked for last: the insert waits for an account that is just moving
+		// away from this address, and by then the address is held.
+		return RefuseHeld(tx, tenantID, email)
+	})
+	if errors.Is(err, ErrAddressHeld) {
+		return nil, err
+	}
+	if err != nil {
 		s.logger.Error("Failed to create user", zap.Error(err), zap.String("email", email), zap.String("tenant_id", tenantID.String()))
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
@@ -223,17 +234,23 @@ func (s *service) Update(id uuid.UUID, req *UpdateUserRequest) (*User, error) {
 		}
 		return v
 	}
+	// Only what was asked for is written: the row read above may be older than
+	// a change of address or password made meanwhile.
+	changed := map[string]any{"updated_at": time.Now()}
 	if req.Name != nil {
 		user.Name = clearable(req.Name)
+		changed["name"] = user.Name
 	}
 	if req.AvatarURL != nil {
 		user.AvatarURL = clearable(req.AvatarURL)
+		changed["avatar_url"] = user.AvatarURL
 	}
 	if req.Active != nil {
 		user.Active = *req.Active
+		changed["active"] = user.Active
 	}
 
-	if err := s.db.Save(&user).Error; err != nil {
+	if err := s.db.Model(&User{}).Where("id = ?", id).Updates(changed).Error; err != nil {
 		s.logger.Error("Failed to update user", zap.Error(err), zap.String("id", id.String()))
 		return nil, fmt.Errorf("failed to update user: %w", err)
 	}
@@ -322,6 +339,9 @@ func (s *service) ChangePassword(userID uuid.UUID, req *ChangePasswordRequest) e
 		return err
 	}
 
+	if req.AdmittedAs != "" && user.CredentialState() != req.AdmittedAs {
+		return ErrCredentialsChanged
+	}
 	if user.PasswordHash != "" && !s.VerifyPassword(user, req.CurrentPassword) {
 		return ErrWrongPassword
 	}
@@ -336,8 +356,23 @@ func (s *service) ChangePassword(userID uuid.UUID, req *ChangePasswordRequest) e
 		return fmt.Errorf("failed to hash new password: %w", err)
 	}
 
-	// Update password
-	if err := s.db.Model(user).Update("password_hash", string(hashedPassword)).Error; err != nil {
+	// The account is compared again under its lock: whoever takes it back
+	// meanwhile removes its password, and must not find this one there.
+	admitted := user.CredentialState()
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		now, err := lockedAccount(tx, userID)
+		if err != nil {
+			return err
+		}
+		if now.CredentialState() != admitted {
+			return ErrCredentialsChanged
+		}
+		return tx.Model(now).Update("password_hash", string(hashedPassword)).Error
+	})
+	if errors.Is(err, ErrCredentialsChanged) {
+		return err
+	}
+	if err != nil {
 		s.logger.Error("Failed to update password", zap.Error(err), zap.String("user_id", userID.String()))
 		return fmt.Errorf("failed to update password: %w", err)
 	}
@@ -365,8 +400,9 @@ func (s *service) UpdateEmailVerified(userID uuid.UUID, verified bool) error {
 	return nil
 }
 
-// UpdatePassword updates user password (for password reset)
-func (s *service) UpdatePassword(userID uuid.UUID, newPassword string) error {
+// ResetPassword sets the password a mailed reset was opened for. A reset that
+// was used or withdrawn meanwhile sets none: ErrResetOver.
+func (s *service) ResetPassword(userID, reset uuid.UUID, newPassword string) error {
 	account, err := s.GetByID(userID)
 	if err != nil {
 		return err
@@ -381,8 +417,23 @@ func (s *service) UpdatePassword(userID uuid.UUID, newPassword string) error {
 		return fmt.Errorf("failed to hash password: %w", err)
 	}
 
-	// Update password
-	if err := s.db.Model(&User{}).Where("id = ?", userID).Update("password_hash", string(hashedPassword)).Error; err != nil {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockAccount(tx, userID); err != nil {
+			return err
+		}
+		var open int64
+		if err := tx.Table("password_resets").Where("id = ? AND user_id = ? AND NOT used AND deleted_at IS NULL", reset, userID).Count(&open).Error; err != nil {
+			return err
+		}
+		if open == 0 {
+			return ErrResetOver
+		}
+		return tx.Model(&User{}).Where("id = ?", userID).Update("password_hash", string(hashedPassword)).Error
+	})
+	if errors.Is(err, ErrResetOver) {
+		return err
+	}
+	if err != nil {
 		s.logger.Error("Failed to update password", zap.Error(err), zap.String("user_id", userID.String()))
 		return fmt.Errorf("failed to update password: %w", err)
 	}
@@ -465,15 +516,15 @@ func (s *service) LinkProvider(userID uuid.UUID, link ProviderLink) error {
 		return fmt.Errorf("cannot link sign-in provider %q", link.Provider)
 	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var u User
-		if err := tx.Where("id = ?", userID).First(&u).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrUserNotFound
-			}
+		u, err := lockedAccount(tx, userID)
+		if err != nil {
 			return err
 		}
+		if link.AddedIn != "" && u.CredentialState() != link.AddedIn {
+			return ErrCredentialsChanged
+		}
 		var existing LinkedIdentity
-		err := tx.Where("tenant_id = ? AND provider = ? AND subject = ?", u.TenantID, link.Provider, link.Subject).First(&existing).Error
+		err = tx.Where("tenant_id = ? AND provider = ? AND subject = ?", u.TenantID, link.Provider, link.Subject).First(&existing).Error
 		switch {
 		case err == nil && existing.UserID != userID:
 			return ErrProviderSubjectTaken
@@ -502,7 +553,7 @@ func (s *service) LinkProvider(userID uuid.UUID, link ProviderLink) error {
 	if errors.As(err, &refused) && refused.Code == uniqueViolation {
 		return ErrProviderSubjectTaken
 	}
-	if errors.Is(err, ErrUserNotFound) || errors.Is(err, ErrProviderSubjectTaken) {
+	if errors.Is(err, ErrUserNotFound) || errors.Is(err, ErrProviderSubjectTaken) || errors.Is(err, ErrCredentialsChanged) {
 		return err
 	}
 	if err != nil {

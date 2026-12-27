@@ -121,3 +121,17 @@ func (a *Async) SendMagicLinkEmail(toEmail, locale, organization, linkURL, code 
 		return a.inner.SendMagicLinkEmail(toEmail, locale, organization, linkURL, code, isNewUser)
 	})
 }
+
+func (a *Async) SendAddressCodeEmail(toEmail, locale, organization, code string) error {
+	return a.send("address_code", toEmail, func() error { return a.inner.SendAddressCodeEmail(toEmail, locale, organization, code) })
+}
+
+func (a *Async) SendAddressTakenEmail(toEmail, locale, organization string) error {
+	return a.send("address_taken", toEmail, func() error { return a.inner.SendAddressTakenEmail(toEmail, locale, organization) })
+}
+
+func (a *Async) SendAddressChangedEmail(toEmail, locale, organization, undoURL string, at, until time.Time) error {
+	return a.send("address_changed", toEmail, func() error {
+		return a.inner.SendAddressChangedEmail(toEmail, locale, organization, undoURL, at, until)
+	})
+}

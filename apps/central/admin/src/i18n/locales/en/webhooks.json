@@ -38,6 +38,7 @@
     "userLogin": "User Login",
     "userLogout": "User Logout",
     "userPasswordChanged": "Password Changed",
+    "userEmailChanged": "Address Changed",
     "userMfaEnabled": "MFA Enabled",
     "userMfaDisabled": "MFA Disabled",
     "userSuspended": "User Suspended",

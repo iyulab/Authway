@@ -90,12 +90,12 @@ func (u *User) HasAWayIn(passkeys int) bool {
 	return u.PasswordHash != "" || passkeys > 0 || len(u.Identities) > 0 || u.EmailVerified
 }
 
-// CredentialState changes when the account's password does and when its
-// address is first proved, and is no other account's: a sign-in that waited
+// CredentialState changes when the account's password or address does and when
+// its address is first proved, and is no other account's: a sign-in that waited
 // meanwhile for another step was begun with what no longer signs in. It is a
 // digest in hexadecimal, to be compared only.
 func (u *User) CredentialState() string {
-	sum := sha256.Sum256([]byte(u.ID.String() + "\n" + strconv.FormatBool(u.EmailVerified) + "\n" + u.PasswordHash))
+	sum := sha256.Sum256([]byte(u.ID.String() + "\n" + strconv.FormatBool(u.EmailVerified) + "\n" + u.Email + "\n" + u.PasswordHash))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -224,4 +224,7 @@ type LoginWithMFARequest struct {
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
+	// AdmittedAs is the CredentialState the account had when the request was let
+	// in; "" leaves out the check that it still has.
+	AdmittedAs string `json:"-"`
 }

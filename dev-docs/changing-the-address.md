@@ -3,7 +3,8 @@
 **Question:** how does a person move their account to another email address
 without losing it, without someone else taking it that way, and without an
 application mistaking them for a new person?
-**Level:** L3 · **Status:** designed, not built · **Baseline:** `3787c59`
+**Level:** L3 · **Status:** the person's change and its undo are built; an
+administrator's start and Authway.NET are not · **Baseline:** `386f285`
 (`apps/central/api/pkg/user`) · **Source:** this page; accounts.md holds the rules
 it relies on
 
@@ -30,18 +31,26 @@ stateDiagram-v2
 
 ## The change
 
-1. On the account screen the person names the new address. This takes the account
+1. On the account screen the person names the new address. The one the account has
+   must be proved: until it is, its mailbox can still claim the account, and
+   moving it away would end that. Asking takes the account
    screen's token and a recent sign-in, second factor included, as adding a way
    to sign in does (accounts.md, rule 4).
 2. A code goes to the new address. The answer is the same whether or not that
    address has an account in the tenant; when it has one, the mail says so to its
    owner and carries no code. The code has the lifetime and the attempt limit of
-   the emailed sign-in code, and counts against the same mail limits.
+   the emailed sign-in code (15 minutes, five tries). An account is sent five
+   codes in that time, and so is an address; past that the account is refused, and
+   the address is sent nothing more without a word on the screen.
 3. The code is typed into the same screen. It is a code and not a link, so that a
    mailbox owner who clicks what they are sent cannot finish someone else's change.
 4. In one transaction the account takes the address, verified, and the old one is
    held for it. Uniqueness in the tenant is the database's, so two changes racing
    for one address end with one refused.
+
+Until then the change is kept only in the short-lived store: it belongs to the
+session that began it and to the address the account had, and a new one replaces
+it. An account made for testing, or one a program operates, has no such change.
 
 With the change:
 
@@ -58,18 +67,30 @@ With the change:
 
 For seven days the old address is **held**: nobody can be invited, sign up, be
 created or move to it, and a provider account that reports it neither links nor
-makes an account. This keeps a stranger from appearing under an address
+makes an account. The account itself goes back by undoing, not by a second change:
+that would leave the address in between able to undo the return. This keeps a stranger from appearing under an address
 applications have just seen.
 
-It is sent one mail, saying what changed and when, with a link to undo. Opening
+It is sent one mail, saying that the account moved and when, with a link to undo.
+The undo depends on this mail, so it waits in the database, its token encrypted,
+until the mail service has taken it. The mail does not name the new address. Opening
 the link changes nothing; the page asks, and confirming:
 
-- puts the old address back and ends every session;
-- removes the passkeys, provider accounts and second factor added since the
-  change, and a password set since then;
+- puts the old address back and ends every session, before and after;
+- removes the password, whenever it was set: whoever moved the account signed in
+  to it, and may have done so with the password;
+- removes the passkeys, provider accounts, delegations and second factor added
+  since the week before the change, because whoever takes an account may give
+  themselves a way in before they move it, and the sign-in tickets and approval requests that wait;
+- undoes the changes of address made after it;
 - mails the old address a password reset.
 
-A second factor older than the change is still asked. This is the one notice with
+A request that was let in before the undo and writes after it finds the account
+changed and is refused: a password, a passkey, a provider account and a second
+factor are each written against the account as it was when the request was
+admitted, and a reset only while it is still open.
+
+A second factor older than that is still asked. This is the one notice with
 a link in it (accounts.md, rule 8). It gives its reader nothing the mailbox could
 not already do the day before: reset the password.
 
@@ -118,7 +139,8 @@ about the tenant. Approval is not asked again: the person was already let in.
 
 `user.email_changed`, `user.email_change_started` and `user.email_change_undone`
 are audited with both addresses. A held address is removed when its time is up,
-and with the account.
+and with the account: whoever can delete the account can end the undo too, as they
+could delete it before there was one.
 
 ## Both editions
 

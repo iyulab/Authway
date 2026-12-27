@@ -6,6 +6,7 @@ import (
 
 	"authway/apps/central/api/pkg/emailaddr"
 	"authway/apps/central/api/pkg/tenant"
+	"authway/apps/central/api/pkg/user"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -48,6 +49,12 @@ const (
 // login, magic link) must consult. Errors are returned rather than swallowed so
 // callers can fail closed.
 func (g *Gate) Admits(tenantID uuid.UUID, email string) (Admission, error) {
+	// An address an account moved away from lately is nobody's to join with.
+	if holder, err := user.HeldBy(g.db, tenantID, email); err != nil {
+		return NotAdmitted, err
+	} else if holder != uuid.Nil {
+		return NotAdmitted, nil
+	}
 	settings, err := g.settings(tenantID)
 	if err != nil {
 		return NotAdmitted, err

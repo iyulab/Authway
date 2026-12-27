@@ -2,6 +2,7 @@ import { problemMessage } from '../utils/problem'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import AccountEmail from './AccountEmail'
 import AccountPassword from './AccountPassword'
 import AccountConnections, { PROVIDER_NAMES } from './AccountConnections'
 import AccountPasskeys from './AccountPasskeys'
@@ -78,7 +79,7 @@ const AccountPage: React.FC = () => {
   const linkError = searchParams.get('link_error')
   const appClientId = searchParams.get('client_id') ?? (linkResult || linkError ? (readStored()?.appClientId ?? null) : null)
   const accountPath = `/account?client_id=${encodeURIComponent(appClientId ?? '')}`
-  const { entry, email, client, call, fatal, setFatal } = useAccountSession(
+  const { entry, email, setEmail, client, call, fatal, setFatal } = useAccountSession(
     appClientId,
     linkResult ? `${accountPath}&link=${encodeURIComponent(linkResult)}` : accountPath,
   )
@@ -327,6 +328,11 @@ const AccountPage: React.FC = () => {
         </div>
       )}
     </section>
+    <AccountEmail
+      call={call}
+      onAddress={setEmail}
+      signInAgain={(fresh) => void client!.loginWithRedirect(fresh ? { prompt: 'login' } : {})}
+    />
     <AccountPassword
       call={call}
       signInAgain={(fresh) => void client!.loginWithRedirect(fresh ? { prompt: 'login' } : {})}

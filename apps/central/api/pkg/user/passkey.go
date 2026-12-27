@@ -67,7 +67,7 @@ var ErrPasskeyNotFound = errors.New("the account has no such passkey")
 // passkey in the tenant.
 var ErrPasskeyTaken = errors.New("this passkey is already registered")
 
-// ErrCredentialsChanged refuses a passkey added by someone who was let in with
+// ErrCredentialsChanged refuses a way to sign in added by someone who was let in with
 // credentials the account no longer has.
 var ErrCredentialsChanged = errors.New("the account's credentials changed")
 
@@ -130,8 +130,8 @@ func (s *passkeyService) Add(p *Passkey) error {
 		if p.AddedIn != "" {
 			// Held until the passkey is stored: whoever takes the account over
 			// removes its passkeys, and must not miss this one.
-			var u User
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", p.UserID).First(&u).Error; err != nil {
+			u, err := lockedAccount(tx, p.UserID)
+			if err != nil {
 				return err
 			}
 			if u.CredentialState() != p.AddedIn {

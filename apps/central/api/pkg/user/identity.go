@@ -111,4 +111,7 @@ type ProviderLink struct {
 	// VerifiesAddress marks the account's address verified: the link is made on
 	// an address the provider has verified and that is the account's own.
 	VerifiesAddress bool
+	// AddedIn is the account's CredentialState when the link was allowed; ""
+	// leaves out the check that it still has it.
+	AddedIn string
 }

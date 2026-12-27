@@ -54,7 +54,7 @@ func TestPasswordRule_HoldsWhereverAPasswordIsSet(t *testing.T) {
 	}
 
 	// The same on a reset and on a change.
-	if err := svc.UpdatePassword(u.ID, "elevenchars"); refusal(err) == nil {
+	if err := svc.ResetPassword(u.ID, openReset(t, db, u.ID), "elevenchars"); refusal(err) == nil {
 		t.Errorf("reset to 11 characters: got %v, want a refusal", err)
 	}
 	if err := svc.ChangePassword(u.ID, &ChangePasswordRequest{CurrentPassword: "twelve-chars", NewPassword: "elevenchars"}); refusal(err) == nil {
@@ -64,7 +64,7 @@ func TestPasswordRule_HoldsWhereverAPasswordIsSet(t *testing.T) {
 	if err != nil || !svc.VerifyPassword(stored, "twelve-chars") {
 		t.Errorf("a refused password replaced the one in force (%v)", err)
 	}
-	if err := svc.UpdatePassword(u.ID, "another-twelve"); err != nil {
+	if err := svc.ResetPassword(u.ID, openReset(t, db, u.ID), "another-twelve"); err != nil {
 		t.Errorf("reset to 14 characters: %v", err)
 	}
 

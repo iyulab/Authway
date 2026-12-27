@@ -37,7 +37,7 @@ func signupRequestsMessage(locale, organization, link string, waiting int, full 
 func signInChangeMessage(locale, organization string, change SignInChange, provider string, at time.Time) (mail.Message, error) {
 	vars := map[string]any{"organization": organization, "provider": provider, string(change): true}
 	if !at.IsZero() {
-		vars["at"] = at.UTC().Format("2006-01-02 15:04 UTC")
+		vars["at"] = toTheMinute(at)
 	}
 	return mail.Render("signinchange", locale, vars)
 }
@@ -47,3 +47,20 @@ func magicLinkMessage(locale, organization, link, code string, isNewUser bool) (
 		"link": link, "organization": organization, "code": code, "newUser": isNewUser,
 	})
 }
+
+func addressCodeMessage(locale, organization, code string) (mail.Message, error) {
+	return mail.Render("addresscode", locale, map[string]any{"organization": organization, "code": code})
+}
+
+func addressTakenMessage(locale, organization string) (mail.Message, error) {
+	return mail.Render("addresstaken", locale, map[string]any{"organization": organization})
+}
+
+func addressChangedMessage(locale, organization, link string, at, until time.Time) (mail.Message, error) {
+	return mail.Render("addresschanged", locale, map[string]any{
+		"link": link, "organization": organization, "at": toTheMinute(at), "until": toTheMinute(until),
+	})
+}
+
+// toTheMinute writes a time the same in every language.
+func toTheMinute(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }

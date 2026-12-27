@@ -82,28 +82,7 @@ func (h *PasskeyHandler) account(c *fiber.Ctx, needRecent bool, doing string) *u
 		_ = apierror.Refuse(c, fiber.StatusNotFound, "passkeys_unavailable", "Passkeys are not set up on this server.")
 		return nil
 	}
-	userID, ok := c.Locals("user_id").(uuid.UUID)
-	if !ok {
-		_ = apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Sign in to "+doing+".")
-		return nil
-	}
-	clientID, _ := c.Locals("client_id").(string)
-	cl, err := h.clients.GetByClientID(clientID)
-	if err != nil || !cl.IsAccountScreen() {
-		_ = apierror.Refuse(c, fiber.StatusForbidden, "account_application_required",
-			"Manage passkeys on the account screen: a token another application holds for you cannot.")
-		return nil
-	}
-	u, err := h.users.GetByID(userID)
-	if err != nil || !u.Active || u.TenantID != cl.TenantID {
-		_ = apierror.Refuse(c, fiber.StatusNotFound, "not_found", "Account not found.")
-		return nil
-	}
-	if needRecent && !signedInRecently(c) {
-		_ = refuseStaleSignIn(c, "Sign in again to "+doing+".")
-		return nil
-	}
-	return u
+	return accountScreenUser(c, h.clients, h.users, needRecent, doing, "Manage passkeys on the account screen")
 }
 
 // List handles GET /api/v1/users/passkeys — the user's passkeys, oldest first.

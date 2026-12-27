@@ -159,8 +159,14 @@ func (s *service) VerifyAndEnable(userID uuid.UUID, code string) (*RecoveryCodes
 	codesJSON, _ := json.Marshal(hashedCodes)
 	now := time.Now()
 	updates := map[string]any{"totp_enabled": true, "totp_verified_at": now, "recovery_codes": string(codesJSON)}
-	if err := s.db.Model(&user.User{}).Where("id = ?", userID).Updates(updates).Error; err != nil {
-		return nil, fmt.Errorf("failed to enable MFA: %w", err)
+	// Only while the secret is the one the code was for: whoever takes the
+	// account back meanwhile clears it.
+	enabled := s.db.Model(&user.User{}).Where("id = ? AND totp_secret = ? AND NOT totp_enabled", userID, *u.TOTPSecret).Updates(updates)
+	if enabled.Error != nil {
+		return nil, fmt.Errorf("failed to enable MFA: %w", enabled.Error)
+	}
+	if enabled.RowsAffected == 0 {
+		return nil, ErrNotSetUp
 	}
 	s.logger.Info("MFA enabled", zap.String("user_id", userID.String()))
 	return &RecoveryCodesResponse{RecoveryCodes: recoveryCodes, Message: "MFA enabled. Save recovery codes securely."}, nil

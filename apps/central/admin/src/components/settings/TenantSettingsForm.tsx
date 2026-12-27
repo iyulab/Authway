@@ -23,6 +23,7 @@ interface Draft {
   sessionTimeout: string
   sessionCounts: string
   peopleManagersGroups: string
+  emailChange: string
   auditRetentionDays: string
   allowedDomains: string
   signupMode: string
@@ -40,6 +41,7 @@ const memberOf: Record<keyof Draft, string> = {
   sessionTimeout: 'settings.session_timeout',
   sessionCounts: 'settings.sliding_sessions',
   peopleManagersGroups: 'settings.people_managers_edit_groups',
+  emailChange: 'settings.email_change',
   auditRetentionDays: 'settings.audit_retention_days',
   allowedDomains: 'settings.allowed_domains',
   signupMode: 'settings.signup_mode',
@@ -55,6 +57,7 @@ const draftOf = (t: Tenant): Draft => ({
   sessionTimeout: t.settings?.session_timeout ? String(t.settings.session_timeout) : '',
   sessionCounts: t.settings?.sliding_sessions ? 'use' : 'signin',
   peopleManagersGroups: t.settings?.people_managers_edit_groups ? 'edit' : 'see',
+  emailChange: t.settings?.email_change || 'off',
   auditRetentionDays: t.settings?.audit_retention_days ? String(t.settings.audit_retention_days) : '',
   allowedDomains: (t.settings?.allowed_domains ?? []).join('\n'),
   signupMode: t.settings?.signup_mode || 'closed',
@@ -101,6 +104,7 @@ export function settingsOf(d: Draft, current?: TenantSettings): TenantSettings {
     session_timeout: d.sessionTimeout.trim() === '' ? 0 : Number(d.sessionTimeout),
     sliding_sessions: d.sessionCounts === 'use',
     people_managers_edit_groups: d.peopleManagersGroups === 'edit',
+    email_change: d.emailChange as TenantSettings['email_change'],
     audit_retention_days: d.auditRetentionDays.trim() === '' ? 0 : Number(d.auditRetentionDays),
     allowed_domains: domainsOf(d),
     signup_mode: d.signupMode as TenantSettings['signup_mode'],
@@ -250,6 +254,17 @@ const TenantSettingsForm: React.FC = () => {
           options={[
             { value: 'see', label: t('form.groupsSee') },
             { value: 'edit', label: t('form.groupsEdit') },
+          ]}
+        />
+        <Select
+          label={t('form.emailChange')}
+          value={draft.emailChange}
+          onChange={set('emailChange')}
+          error={errorAt('emailChange')}
+          helperText={t('form.emailChangeHelp')}
+          options={[
+            { value: 'off', label: t('form.emailChangeOff') },
+            { value: 'on', label: t('form.emailChangeOn') },
           ]}
         />
         <Input

@@ -120,6 +120,7 @@ refused sign-in, for one) sends nothing.
 | `user.login` | A user signs in |
 | `user.logout` | A user signs out |
 | `user.password_changed` | A user sets a new password |
+| `user.email_changed` | A user [moves their account to another address](account.md#8-changing-the-address), or the old address takes it back. Read the account for the address it has |
 | `user.mfa_enabled`, `user.mfa_disabled` | A user turns a second factor on or off, or an administrator turns off one the user has lost |
 | `user.suspended`, `user.reactivated` | An administrator suspends a user account, or lifts its suspension |
 | `client.created`, `client.updated`, `client.deleted` | An OAuth client is registered, changed or deleted |

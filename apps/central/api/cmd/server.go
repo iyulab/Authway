@@ -456,6 +456,13 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	authHandler.TellsGroups(groups.Claims)
 	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService).NamesPeopleManagers(people)
 	peopleHandler := handler.NewPeopleHandler(people, userService, clientService, newFeatureServices.InvitationHandler, emailHandler, hydraClient, tenantService.Name, handler.PeopleGroups{Groups: groupHandler, Editable: tenantService.PeopleManagersEditGroups}, newFeatureServices.AuditService, zapLogger)
+	addresses := user.NewAddresses(db, totpCipher)
+	emailChangeHandler := &handler.EmailChangeHandler{
+		Users: userService, Clients: clientService, Addresses: addresses, Tenants: tenantService.GetTenantByID,
+		Pending: signInState, Codes: totpCipher, Mail: mailer, Send: emailService, Sessions: hydraClient,
+		Authentications: handler.NewAuthenticationStore(signInState), Reset: emailHandler.MailReset,
+		FrontendURL: cfg.App.FrontendURL, Validate: validate, Audit: newFeatureServices.AuditService, Logger: zapLogger,
+	}
 	mfaHandler := handler.NewMFAHandler(mfaService, userService, zapLogger, newFeatureServices.AuditService, hydraClient)
 
 	// The authorization server sends the browser here to start a login; it is
@@ -660,6 +667,13 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Get("/profile/me", jwtAuth, authHandler.ProfileMe)
 	v1.Delete("/profile/me", jwtAuth, ownAccount, authHandler.DeleteMe)
 	v1.Post("/users/password", jwtAuth, ownAccount, loginRateLimit, authHandler.ChangePassword)
+	// Moving the account to another address: the account application's token
+	// only, and a code from the new mailbox. The old one undoes it.
+	v1.Get("/users/email-change", jwtAuth, emailChangeHandler.Get)
+	v1.Post("/users/email-change", jwtAuth, ownAccount, emailChangeHandler.Start)
+	v1.Delete("/users/email-change", jwtAuth, ownAccount, emailChangeHandler.Cancel)
+	v1.Post("/users/email-change/confirm", jwtAuth, ownAccount, emailChangeHandler.Confirm)
+	v1.Post("/email-changes/undo", redeemLimit, emailChangeHandler.Undo)
 	v1.Get("/users/connections", jwtAuth, authHandler.ListConnections)
 	v1.Delete("/users/connections/:connection", jwtAuth, ownAccount, authHandler.RemoveConnection)
 	// Adding another provider account: the token's user starts it, the browser
@@ -912,6 +926,15 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 			}()
 		}
 
+		// Old addresses whose mail did not go out when their account moved.
+		go func() {
+			ticker := time.NewTicker(1 * time.Minute)
+			defer ticker.Stop()
+			for range ticker.C {
+				emailChangeHandler.TellOldAddresses()
+			}
+		}()
+
 		// Cleanup expired admin sessions, and the verification and reset links
 		// that can no longer be used, periodically
 		go func() {
@@ -923,6 +946,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 				}
 				if err := emailRepo.CleanupExpiredTokens(); err != nil {
 					zapLogger.Error("Failed to cleanup expired email links", zap.Error(err))
+				}
+				if _, err := addresses.PurgeHeld(); err != nil {
+					zapLogger.Error("Failed to free the addresses held long enough", zap.Error(err))
 				}
 			}
 		}()

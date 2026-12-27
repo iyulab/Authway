@@ -4,6 +4,7 @@ import { AuthwayClient } from '@authway/client'
 import type { paths } from '@authway/contract/schema'
 import { getConfig } from '../config'
 import { contract } from '../utils/contract'
+import { languageHeader } from '../utils/language'
 
 /** What GET /api/v1/account-entry answers: the client this screen signs in with, and the application to go back to. */
 export type AccountEntry = paths['/api/v1/account-entry']['get']['responses'][200]['content']['application/json']
@@ -96,7 +97,7 @@ export function useAccountSession(appClientId: string | null, returnTo: string) 
       const token = await client!.getAccessToken()
       const res = await fetch(`${apiBase()}${path}`, {
         ...init,
-        headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${token}`, ...languageHeader(), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
       })
       if (res.ok) sessionStorage.removeItem(RENEWING_KEY)
       if (res.status !== 401 || (init.method ?? 'GET') !== 'GET' || (await refusal(res.clone())).code !== 'unauthorized') return res
@@ -138,5 +139,5 @@ export function useAccountSession(appClientId: string | null, returnTo: string) 
     }
   }, [appClientId, returnTo, t])
 
-  return { entry, email, client, call, fatal, setFatal }
+  return { entry, email, setEmail, client, call, fatal, setFatal }
 }

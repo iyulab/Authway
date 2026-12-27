@@ -115,6 +115,8 @@ was used.
    address one notice, in the language of the request that made the change. The
    notice names what changed and when, and what to do if the owner did not do it;
    it carries no link and no secret, so it can never be the way into the account.
+   The mail an old address gets when the account moves away from it is the one
+   exception (changing-the-address.md): its link takes the account back.
    It is sent from the audit record of the change, so it goes out for exactly the
    changes that are recorded as made, and only to an address the account has
    verified, never to a suspended account. One account is sent at most ten an

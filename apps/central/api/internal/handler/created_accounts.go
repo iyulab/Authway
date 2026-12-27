@@ -130,6 +130,9 @@ func (h *CreatedAccounts) Create(c *fiber.Ctx) error {
 	}
 
 	created, err := h.users.Create(tenantID, &user.CreateUserRequest{Email: req.Email, Name: req.Name, Kind: kind, Recorded: h.audit != nil})
+	if errors.Is(err, user.ErrAddressHeld) {
+		return apierror.RefuseWith(c, fiber.StatusConflict, "address_held", user.ErrAddressHeld.Error(), fiber.Map{"field": "email"})
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "already exists") {
 			return apierror.Refuse(c, fiber.StatusConflict, "user_exists", "An account with this address exists in the tenant")

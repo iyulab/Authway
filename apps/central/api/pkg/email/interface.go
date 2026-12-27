@@ -23,6 +23,14 @@ type EmailService interface {
 	// answered. link opens where they are answered.
 	SendSignupRequestsEmail(toEmail, locale, organization, link string, waiting int, full bool) error
 	SendMagicLinkEmail(toEmail, locale, organization, linkURL, code string, isNewUser bool) error
+	// SendAddressCodeEmail sends the code that moves an account to toEmail.
+	SendAddressCodeEmail(toEmail, locale, organization, code string) error
+	// SendAddressTakenEmail tells the owner of an address someone asked to
+	// move their account to that it has an account already.
+	SendAddressTakenEmail(toEmail, locale, organization string) error
+	// SendAddressChangedEmail tells the address an account moved away from,
+	// with a link that undoes it until until.
+	SendAddressChangedEmail(toEmail, locale, organization, undoURL string, at, until time.Time) error
 	// SendSignInChangeEmail tells the account's owner that how the account
 	// signs in changed. It carries no link and no secret: what changed, when,
 	// and what to do if the owner did not do it. provider names the provider

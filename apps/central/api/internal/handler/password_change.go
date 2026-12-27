@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/middleware"
@@ -54,12 +53,15 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 		}
 	}
 
+	req.AdmittedAs = u.CredentialState()
 	if err := h.userService.ChangePassword(userID, &req); err != nil {
 		var refused *user.PasswordError
 		switch {
 		case errors.Is(err, user.ErrWrongPassword):
 			middleware.IncrementRateLimitOnFailure(c)
 			return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_current_password", "The current password is not correct.")
+		case errors.Is(err, user.ErrCredentialsChanged):
+			return refuseStaleSignIn(c, "The account changed meanwhile. Sign in again.")
 		case errors.As(err, &refused):
 			return apierror.RefuseWith(c, fiber.StatusBadRequest, refused.Code(), refused.Error(), fiber.Map{"min_length": refused.MinLength})
 		}
@@ -67,26 +69,11 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "The password could not be changed. Try again shortly.")
 	}
 
-	keep, _ := c.Locals("session_id").(string)
-	ended := "others"
-	if keep == "" {
-		ended = "all"
-	}
-	// The session kept goes on with the new password.
-	kept, _ := h.authentications.Lookup(keep, userID.String())
-	if changed, err := h.userService.GetByID(userID); err != nil {
-		h.logger.Warn("Password changed, but the session may have to sign in again", zap.Error(err))
-	} else if err := h.authentications.RecordCredentials(keep, changed, kept); err != nil {
-		h.logger.Warn("Password changed, but the session may have to sign in again", zap.Error(err))
-	}
+	var sessions SessionEnder
 	if h.hydraClient != nil {
-		if err := h.hydraClient.RevokeOtherSessions(userID.String(), keep); err != nil && !errors.Is(err, hydra.ErrApplicationsNotNotified) {
-			// The password is changed either way; say what did not happen.
-			h.logger.Error("Password changed, but the user's other sessions could not be ended",
-				zap.String("user_id", userID.String()), zap.Error(err))
-			ended = "none"
-		}
+		sessions = h.hydraClient
 	}
+	ended := endOtherSessions(c, h.userService, h.authentications, sessions, h.logger, userID, "Password changed")
 	middleware.ResetRateLimitOnSuccess(c)
 	h.logUserAudit(c, u, audit.ActionUserPasswordChanged, map[string]any{"sessions_ended": ended, "first_password": u.PasswordHash == ""})
 	return c.JSON(fiber.Map{"message": "Password changed", "sessions_ended": ended})

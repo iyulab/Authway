@@ -4,5 +4,8 @@
   "invitation": { "color": "#4F46E5" },
   "magiclink": { "color": "#4F46E5" },
   "signuprequests": { "color": "#4F46E5" },
-  "signinchange": { "color": "#D97706" }
+  "signinchange": { "color": "#D97706" },
+  "addresscode": { "color": "#4F46E5" },
+  "addresstaken": { "color": "#4F46E5" },
+  "addresschanged": { "color": "#D97706" }
 }

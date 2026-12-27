@@ -52,6 +52,12 @@ func (s *slowSender) SendSignInChangeEmail(string, string, string, SignInChange,
 	return s.deliver()
 }
 
+func (s *slowSender) SendAddressCodeEmail(string, string, string, string) error { return s.deliver() }
+func (s *slowSender) SendAddressTakenEmail(string, string, string) error        { return s.deliver() }
+func (s *slowSender) SendAddressChangedEmail(string, string, string, string, time.Time, time.Time) error {
+	return s.deliver()
+}
+
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -276,6 +282,19 @@ func (l *localeSender) SendSignupRequestsEmail(string, string, string, string, i
 
 func (l *localeSender) SendSignInChangeEmail(_, locale, _ string, _ SignInChange, _ string, _ time.Time) error {
 	l.note("sign_in_change", locale)
+	return nil
+}
+
+func (l *localeSender) SendAddressCodeEmail(_, locale, _, _ string) error {
+	l.note("address_code", locale)
+	return nil
+}
+func (l *localeSender) SendAddressTakenEmail(_, locale, _ string) error {
+	l.note("address_taken", locale)
+	return nil
+}
+func (l *localeSender) SendAddressChangedEmail(_, locale, _, _ string, _, _ time.Time) error {
+	l.note("address_changed", locale)
 	return nil
 }
 

@@ -141,7 +141,7 @@ func resolveAccount(users accounts, gate InvitationGate, logger *zap.Logger, ten
 		return nil, fmt.Errorf("failed to look up the account: %w", err)
 	}
 
-	err = users.LinkProvider(account.ID, user.ProviderLink{Provider: id.Provider, Subject: id.Subject, Email: id.Email, VerifiesAddress: true})
+	err = users.LinkProvider(account.ID, user.ProviderLink{Provider: id.Provider, Subject: id.Subject, Email: id.Email, VerifiesAddress: true, AddedIn: account.CredentialState()})
 	if errors.Is(err, user.ErrProviderSubjectTaken) {
 		// Another sign-in with the same provider account linked it between
 		// the lookup above and here. Rule 1 holds: the account it is linked

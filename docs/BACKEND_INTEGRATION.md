@@ -235,7 +235,9 @@ ASP.NET Core example; what it does applies to any server framework.
 - **Use the authorization code flow with PKCE, and leave `state` and `nonce`
   checking on.** Authway returns both; a library that validates them needs no
   special configuration.
-- **Identify the user by `iss` + `sub`.** `sub` is the user's id in Authway,
+- **Identify the user by `iss` + `sub`, never by `email`.** A tenant may let
+  people [change their address](api/account.md#8-changing-the-address), and an
+  address one person left can later be another's. `sub` is the user's id in Authway,
   stable for the life of the account. Do not look users up by `email`.
 - **Open your own session from your own user record.** Find (or create) your
   user for that `iss` + `sub`, and sign in a principal built from your record.

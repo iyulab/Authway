@@ -61,5 +61,30 @@
     "when": "When: {{at}}",
     "warningTitle": "⚠️ Was this not you?",
     "warning": "If you did not make this change, reset your password right away and remove any passkey or connected account you do not recognize."
+  },
+  "addresscode": {
+    "subject": "Authway - Confirm your new address{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "✉️ Confirm your new address",
+    "intro": "Someone who is signed in to an Authway account asked to move it to this address. If that was you, enter the code below on the account screen where you asked:",
+    "expiry": "The code is valid for 15 minutes and can be used only once.",
+    "notRequested": "If you did not ask for this, ignore this email and give the code to nobody: the account does not move here without it."
+  },
+  "addresstaken": {
+    "subject": "Authway - This address already has an account{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "✉️ This address already has an account",
+    "intro": "Someone who is signed in to an Authway account asked to move it to this address. An account uses this address already, or used it until a few days ago, so nothing was changed.",
+    "action": "If that was you, sign in with this address instead, or name a different one on the account screen.",
+    "notRequested": "If you did not ask for this, there is nothing you need to do."
+  },
+  "addresschanged": {
+    "subject": "Authway - The address of your account changed{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "🔔 The address of your account changed",
+    "intro": "Your account no longer uses this address. From now on it signs in with the new address, and mail about it goes there.",
+    "when": "When: {{at}}",
+    "warningTitle": "⚠️ Was this not you?",
+    "warning": "Undo the change with the button below. This address comes back to the account, it is signed out everywhere, and we send you a link to set a new password.",
+    "textIntro": "To undo the change, open the link below:",
+    "button": "Undo the change",
+    "expiry": "The link works until {{until}}. If you made this change yourself, there is nothing you need to do."
   }
 }

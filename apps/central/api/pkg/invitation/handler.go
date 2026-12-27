@@ -151,6 +151,8 @@ func refuseInvitation(c *fiber.Ctx, err error) error {
 	switch {
 	case errors.Is(err, ErrAlreadyMember):
 		return apierror.RefuseWith(c, fiber.StatusConflict, "user_already_member", err.Error(), fiber.Map{"field": "email"})
+	case errors.Is(err, user.ErrAddressHeld):
+		return apierror.RefuseWith(c, fiber.StatusConflict, "address_held", user.ErrAddressHeld.Error(), fiber.Map{"field": "email"})
 	case errors.Is(err, ErrAlreadyInvited):
 		return apierror.RefuseWith(c, fiber.StatusConflict, "invitation_already_pending", err.Error(), fiber.Map{"field": "email"})
 	case errors.Is(err, ErrTenantNotFound), errors.Is(err, ErrRequestNotFound):

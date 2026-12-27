@@ -203,6 +203,8 @@ func (s *service) GetRecentSecurityEvents(tenantID uuid.UUID, hours int) ([]Audi
 		ActionUserMFAReset,
 		ActionUserPasswordReset,
 		ActionUserPasswordChanged,
+		ActionUserEmailChanged,
+		ActionUserEmailChangeUndone,
 		ActionUserDeleted,
 		ActionUserClaimsUpdated,
 		ActionConsentRevoked,

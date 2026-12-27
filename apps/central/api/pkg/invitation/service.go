@@ -209,6 +209,9 @@ func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationReq
 	if existingUser != nil {
 		return nil, ErrAlreadyMember
 	}
+	if err := user.RefuseHeld(s.db, tenantID, email); err != nil {
+		return nil, err
+	}
 	var app *InvitationApp
 	var clientRow *uuid.UUID
 	if asked != nil {

@@ -949,6 +949,167 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/v1/users/email-change:
+    get:
+      tags: [account]
+      operationId: getOwnEmailChange
+      summary: Whether the user may change the address of their account, and the change that waits
+      description: |
+        `allowed` says whether the tenant lets people change it themselves
+        (`settings.email_change`). `pending` is the change this session began that
+        waits for the code sent to the new address. Only with a token issued to
+        the account screen (`403 account_application_required` otherwise), as
+        everything here.
+      security: [{ userToken: [] }]
+      responses:
+        '200':
+          description: The address, and what can be done about it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, allowed, pending]
+                properties:
+                  email: { type: string, description: The address the account has. }
+                  allowed: { type: boolean }
+                  pending:
+                    anyOf:
+                      - { $ref: '#/components/schemas/PendingEmailChange' }
+                      - { type: 'null' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [account]
+      operationId: startOwnEmailChange
+      summary: Send a code to the address the account should have
+      description: |
+        Needs a recent sign-in (`401 insufficient_user_authentication` with
+        `max_age`), and a tenant that lets people change their address (`403
+        email_change_off`). The code replaces one sent before, works for 15
+        minutes and stops after five wrong tries.
+
+        The answer is the same whether or not another account has the address:
+        its owner is told by mail, which then carries no code. It is refused when
+        the tenant would let nobody have an account with it (`400
+        address_not_allowed`), when it is the account's own (`400
+        address_unchanged`), and when the account moved away from it within a week
+        (`409 address_held`; the mail that address got undoes the change), and while
+        nobody has proved the address it has (`409 address_unproved`). An
+        account gets five codes in 15 minutes, and so does an address: past
+        that an account is refused, and an address is sent nothing more without a word here.
+      security: [{ userToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 255 }
+      responses:
+        '200':
+          description: The change waits for its code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingEmailChange' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [account]
+      operationId: cancelOwnEmailChange
+      summary: Withdraw the change that waits
+      security: [{ userToken: [] }]
+      responses:
+        '204': { description: None waits }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/email-change/confirm:
+    post:
+      tags: [account]
+      operationId: confirmOwnEmailChange
+      summary: Enter the code the new address got
+      description: |
+        The account has the new address from here on, verified. The user's other
+        sessions end, with the tokens issued in them (`sessions_ended`, as for a
+        password change), and what was mailed to the old address stops working.
+        The old address is mailed a link that undoes the change, and for a week
+        no other account can have it. `sub` stays what it was.
+
+        A wrong code is `400 invalid_code`. With no change waiting in this
+        session it is `409 no_email_change`; when another account took the
+        address meanwhile, `409 address_taken`.
+      security: [{ userToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: 'As the mail shows it; case, spaces and the hyphen do not matter.' }
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, sessions_ended]
+                properties:
+                  email: { type: string }
+                  sessions_ended: { type: string, enum: [others, all, none] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/email-changes/undo:
+    post:
+      operationId: undoEmailChange
+      summary: Take an account back to the address it was moved away from
+      description: |
+        `token` is from the link mailed to that address, and works for a week.
+        The account has the address again and every session ends. Its password goes, with the
+        passkeys, provider accounts, delegations and second factor added since the week before
+        the change, and so do changes made after it. `sessions_ended` is `none` when a session
+        opened in that moment may go on. The address is mailed a link to set a new password;
+        `reset_mailed` is false when the account had several lately, and then a
+        reset is asked for as usual. A token that undoes nothing is `400
+        invalid_token`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, reset_mailed, sessions_ended]
+                properties:
+                  email: { type: string, description: The address the account has again. }
+                  reset_mailed: { type: boolean }
+                  sessions_ended: { type: string, enum: [all, none] }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/v1/users/connections:
     get:
       tags: [account]
@@ -4142,7 +4303,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
         '409':
-          description: Already a member (user_already_member) or already invited (invitation_already_pending)
+          description: Already a member (user_already_member), already invited (invitation_already_pending), or an address another account moved away from within a week (address_held)
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -5260,7 +5421,8 @@ paths:
           `account_kind: automation`. The tenant must allow such accounts
           (settings.automation_accounts), or 403 automation_accounts_off.
         An address the tenant does not let be invited (invite_scope) is refused
-        (domain_not_allowed); an existing one is 409 user_exists. Accounts of
+        (domain_not_allowed); an existing one is 409 user_exists, and
+        one an account moved away from within a week 409 address_held. Accounts of
         the console's own tenant are not created here (403 not_allowed).
         Offered when capabilities.administrator_created_accounts is true.
       security: [{ adminKey: [] }]
@@ -6896,7 +7058,7 @@ components:
         lists only the events it sends.
       type: string
       enum: [user.created, user.updated, user.deleted, user.login, user.logout, user.password_changed,
-             user.mfa_enabled, user.mfa_disabled, user.suspended, user.reactivated,
+             user.email_changed, user.mfa_enabled, user.mfa_disabled, user.suspended, user.reactivated,
              client.created, client.updated, client.deleted,
              group.created, group.updated, group.deleted, group.member_added, group.member_removed,
              signup.requested, test, '*']
@@ -7145,6 +7307,22 @@ components:
             absent, creating one and issuing its tickets are refused, and one
             that exists cannot sign in.
           type: boolean
+        email_change:
+          description: |
+            Whether people may move their account to another address themselves,
+            on the account screen: `off` (also when it is absent or empty) or
+            `on`. Turn it on once no application finds people by `email`: such
+            an application takes a person who changed it for a new one.
+          type: string
+          enum: ['', 'off', 'on']
+
+    PendingEmailChange:
+      description: A change of address that waits for the code sent to the new one.
+      type: object
+      required: [email, expires_at]
+      properties:
+        email: { type: string, description: The new address. }
+        expires_at: { type: string, format: date-time }
 
     Person:
       description: |
@@ -7477,6 +7655,12 @@ components:
             the tenant (`/api/v1/webhooks`, Standard Webhooks). Absent or false
             where they are not offered: the routes answer 404.
           type: boolean
+        email_change:
+          description: |
+            People move their account to another address where the tenant lets
+            them (`settings.email_change`, `/api/v1/users/email-change`). Absent
+            or false where it is not offered.
+          type: boolean
         groups:
           description: |
             A tenant names groups of its people (/api/v1/groups), and a client
@@ -7563,6 +7747,8 @@ components:
             invitation_not_pending, email_domain_not_allowed,
             password_too_short, password_too_long, password_breached, system_client,
             unknown_client, account_unavailable, invalid_current_password,
+            email_change_off, no_email_change, address_unchanged, address_not_allowed,
+            address_held, address_taken, address_unproved,
             insufficient_user_authentication, not_connected,
             last_sign_in_method, invalid_scope, internal_error,
             invalid_enabled_auth_providers, client_id_taken, invalid_client_id,

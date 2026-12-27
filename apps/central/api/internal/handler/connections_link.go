@@ -237,10 +237,12 @@ func (s *SocialHandler) CompleteConnectionLink(c *fiber.Ctx) error {
 	if err != nil || !u.Active {
 		return apierror.Refuse(c, fiber.StatusForbidden, "forbidden", "This account cannot add a sign-in account.")
 	}
-	err = s.userService.LinkProvider(userID, user.ProviderLink{Provider: result.LinkProvider, Subject: result.LinkSubject, Email: result.LinkEmail})
+	err = s.userService.LinkProvider(userID, user.ProviderLink{Provider: result.LinkProvider, Subject: result.LinkSubject, Email: result.LinkEmail, AddedIn: u.CredentialState()})
 	switch {
 	case errors.Is(err, user.ErrProviderSubjectTaken):
 		return apierror.Refuse(c, fiber.StatusConflict, "linked_to_another", "That account already signs in to another account here. Remove it there first.")
+	case errors.Is(err, user.ErrCredentialsChanged):
+		return refuseStaleSignIn(c, "The account changed meanwhile. Sign in again.")
 	case err != nil:
 		s.logger.Error("Failed to link a provider account", zap.String("user_id", userID.String()), zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "The link could not be completed. Try again shortly.")

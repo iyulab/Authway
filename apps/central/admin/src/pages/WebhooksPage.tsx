@@ -36,6 +36,7 @@ const WEBHOOK_EVENTS = [
   { value: 'user.login', key: 'userLogin' },
   { value: 'user.logout', key: 'userLogout' },
   { value: 'user.password_changed', key: 'userPasswordChanged' },
+  { value: 'user.email_changed', key: 'userEmailChanged' },
   { value: 'user.mfa_enabled', key: 'userMfaEnabled' },
   { value: 'user.mfa_disabled', key: 'userMfaDisabled' },
   { value: 'user.suspended', key: 'userSuspended' },

@@ -1,0 +1,14 @@
+{{t.heading}}
+
+{{#organization}}{{t.organization}}
+
+{{/organization}}{{t.intro}}
+{{#at}}{{t.when}}
+{{/at}}
+{{t.warningTitle}}
+{{t.warning}}
+
+{{t.textIntro}}
+{{link}}
+
+{{t.expiry}}

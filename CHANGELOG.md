@@ -2,6 +2,17 @@
 
 ### Added
 
+- **People change the address of their account** — a person whose address changed
+  had to be invited again, as someone new to every application. With the tenant's
+  new setting `email_change` on (it is off by default; the console's settings have
+  it), the account screen moves the account to another address with a code mailed
+  there. `sub` stays, `email` changes, and the other sessions end. The old address
+  is mailed a link that takes the account back, and nobody else can have it for
+  seven days. Before turning it on, check that no application finds people by
+  `email`. New: `/api/v1/users/email-change`, `POST /api/v1/email-changes/undo`,
+  the event `user.email_changed`, `capabilities.email_change`, and the login UI's
+  page `/undo-email-change`. Migration 077 adds the table `held_addresses`.
+
 - **One browser, signed in to several tenants** — signing in to an application of
   one tenant ended the session of another, so a person going back and forth
   signed in at every turn, whatever session length the tenants set. A browser now

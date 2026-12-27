@@ -38,6 +38,7 @@
     "userLogin": "사용자 로그인",
     "userLogout": "사용자 로그아웃",
     "userPasswordChanged": "비밀번호 변경",
+    "userEmailChanged": "이메일 주소 변경",
     "userMfaEnabled": "MFA 켜짐",
     "userMfaDisabled": "MFA 꺼짐",
     "userSuspended": "사용자 정지",

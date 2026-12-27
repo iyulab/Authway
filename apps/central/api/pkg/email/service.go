@@ -77,6 +77,21 @@ func (s *Service) SendSignInChangeEmail(toEmail, locale, organization string, ch
 	return s.send(toEmail)(signInChangeMessage(locale, organization, change, provider, at))
 }
 
+// SendAddressCodeEmail sends the code that moves an account to toEmail.
+func (s *Service) SendAddressCodeEmail(toEmail, locale, organization, code string) error {
+	return s.send(toEmail)(addressCodeMessage(locale, organization, code))
+}
+
+// SendAddressTakenEmail tells the owner of an address that it has an account.
+func (s *Service) SendAddressTakenEmail(toEmail, locale, organization string) error {
+	return s.send(toEmail)(addressTakenMessage(locale, organization))
+}
+
+// SendAddressChangedEmail tells the address an account moved away from.
+func (s *Service) SendAddressChangedEmail(toEmail, locale, organization, undoURL string, at, until time.Time) error {
+	return s.send(toEmail)(addressChangedMessage(locale, organization, undoURL, at, until))
+}
+
 // send sends a rendered message to `to`; a message that failed to render is
 // not sent.
 func (s *Service) send(to string) func(mail.Message, error) error {

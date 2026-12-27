@@ -84,7 +84,14 @@ type TenantSettings struct {
 	// operates, which sign in by ticket only. Off, creating one and issuing
 	// its tickets are refused, and one that exists cannot sign in.
 	AutomationAccounts bool `json:"automation_accounts"`
+	// EmailChange is whether people may move their account to another address
+	// themselves: EmailChangeOff (also when it is empty) or EmailChangeOn. Read
+	// it with ChangesEmail.
+	EmailChange string `json:"email_change" validate:"omitempty,oneof=off on"`
 }
+
+// ChangesEmail reports whether people may change the address of their account.
+func (s TenantSettings) ChangesEmail() bool { return s.EmailChange == EmailChangeOn }
 
 const (
 	// DefaultAuditRetentionDays is how long an audit entry is kept when the
@@ -114,6 +121,12 @@ const (
 	InviteScopeDomains = "domains"
 	// InviteScopeAny lets any address be invited.
 	InviteScopeAny = "any"
+
+	// EmailChangeOff is the default: an application may still find people by
+	// their address, and only the tenant knows.
+	EmailChangeOff = "off"
+	// EmailChangeOn lets people change it on the account screen.
+	EmailChangeOn = "on"
 )
 
 // Scan implements sql.Scanner for TenantSettings (JSONB support)

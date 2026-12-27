@@ -205,7 +205,7 @@ func TestPasswordLifecycle_VerifyChangeReset(t *testing.T) {
 		t.Fatal("expected the old password to stop working after ChangePassword")
 	}
 
-	if err := svc.UpdatePassword(u.ID, "reset-password-3"); err != nil {
+	if err := svc.ResetPassword(u.ID, openReset(t, db, u.ID), "reset-password-3"); err != nil {
 		t.Fatalf("UpdatePassword: %v", err)
 	}
 	reloaded, err = svc.GetByID(u.ID)
@@ -467,4 +467,14 @@ func TestChangePassword_AnAccountWithoutOneSetsItsFirst(t *testing.T) {
 	if err := svc.ChangePassword(u.ID, &ChangePasswordRequest{NewPassword: "second-password-2"}); !errors.Is(err, ErrWrongPassword) {
 		t.Fatalf("a second change without the current password: %v, want ErrWrongPassword", err)
 	}
+}
+
+// openReset is a password reset mailed to the account.
+func openReset(t *testing.T, db *gorm.DB, account uuid.UUID) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	if err := db.Exec(`INSERT INTO password_resets (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, now() + interval '1 hour')`, id, account, uuid.NewString()).Error; err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

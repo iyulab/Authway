@@ -392,6 +392,14 @@ func (h *EmailHandler) mailReset(c *fiber.Ctx, usr *user.User, host, clientID st
 		return false, err
 	}
 
+	// The account may have gone back to another address since it was found, and
+	// this one is no longer its mailbox.
+	if now, err := h.userSvc.GetByID(usr.ID); err != nil {
+		return false, err
+	} else if now.Email != usr.Email {
+		return false, nil
+	}
+
 	link := maillink.ResetPassword(h.linkBase(host), reset.Token, clientID)
 	if err := h.emailSvc.SendPasswordResetEmail(usr.Email, mail.Negotiate(c.Get(fiber.HeaderAcceptLanguage)), h.organizationOf(usr.TenantID), link); err != nil {
 		h.logger.Error("Failed to send reset email", zap.Error(err))
@@ -523,7 +531,10 @@ func (h *EmailHandler) ResetPassword(c *fiber.Ctx) error {
 	}
 
 	// Update user password
-	if err := h.userSvc.UpdatePassword(reset.UserID, req.NewPassword); err != nil {
+	if err := h.userSvc.ResetPassword(reset.UserID, reset.ID, req.NewPassword); err != nil {
+		if errors.Is(err, user.ErrResetOver) {
+			return apierror.Refuse(c, http.StatusBadRequest, "invalid_token", "Invalid or expired reset token")
+		}
 		var refused *user.PasswordError
 		if errors.As(err, &refused) {
 			return apierror.RefuseWith(c, http.StatusBadRequest, refused.Code(), refused.Error(), fiber.Map{"min_length": refused.MinLength})
