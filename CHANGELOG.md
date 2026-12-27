@@ -184,6 +184,15 @@
 
 ### Fixed
 
+- **A machine-to-machine token for nobody** — a client that put `/oauth2/token`
+  behind the issuer instead of reading `token_endpoint` from discovery reached the
+  authorization server's own endpoint, and without an `audience` in the request got
+  a token for no resource server, answered `200` and refused by every API. Where
+  the issuer's address is routed to the API (the edge rule in
+  `deploy/cloudflare/discovery` now covers that path) the answer is the same as at
+  the named endpoint; elsewhere the request is refused. An `audience` or `scope`
+  sent without a value counts as omitted. When upgrading, put the route up first.
+
 - **Discovery named an endpoint Authway does not offer** — the document listed the
   authorization server's draft of verifiable credentials
   (`credentials_endpoint_draft_00`). It no longer does.

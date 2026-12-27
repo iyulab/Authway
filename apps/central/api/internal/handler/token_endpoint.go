@@ -263,7 +263,13 @@ func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx, body []byte) []byte
 		return body
 	}
 	changed := false
-	if !form.Has("audience") {
+	// A parameter sent without a value counts as omitted (RFC 6749 section 3.2).
+	// One among others that have a value is left out, and takes nothing from them.
+	if named := withValue(form["audience"]); len(named) > 0 {
+		changed = len(named) != len(form["audience"])
+		form["audience"] = named
+	} else {
+		form.Del("audience")
 		if _, audience, err := h.clients.Registration(clientID); err == nil {
 			for _, value := range audience {
 				form.Add("audience", value)
@@ -271,7 +277,7 @@ func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx, body []byte) []byte
 			}
 		}
 	}
-	if !form.Has("scope") {
+	if len(withValue(form["scope"])) == 0 {
 		if machines, ok := h.clients.(machineRegistrations); ok {
 			if mc, err := machines.Machine(clientID); err == nil && len(mc.Scopes) > 0 {
 				form.Set("scope", strings.Join(mc.Scopes, " "))
@@ -283,6 +289,17 @@ func (h *TokenEndpoint) withRegisteredAudience(c *fiber.Ctx, body []byte) []byte
 		return body
 	}
 	return []byte(form.Encode())
+}
+
+// withValue is values without the empty ones.
+func withValue(values []string) []string {
+	var some []string
+	for _, v := range values {
+		if v != "" {
+			some = append(some, v)
+		}
+	}
+	return some
 }
 
 // exchange answers a token exchange of a delegation: the authorization server
@@ -740,9 +757,11 @@ type tokenHookRequest struct {
 		Extra map[string]any `json:"extra"`
 	} `json:"session"`
 	Request struct {
-		ClientID   string                     `json:"client_id"`
-		GrantTypes []string                   `json:"grant_types"`
-		Payload    map[string]json.RawMessage `json:"payload"`
+		ClientID   string   `json:"client_id"`
+		GrantTypes []string `json:"grant_types"`
+		// Audience is what the token about to be issued is for.
+		Audience []string                   `json:"granted_audience"`
+		Payload  map[string]json.RawMessage `json:"payload"`
 	} `json:"request"`
 }
 
@@ -771,7 +790,7 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		}
 	}
 	if slices.Contains(call.Request.GrantTypes, grantTypeClientCredentials) && h.clients != nil {
-		return h.clientToken(c, call.Request.ClientID)
+		return h.clientToken(c, call.Request.ClientID, call.Request.Audience)
 	}
 	// A client named by its metadata document gets no token, a refreshed one
 	// included, once its document or its tenant no longer vouches for it.
@@ -840,7 +859,12 @@ func (h *TokenHook) outdatedSignIn(call tokenHookRequest) bool {
 // clientToken adds the client's tenant to its own token. A token without it
 // would not be one the contract describes (JwtClientAccessToken), so when the
 // registration cannot be read the token is refused.
-func (h *TokenHook) clientToken(c *fiber.Ctx, clientID string) error {
+//
+// So is a token for no resource server of a client that is registered for some:
+// the token endpoint fills those in (withRegisteredAudience), so the request
+// went to the authorization server's own address instead, and every resource
+// server would refuse what it got there without saying why.
+func (h *TokenHook) clientToken(c *fiber.Ctx, clientID string, audience []string) error {
 	// Its subject is its client_id, and resource servers tell it from a
 	// user's token by that: one in the form of a user's id is not issued,
 	// whenever it was registered.
@@ -848,9 +872,13 @@ func (h *TokenHook) clientToken(c *fiber.Ctx, clientID string) error {
 		h.logger.Warn("Token hook refused a client token: the client_id has the form of a user's id", zap.String("client_id", clientID))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
-	tenantID, _, err := h.clients.Registration(clientID)
+	tenantID, registered, err := h.clients.Registration(clientID)
 	if err != nil {
 		h.logger.Error("Token hook could not read the client's tenant", zap.String("client_id", clientID), zap.Error(err))
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	if len(registered) > 0 && len(audience) == 0 {
+		h.logger.Warn("Token hook refused a client token for no resource server: it was asked for past the token endpoint discovery names", zap.String("client_id", clientID))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
 	claims := fiber.Map{"tenant_id": tenantID}

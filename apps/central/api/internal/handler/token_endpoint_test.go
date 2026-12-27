@@ -253,6 +253,8 @@ func TestTokenEndpoint_AClientsOwnTokenIsForItsRegisteredAudienceWhenTheRequestN
 		{"none named, secret in the form", "grant_type=client_credentials&client_id=m2m&client_secret=s", nil, []string{"https://orders.example", "https://billing.example"}},
 		{"none named, HTTP Basic", "grant_type=client_credentials", map[string]string{"Authorization": "Basic bTJtOnM="}, []string{"https://orders.example", "https://billing.example"}},
 		{"one named", "grant_type=client_credentials&client_id=m2m&client_secret=s&audience=https%3A%2F%2Forders.example", nil, []string{"https://orders.example"}},
+		{"one named without a value", "grant_type=client_credentials&client_id=m2m&client_secret=s&audience=", nil, []string{"https://orders.example", "https://billing.example"}},
+		{"one named after one without a value", "grant_type=client_credentials&client_id=m2m&client_secret=s&audience=&audience=https%3A%2F%2Forders.example", nil, []string{"https://orders.example"}},
 		{"an unknown client", "grant_type=client_credentials&client_id=other&client_secret=s", nil, nil},
 	}
 	for _, tc := range cases {
@@ -317,10 +319,10 @@ func TestTokenEndpoint_AMachineClientNamingItsResourceStillGetsItsIssuedScopes(t
 }
 
 func TestTokenHook_AClientsOwnTokenGetsTheClientsTenant(t *testing.T) {
-	call := func(regs ClientRegistrations) *http.Response {
+	callFor := func(regs ClientRegistrations, audience string) *http.Response {
 		app := fiber.New()
 		app.Post("/internal/token-hook", NewTokenHook([]string{"hook-key"}, nil, regs, zap.NewNop()).Hook)
-		req := httptest.NewRequest(fiber.MethodPost, "/internal/token-hook", strings.NewReader(`{"request":{"client_id":"m2m","grant_types":["client_credentials"]}}`))
+		req := httptest.NewRequest(fiber.MethodPost, "/internal/token-hook", strings.NewReader(`{"request":{"client_id":"m2m","grant_types":["client_credentials"],"granted_audience":`+audience+`}}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set(TokenHookHeader, "hook-key")
 		resp, err := app.Test(req, -1)
@@ -329,6 +331,7 @@ func TestTokenHook_AClientsOwnTokenGetsTheClientsTenant(t *testing.T) {
 		}
 		return resp
 	}
+	call := func(regs ClientRegistrations) *http.Response { return callFor(regs, `["https://orders.example"]`) }
 
 	resp := call(stubRegistrations{})
 	if resp.StatusCode != http.StatusOK {
@@ -349,6 +352,14 @@ func TestTokenHook_AClientsOwnTokenGetsTheClientsTenant(t *testing.T) {
 	// A token the contract would not describe is not issued.
 	if got := call(stubRegistrations{err: errors.New("database down")}).StatusCode; got != http.StatusForbidden {
 		t.Errorf("unreadable registration: %d, want 403", got)
+	}
+
+	// Nor one that is for no resource server when the client is registered for some.
+	if got := callFor(stubRegistrations{}, `[]`).StatusCode; got != http.StatusForbidden {
+		t.Errorf("no audience, client registered for two: %d, want 403", got)
+	}
+	if got := callFor(uuidRegistered{}, `[]`).StatusCode; got != http.StatusOK {
+		t.Errorf("no audience, client registered for none: %d, want 200", got)
 	}
 }
 

@@ -1,9 +1,14 @@
-// Serves the issuer's two discovery paths from the API, which describes the
-// deployment as it is offered (see docs/DEPLOYMENT.md, "Discovery document").
-// Routed only at those two exact paths of the issuer's host; every other
-// request to the issuer never reaches this Worker.
+// Serves the issuer's two discovery paths and its token endpoint from the API
+// (see docs/DEPLOYMENT.md, "Discovery document"). Routed only at those three
+// exact paths of the issuer's host; every other request to the issuer never
+// reaches this Worker.
 //
-// When the API does not answer with a document for this issuer, the request
+// The token endpoint discovery names is the API's. A client that puts
+// /oauth2/token behind the issuer instead of reading discovery gets the same
+// one here, not the authorization server's own, which knows neither the grants
+// nor the defaults the API adds.
+//
+// Discovery: when the API does not answer with a document for this issuer, the request
 // goes on to the issuer's origin — the authorization server's own document,
 // which clients read before this Worker existed.
 
@@ -12,9 +17,15 @@ const PATHS = new Set([
   '/.well-known/oauth-authorization-server',
 ]);
 
+const TOKEN_PATH = '/oauth2/token';
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === TOKEN_PATH) {
+      // As it came: method, headers, body, and the API's answer whatever it is.
+      return fetch(new Request(new URL(TOKEN_PATH + url.search, env.API_ORIGIN), request), { redirect: 'manual' });
+    }
     if (!PATHS.has(url.pathname) || request.method !== 'GET') {
       return fetch(request);
     }

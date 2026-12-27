@@ -44,6 +44,8 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
   let strangerCredential: string
   // The resource server that asks whether a token is good: a confidential client of the tenant.
   let resourceServer: { id: string; credentials: Credentials }
+  // The client the first scenario issued, for API_A.
+  let first: Credentials
   const created: string[] = []
   const tenants: string[] = []
 
@@ -150,6 +152,7 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
     expect(res.status, await res.clone().text()).toBe(201)
     const issued = (await res.json()) as Issued
     created.push(issued.client.id)
+    first = issued.credentials
     expect(issued.client.client_id).toBe(issued.credentials.client_id)
     expect(issued.client.issued_by).not.toBeNull()
     expect(issued.client.audience).toEqual([API_A])
@@ -181,6 +184,22 @@ describe.skipIf(!(await provider.offers('m2m_clients')))('a service credential i
     const malformed = await issue(credential, { name: 'k', audience: [API_A], metadata: { tenant_id: 'someone-else' } })
     expect(malformed.status).toBe(400)
     expect((await listAll(credential)).total).toBe(before)
+  })
+
+  // A client that puts /oauth2/token behind the issuer instead of reading
+  // discovery: the same endpoint, or none — never a token for nobody.
+  it('answers at the issuer’s own token path as at the endpoint discovery names, or refuses', async () => {
+    const named = (await provider.discovery()).token_endpoint
+    const guessed = `${config.issuer.replace(/\/$/, '')}/oauth2/token`
+    for (const audience of [[], [['audience', '']]] as [string, string][][]) {
+      for (const endpoint of [named, guessed]) {
+        const body = new URLSearchParams([['grant_type', 'client_credentials'], ...Object.entries(first), ...audience])
+        const res = await fetch(endpoint, { method: 'POST', body })
+        if (endpoint === guessed && res.status >= 400 && res.status < 500) continue
+        expect(res.status, await res.clone().text()).toBe(200)
+        expect((await introspect(((await res.json()) as { access_token: string }).access_token)).aud).toEqual([API_A])
+      }
+    }
   })
 
   it('gives a scope only when every audience named allows it', async () => {

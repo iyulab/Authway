@@ -129,6 +129,9 @@ grant_type=client_credentials&client_id=authway_m2m_…&client_secret=…
 A request that names no `audience` gets the client's, and one that names no
 `scope` gets the scopes the client was issued with. The access token is for those
 audiences, carries `tenant_id`, and carries the client's `metadata` under `ext`.
+Read the endpoint from discovery: `/oauth2/token` put behind the issuer is not
+always the same endpoint, and where it is not, a request that names no
+`audience` is refused there with `403`.
 It is **opaque**: the API receiving it asks whether it is good (below). Tokens
 live for the authorization server's access-token lifetime, one hour by default.
 
