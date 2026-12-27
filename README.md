@@ -48,7 +48,7 @@ recent security fixes.
 
 ### Prerequisites
 
-- Node.js 22+, pnpm 10+
+- Node.js 22.12+, pnpm 10+
 - Go 1.26+
 - Docker (for the backing services)
 
@@ -59,8 +59,10 @@ recent security fixes.
 git clone https://github.com/iyulab/authway.git
 cd authway
 
-# Install dependencies
+# Install dependencies — the SDKs and samples with pnpm, the two UIs with npm
 pnpm install
+npm --prefix apps/branding/auth-ui install
+npm --prefix apps/central/admin install
 
 # The API reads a .env next to itself; the defaults match compose
 cp apps/central/api/.env.example apps/central/api/.env
@@ -91,7 +93,8 @@ pnpm --dir samples/react-sdk-sample dev
 
 Open the console at http://localhost:3000 — its password is
 `AUTHWAY_ADMIN_PASSWORD` in `apps/central/api/.env`. Mail the API sends is at
-http://localhost:8025 (MailHog).
+http://localhost:8025 (MailHog). Next, create the first user and register an
+application: [docs/SETUP.md](./docs/SETUP.md#creating-the-first-user).
 
 The API and UIs deliberately run natively rather than in containers — see the
 comment at the top of `docker-compose.yml`.

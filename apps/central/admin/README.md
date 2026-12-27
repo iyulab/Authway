@@ -32,7 +32,7 @@ Authway OAuth 클라이언트 및 사용자를 관리하는 관리자 대시보�
 
 ### 사전 요구사항
 
-- Node.js 18 이상
+- Node.js 22.12 이상
 - npm 또는 yarn
 - Authway 백엔드 API 실행 중 (http://localhost:8080)
 

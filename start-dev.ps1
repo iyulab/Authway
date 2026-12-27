@@ -4,74 +4,20 @@
 Write-Host "🚀 Starting Authway Development Environment..." -ForegroundColor Cyan
 Write-Host ""
 
-# Function to kill process on specific port
-function Kill-PortProcess {
-    param([int]$Port)
+. (Join-Path $PSScriptRoot "scripts\dev-ports.ps1")
 
-    $connections = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-    if ($connections) {
-        foreach ($conn in $connections) {
-            $processId = $conn.OwningProcess
-            $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
-            if ($process) {
-                # Don't kill Docker processes
-                if ($process.ProcessName -like "*docker*" -or $process.ProcessName -like "com.docker.*") {
-                    Write-Host "  ⚠️  Skipping Docker process: $($process.ProcessName) (PID: $processId) on port $Port" -ForegroundColor Yellow
-                    Write-Host "     Please stop this manually if needed" -ForegroundColor Gray
-                    return $false
-                }
-
-                Write-Host "  Killing $($process.ProcessName) (PID: $processId) on port $Port" -ForegroundColor Gray
-                Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
-                return $true
-            }
-        }
-    }
-    return $false
-}
-
-# Function to ensure port is free
-function Ensure-PortFree {
-    param([int]$Port, [string]$ServiceName)
-
-    $maxAttempts = 5
-    $attempt = 0
-
-    while ($attempt -lt $maxAttempts) {
-        $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-        if (-not $conn) {
-            Write-Host "✓ Port $Port is free for $ServiceName" -ForegroundColor Green
-            return $true
-        }
-
-        Write-Host "⚠️  Port $Port is still in use, attempting to free it... (Attempt $($attempt + 1)/$maxAttempts)" -ForegroundColor Yellow
-        Kill-PortProcess -Port $Port
-        Start-Sleep -Seconds 1
-        $attempt++
-    }
-
-    Write-Host "❌ Failed to free port $Port for $ServiceName after $maxAttempts attempts" -ForegroundColor Red
-    return $false
-}
-
-# Clean up any existing processes on required ports
-Write-Host "🧹 Cleaning up ports for Authway services..." -ForegroundColor Yellow
-$ports = @(3000, 3001, 8080)
-$killedProcesses = 0
-
-foreach ($port in $ports) {
-    if (Kill-PortProcess -Port $port) {
-        $killedProcesses++
+# A server left from an earlier run is stopped. Anything else on a port is not
+# ours to stop.
+Write-Host "🧹 Checking ports for Authway services..." -ForegroundColor Yellow
+$taken = $false
+foreach ($port in 3000, 3001, 8080) {
+    foreach ($other in Clear-AuthwayPort -Port $port -Root $PSScriptRoot) {
+        Write-Host "❌ Port $port is used by $other, which is not Authway. Stop it and run this again." -ForegroundColor Red
+        $taken = $true
     }
 }
-
-if ($killedProcesses -gt 0) {
-    Write-Host "✓ Cleaned up $killedProcesses process(es)" -ForegroundColor Green
-    Write-Host "⏳ Waiting for ports to be released..." -ForegroundColor Yellow
-    Start-Sleep -Seconds 2
-} else {
-    Write-Host "✓ All ports are already free" -ForegroundColor Green
-}
+if ($taken) { exit 1 }
+Write-Host "✓ Ports 3000, 3001 and 8080 are free" -ForegroundColor Green
 
 Write-Host ""
 
@@ -163,25 +109,6 @@ Write-Host "   3. Logs migration progress to backend console" -ForegroundColor W
 Write-Host ""
 Write-Host "✅ No manual migration required - migrations run with backend startup" -ForegroundColor Green
 Write-Host ""
-
-# Verify all ports are free before starting
-Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Cyan
-Write-Host "🔧 Verifying Ports" -ForegroundColor Cyan
-Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Cyan
-Write-Host ""
-
-if (-not (Ensure-PortFree -Port 8080 -ServiceName "Backend API")) {
-    Write-Host "❌ Cannot start backend - port 8080 is in use" -ForegroundColor Red
-    exit 1
-}
-if (-not (Ensure-PortFree -Port 3000 -ServiceName "Admin Dashboard")) {
-    Write-Host "❌ Cannot start Admin Dashboard - port 3000 is in use" -ForegroundColor Red
-    exit 1
-}
-if (-not (Ensure-PortFree -Port 3001 -ServiceName "Login UI")) {
-    Write-Host "❌ Cannot start Login UI - port 3001 is in use" -ForegroundColor Red
-    exit 1
-}
 
 # Define paths
 $backendPath = Join-Path $PSScriptRoot "apps\central\api"

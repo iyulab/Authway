@@ -350,6 +350,7 @@ curl -X POST http://localhost:8080/api/v1/clients \
     "tenant_id": "...",
     "name": "My App",
     "redirect_uris": ["http://localhost:3000"],
+    "allowed_origins": ["http://localhost:3000"],
     "public": true,
     "grant_types": ["authorization_code", "refresh_token"],
     "scopes": ["openid", "profile", "email"]

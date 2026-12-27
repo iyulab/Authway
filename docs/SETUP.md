@@ -17,7 +17,7 @@ See [CHANGELOG.md](../CHANGELOG.md) for the current release.
 
 ## Prerequisites
 
-- **Node.js** 18+ and **pnpm** 9+
+- **Node.js** 22.12+ and **pnpm** 10+
 - **Go** 1.26+ (for backend development)
 - **Docker** (for the backing services: PostgreSQL, Redis, MailHog, Hydra)
 
@@ -35,29 +35,36 @@ previously did.
 
 ## Creating the First User
 
-Authway is **invitation-only**: there is no public sign-up form, and no admin
-endpoint that creates a user directly. Every user comes into existence by
-accepting an invitation. On a brand-new instance or a brand-new tenant nobody
-exists yet, so the first invitation is issued by the *system actor* — the admin
-API key rather than a signed-in person.
+A new tenant is **invitation-only**: there is no public sign-up form until the
+tenant opens one ([who may sign up](FEATURES.md#who-can-have-an-account)). On a brand-new
+instance or tenant nobody exists yet, so the first invitation is issued with the
+admin API key rather than by a signed-in person. The console does the same under
+*Invitations*.
+
+In development the API prints an admin API key each time it starts
+(`Auto-generated AUTHWAY_ADMIN_API_KEY`). To keep one across restarts, put
+`AUTHWAY_ADMIN_API_KEY=` and a value of your own in `apps/central/api/.env`.
 
 ```bash
-# 1. Issue the invitation (admin API key, no user required)
-curl -X POST http://localhost:8080/api/v1/invitations   -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY"   -H "X-Tenant-ID: <tenant-id>"   -H "Content-Type: application/json"   -d '{"email":"first.user@example.com"}'
+export AUTHWAY_ADMIN_API_KEY=<the key>
+
+# 1. The tenant: a new installation has one, "default". Take its id.
+curl http://localhost:8080/api/v1/tenants \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY"
+
+# 2. Invite the first user
+curl -X POST http://localhost:8080/api/v1/invitations \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY" \
+  -H "X-Tenant-ID: <tenant-id>" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"first.user@example.com"}'
 # 201 — inviter_id is null and inviter_name reads "system"
 ```
 
-The invitee receives an email with an accept link. In local development the mail
-goes to MailHog; if no mail is configured, read the token from the database:
-
-```bash
-docker exec authway-postgres psql -U authway -d authway -t -A   -c "SELECT token FROM invitations WHERE email='first.user@example.com'"
-```
-
-```bash
-# 2. Accept it — this is what creates the user
-curl -X POST http://localhost:8080/api/v1/invitations/accept   -H "Content-Type: application/json"   -d '{"token":"<token>","name":"First User","password":"<password>"}'
-```
+The invitee receives an email with a link; opening it and choosing a password
+creates the account. In local development the mail is in MailHog
+(http://localhost:8025). The link is only in the mail — the database keeps a hash
+of its token — so an installation needs a mail server to invite anyone.
 
 Once that user exists, they can invite others normally and those invitations are
 attributed to them instead of to the system.
@@ -90,6 +97,7 @@ Public clients **cannot securely store secrets** - they use PKCE instead.
 **Create Public Client**:
 ```bash
 curl -X POST http://localhost:8080/api/v1/clients \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "tenant_id": "YOUR_TENANT_ID",
@@ -97,6 +105,7 @@ curl -X POST http://localhost:8080/api/v1/clients \
     "name": "My SPA Application",
     "public": true,
     "redirect_uris": ["http://localhost:5173"],
+    "allowed_origins": ["http://localhost:5173"],
     "grant_types": ["authorization_code", "refresh_token"],
     "scopes": ["openid", "profile", "email"]
   }'
@@ -115,6 +124,7 @@ curl -X POST http://localhost:8080/api/v1/clients \
 **Key Points**:
 - ✅ `token_endpoint_auth_method: "none"`
 - ✅ PKCE required (automatic in SDKs)
+- ✅ `allowed_origins` required for a browser application: the origins its pages are served from
 - ❌ No client_secret stored or transmitted
 
 ### Confidential Clients (Backend Services)
@@ -124,6 +134,7 @@ Confidential clients **can securely store secrets** on the backend.
 **Create Confidential Client**:
 ```bash
 curl -X POST http://localhost:8080/api/v1/clients \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "tenant_id": "YOUR_TENANT_ID",
@@ -158,6 +169,7 @@ invent a placeholder URI, it would also become the client's post-logout URI.
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/clients \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "tenant_id": "YOUR_TENANT_ID",
@@ -213,12 +225,15 @@ Authway minimizes boilerplate by auto-populating logout settings:
 
 **Example - Minimal Configuration**:
 ```bash
-# Only redirect_uris required - logout URIs auto-configured
+# Logout URIs are taken from redirect_uris
 curl -X POST http://localhost:8080/api/v1/clients \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "tenant_id": "...",
     "name": "My App",
     "redirect_uris": ["http://localhost:3000"],
+    "allowed_origins": ["http://localhost:3000"],
     "public": true,
     "grant_types": ["authorization_code", "refresh_token"],
     "scopes": ["openid", "profile", "email"]
@@ -231,11 +246,14 @@ curl -X POST http://localhost:8080/api/v1/clients \
 ```bash
 # Explicit logout URIs for custom logout flow
 curl -X POST http://localhost:8080/api/v1/clients \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "tenant_id": "...",
     "name": "My App",
     "redirect_uris": ["http://localhost:3000/callback"],
     "post_logout_redirect_uris": ["http://localhost:3000/goodbye"],
+    "allowed_origins": ["http://localhost:3000"],
     "public": true,
     "grant_types": ["authorization_code", "refresh_token"],
     "scopes": ["openid", "profile", "email"]

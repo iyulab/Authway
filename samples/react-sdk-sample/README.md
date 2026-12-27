@@ -20,7 +20,7 @@ with their access token. It is meant to be read and copied: the whole of it is
 
 ## Run it
 
-You need Node 20+, pnpm, and a running Authway (see the repository's
+You need Node 22.12+, pnpm, and a running Authway (see the repository's
 `docs/SETUP.md`). The examples assume the Authway API at
 `http://localhost:8080`. To call the API as well, run
 [`../asp-api`](../asp-api) next to it.

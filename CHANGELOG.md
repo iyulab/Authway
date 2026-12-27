@@ -288,6 +288,17 @@
 
 ### Fixed
 
+- **A new development copy starts from the documents alone** — the Quick Start
+  left both UIs without their dependencies, and the setup guide read an
+  invitation's token from a column that does not exist and called the
+  administrator API without its key. It now installs everything, says where the key
+  and the tenant's id come from, and takes a new copy to its first user, a
+  registered application and a sign-in.
+
+- **`start-dev.ps1` and `stop-dev.ps1` stop only Authway's own servers** — starting
+  force-stopped whatever program held port 3000, 3001 or 8080, and stopping left
+  the API running. Another program on one of those ports is now named and left alone.
+
 - **Authway.NET: suspending again finishes a suspension** — when a suspension was
   saved but the account's sessions could not be ended, repeating the call answered
   200 and left them. It ends them now. Audit entries about an account are recorded

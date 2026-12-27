@@ -17,7 +17,7 @@ Authway OAuth 2.0 인증 흐름을 위한 사용자 로그인 인터페이스입
 
 ### 사전 요구사항
 
-- Node.js 18 이상
+- Node.js 22.12 이상
 - npm 또는 yarn
 - Authway 백엔드 API 실행 중 (http://localhost:8080)
 - Ory Hydra 실행 중 (http://localhost:4444)
