@@ -4,6 +4,8 @@
 # 배포 플랫폼 분기:
 #   - AUTH_UI_DEPLOY_PLATFORM=azure     → Azure Static Web Apps (swa CLI)
 #   - AUTH_UI_DEPLOY_PLATFORM=cloudflare → Cloudflare Pages (wrangler)
+#   - 쉼표로 둘 다(cloudflare,azure) → 한 번 빌드해 두 곳에. 호스트를 옮긴 뒤
+#     되돌릴 수 있게 옛 호스트를 같은 판으로 두는 동안 쓴다.
 #   - 미지정 시 기본값: azure (하위 호환)
 # ============================================================
 
@@ -40,27 +42,24 @@ try {
     exit 1
 }
 
-$platform = $envVars['AUTH_UI_DEPLOY_PLATFORM']
-if ([string]::IsNullOrWhiteSpace($platform)) { $platform = 'azure' }
-Write-Host "🧭 Deploy platform: $platform" -ForegroundColor Cyan
+$platforms = @("$($envVars['AUTH_UI_DEPLOY_PLATFORM'])" -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+if ($platforms.Count -eq 0) { $platforms = @('azure') }
+$unknown = @($platforms | Where-Object { $_ -notin 'azure', 'cloudflare' })
+if ($unknown.Count -gt 0) {
+    Write-Host "❌ AUTH_UI_DEPLOY_PLATFORM 에 모르는 값: $($unknown -join ', ')" -ForegroundColor Red
+    exit 1
+}
+Write-Host "🧭 Deploy platform: $($platforms -join ', ')" -ForegroundColor Cyan
 
+$platformKeys = @{
+    cloudflare = @('CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_PAGES_PROJECT_AUTH_UI')
+    azure      = @('AUTH_UI_DEPLOYMENT_TOKEN')
+}
 try {
-    if ($platform -eq 'cloudflare') {
-        Test-DeploySecrets -EnvVars $envVars -RequiredKeys @(
-            'CLOUDFLARE_API_TOKEN',
-            'CLOUDFLARE_ACCOUNT_ID',
-            'CLOUDFLARE_PAGES_PROJECT_AUTH_UI'
-        )
-    } else {
-        Test-DeploySecrets -EnvVars $envVars -RequiredKeys @('AUTH_UI_DEPLOYMENT_TOKEN')
-    }
+    Test-DeploySecrets -EnvVars $envVars -RequiredKeys @($platforms | ForEach-Object { $platformKeys[$_] })
 } catch {
     Write-Host "❌ preflight 실패: $_" -ForegroundColor Red
-    if ($platform -eq 'cloudflare') {
-        Write-Host "   Cloudflare 대시보드 → API Tokens / Account ID 확인" -ForegroundColor Gray
-    } else {
-        Write-Host "   Azure Portal → Static Web App → Manage deployment token" -ForegroundColor Gray
-    }
+    Write-Host "   cloudflare: 대시보드 → API Tokens / Account ID · azure: Portal → Static Web App → Manage deployment token" -ForegroundColor Gray
     exit 1
 }
 
@@ -69,7 +68,7 @@ Write-Host ""
 
 try {
     Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
-    Write-Host "  📦 Auth UI 배포 ($platform)" -ForegroundColor Cyan
+    Write-Host "  📦 Auth UI 배포 ($($platforms -join ', '))" -ForegroundColor Cyan
     Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
     Write-Host ""
 
@@ -92,62 +91,64 @@ VITE_API_URL=$($envVars['API_URL'])
     Write-Host "✓ 빌드 완료" -ForegroundColor Green
     Write-Host ""
 
-    if ($platform -eq 'cloudflare') {
-        $projectName = $envVars['CLOUDFLARE_PAGES_PROJECT_AUTH_UI']
-        Write-Host "☁️  Cloudflare Pages 배포: $projectName" -ForegroundColor Yellow
+    foreach ($platform in $platforms) {
+        if ($platform -eq 'cloudflare') {
+            $projectName = $envVars['CLOUDFLARE_PAGES_PROJECT_AUTH_UI']
+            Write-Host "☁️  Cloudflare Pages 배포: $projectName" -ForegroundColor Yellow
 
-        # 환경변수 주입 (wrangler가 인식)
-        $env:CLOUDFLARE_API_TOKEN = $envVars['CLOUDFLARE_API_TOKEN']
-        $env:CLOUDFLARE_ACCOUNT_ID = $envVars['CLOUDFLARE_ACCOUNT_ID']
+            # 환경변수 주입 (wrangler가 인식)
+            $env:CLOUDFLARE_API_TOKEN = $envVars['CLOUDFLARE_API_TOKEN']
+            $env:CLOUDFLARE_ACCOUNT_ID = $envVars['CLOUDFLARE_ACCOUNT_ID']
 
-        # branch 명: staging=staging, prod=main (production_branch 기준)
-        $branch = if ($Target -eq 'prod') { 'main' } else { 'staging' }
+            # branch 명: staging=staging, prod=main (production_branch 기준)
+            $branch = if ($Target -eq 'prod') { 'main' } else { 'staging' }
 
-        # Wrangler가 git log에서 자동 추출하는 commit-message가 Windows 콘솔
-        # 코드페이지(CP949) 통과 시 UTF-8 검증 실패하는 사례가 있어 명시 주입.
-        $shortHash = (git rev-parse --short HEAD).Trim()
-        $deployStamp = Get-Date -Format "yyyyMMdd-HHmmss"
-        $commitMessage = "$Target deploy $deployStamp ($shortHash)"
+            # Wrangler가 git log에서 자동 추출하는 commit-message가 Windows 콘솔
+            # 코드페이지(CP949) 통과 시 UTF-8 검증 실패하는 사례가 있어 명시 주입.
+            $shortHash = (git rev-parse --short HEAD).Trim()
+            $deployStamp = Get-Date -Format "yyyyMMdd-HHmmss"
+            $commitMessage = "$Target deploy $deployStamp ($shortHash)"
 
-        npx --yes wrangler@latest pages deploy ./dist `
-            --project-name=$projectName `
-            --branch=$branch `
-            --commit-hash=$shortHash `
-            --commit-message="$commitMessage" `
-            --commit-dirty=true
+            npx --yes wrangler@latest pages deploy ./dist `
+                --project-name=$projectName `
+                --branch=$branch `
+                --commit-hash=$shortHash `
+                --commit-message="$commitMessage" `
+                --commit-dirty=true
 
-        if ($LASTEXITCODE -ne 0) { throw "Cloudflare Pages 배포 실패" }
+            if ($LASTEXITCODE -ne 0) { throw "Cloudflare Pages 배포 실패" }
 
-        Write-Host ""
-        Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
-        Write-Host "  ✅ Auth UI 배포 완료! (Cloudflare Pages)" -ForegroundColor Green
-        Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
-        Write-Host ""
-        Write-Host "🌐 URL: https://$projectName.pages.dev" -ForegroundColor Cyan
-        Write-Host "🌐 AUTH_UI_URL: $($envVars['AUTH_UI_URL'])" -ForegroundColor Cyan
-    }
-    else {
-        Write-Host "📍 Static Web App: $($envVars['STATIC_WEB_APP_AUTH_UI'])" -ForegroundColor Gray
-        Write-Host "☁️  Azure Static Web App에 배포 중..." -ForegroundColor Yellow
-        swa deploy ./dist `
-            --env production `
-            --deployment-token $envVars['AUTH_UI_DEPLOYMENT_TOKEN'] `
-            --no-use-keychain
+            Write-Host ""
+            Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
+            Write-Host "  ✅ Auth UI 배포 완료! (Cloudflare Pages)" -ForegroundColor Green
+            Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
+            Write-Host ""
+            Write-Host "🌐 URL: https://$projectName.pages.dev" -ForegroundColor Cyan
+            Write-Host "🌐 AUTH_UI_URL: $($envVars['AUTH_UI_URL'])" -ForegroundColor Cyan
+        }
+        else {
+            Write-Host "📍 Static Web App: $($envVars['STATIC_WEB_APP_AUTH_UI'])" -ForegroundColor Gray
+            Write-Host "☁️  Azure Static Web App에 배포 중..." -ForegroundColor Yellow
+            swa deploy ./dist `
+                --env production `
+                --deployment-token $envVars['AUTH_UI_DEPLOYMENT_TOKEN'] `
+                --no-use-keychain
 
-        if ($LASTEXITCODE -ne 0) { throw "Azure Static Web Apps 배포 실패" }
+            if ($LASTEXITCODE -ne 0) { throw "Azure Static Web Apps 배포 실패" }
 
-        Write-Host ""
-        Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
-        Write-Host "  ✅ Auth UI 배포 완료! (Azure SWA)" -ForegroundColor Green
-        Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
-        Write-Host ""
-        Write-Host "🌐 URL: $($envVars['AUTH_UI_URL'])" -ForegroundColor Cyan
+            Write-Host ""
+            Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
+            Write-Host "  ✅ Auth UI 배포 완료! (Azure SWA)" -ForegroundColor Green
+            Write-Host "═══════════════════════════════════════════" -ForegroundColor Green
+            Write-Host ""
+            Write-Host "🌐 URL: $($envVars['AUTH_UI_URL'])" -ForegroundColor Cyan
 
-        $tempZipFiles = Get-ChildItem -Path $AuthUIPath -Filter "*-app.zip" -ErrorAction SilentlyContinue
-        if ($tempZipFiles) {
-            Write-Host "🧹 임시 파일 정리 중..." -ForegroundColor Yellow
-            $tempZipFiles | Remove-Item -Force
-            Write-Host "✓ $($tempZipFiles.Count)개 임시 파일 삭제됨" -ForegroundColor Green
+            $tempZipFiles = Get-ChildItem -Path $AuthUIPath -Filter "*-app.zip" -ErrorAction SilentlyContinue
+            if ($tempZipFiles) {
+                Write-Host "🧹 임시 파일 정리 중..." -ForegroundColor Yellow
+                $tempZipFiles | Remove-Item -Force
+                Write-Host "✓ $($tempZipFiles.Count)개 임시 파일 삭제됨" -ForegroundColor Green
+            }
         }
     }
 

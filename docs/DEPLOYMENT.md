@@ -33,7 +33,9 @@ Complete guide for deploying Authway to production environments.
 Internet → Azure Front Door → Container Apps Environment
   ├─ Hydra (OAuth Server)
   ├─ Central API (Public — admin API and the login screens' backend)
-  └─ Static Web Apps (Admin Dashboard, Auth UI)
+  └─ Static Web Apps (Admin Dashboard)
+
+Internet → Cloudflare Pages (Auth UI)
 
 PostgreSQL ← Container Apps
 ```
@@ -203,21 +205,35 @@ The central API is the login screens' backend too, so it takes external
 traffic: the authorization server sends browsers to its `/login`, `/consent`
 and `/logout`, which hand the login UI a flow id.
 
-### 4. Deploy Static Web Apps
+### 4. Deploy the screens
+
+Both are static sites and run on Azure Static Web Apps or Cloudflare Pages;
+`ADMIN_DEPLOY_PLATFORM` and `AUTH_UI_DEPLOY_PLATFORM` in the environment's
+`.env` say which (`azure` or `cloudflare`).
 
 ```bash
-# Admin Dashboard
+# Admin Dashboard — Azure Static Web Apps
 az staticwebapp create \
   --name authway-admin \
   --resource-group authway \
   --location koreacentral
 
-# Auth UI
-az staticwebapp create \
-  --name authway-auth-ui \
-  --resource-group authway \
-  --location koreacentral
+# Auth UI — Cloudflare Pages
+npx wrangler pages project create authway-auth-ui --production-branch main
 ```
+
+**Moving a sign-in host from one to the other.** `AUTH_UI_DEPLOY_PLATFORM`
+takes both (`cloudflare,azure`): one build goes to each, so the DNS record can
+go back at any time.
+
+1. Deploy to both, and compare them:
+   `node scripts/deploy/verify/compare-static-hosts.mjs <old host> <new host>`.
+2. Add the host name to the Pages project. It stays `pending` until the DNS
+   record names the project, and Pages does not serve a pending host. To leave
+   no gap, put a Worker route on `<host>/*` that fetches the
+   same path from `<project>.pages.dev`, then change the record.
+3. When the host is `active`, remove the route and compare again.
+4. Keep deploying to both until going back is no longer wanted.
 
 The landing page (apex domain marketing site) is **not** an Azure Static Web
 App — see the Cloudflare Pages subsection below.
