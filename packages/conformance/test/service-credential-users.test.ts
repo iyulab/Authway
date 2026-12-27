@@ -111,6 +111,10 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('a service credential 
     expect(((await suspended.json()) as { user: User }).user.active).toBe(false)
     const back = await as(support, `/api/v1/users/${sub}`, { method: 'PUT', body: JSON.stringify({ active: true }) })
     expect(back.status).toBe(200)
+    const ended = await as(support, `/api/v1/users/${sub}/sessions`, { method: 'DELETE' })
+    await conform('DELETE', '/api/v1/users/{id}/sessions', ended.clone())
+    expect(ended.status).toBe(204)
+    expect((await as(readOnly, `/api/v1/users/${sub}/sessions`, { method: 'DELETE' })).status).toBe(403)
 
     // An entry is written just after the change it records.
     let actions: string[] = []

@@ -123,6 +123,15 @@ describe('the people page', { timeout: 60_000 }, () => {
     await signIn(app, bo)
   })
 
+  it('ends the sessions of a person, who signs in again at once', async () => {
+    const before = await provider.login(app, bo, { scopes: ['openid', 'offline_access'] })
+    if (before.kind !== 'code') throw new Error('signing in failed')
+    expect((await call('DELETE', `/${boSub}/sessions`)).status).toBe(204)
+    expect((await provider.refresh(app, before.tokens.refresh_token!)).status).toBe(400)
+    expect((await provider.login(app, bo)).kind).toBe('code')
+    expect((await call('DELETE', `/${crypto.randomUUID()}/sessions`)).status).toBe(404)
+  })
+
   it('mails a password reset the manager never sees', async () => {
     const sent = await call('POST', `/${boSub}/password-reset`)
     expect(sent.status).toBe(202)

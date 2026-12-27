@@ -70,6 +70,45 @@ describe('suspending a user', () => {
   })
 })
 
+// Someone else may be signed in to the account: its sessions end, and nothing
+// else about it changes.
+describe('ending the sessions of a user', () => {
+  let client: TestClient
+  let sub: string | undefined
+  afterAll(async () => {
+    if (sub) await provider.deleteUser(sub)
+    if (client) await provider.deleteClient(client)
+  })
+
+  it('ends them all, and lets the account sign in again at once', async () => {
+    client = await provider.createPublicClient({ scopes: WITH_REFRESH })
+    const user = await provider.inviteAndAccept()
+    const before = await provider.login(client, user, { scopes: WITH_REFRESH })
+    if (before.kind !== 'code') throw new Error(`Signing in failed: ${JSON.stringify(before)}`)
+    sub = before.sub
+    const end = async (id: string): Promise<Response> => {
+      const res = await provider.admin(`/api/v1/users/${id}/sessions`, { method: 'DELETE' })
+      await conform('DELETE', '/api/v1/users/{id}/sessions', res.clone())
+      return res
+    }
+
+    expect((await end(sub)).status).toBe(204)
+    expect((await provider.refresh(client, before.tokens.refresh_token!)).status).toBe(400)
+    expect((await provider.userinfo(before.tokens.access_token)).status).toBe(401)
+
+    let recorded = 0
+    for (let i = 0; i < 40 && recorded === 0; i++) {
+      const res = await provider.admin(`/api/v1/audit/logs?action=user.sessions_ended&resource_id=${sub}&limit=5`)
+      recorded = ((await res.json()) as { logs: unknown[] }).logs.length
+      if (recorded === 0) await new Promise((r) => setTimeout(r, 250))
+    }
+    expect(recorded).toBe(1)
+
+    expect((await provider.login(client, user)).kind).toBe('code')
+    expect((await end(crypto.randomUUID())).status).toBe(404)
+  })
+})
+
 // An access token issued before the suspension is refused by everything that
 // asks the provider about it — Authway's own endpoints, userinfo and
 // introspection — whichever form it was issued in. Only a resource server

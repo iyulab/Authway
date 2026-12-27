@@ -65,6 +65,7 @@ func (h *PeopleHandler) RegisterRoutes(v1 fiber.Router, signedIn, sendLimit fibe
 	people.Put("/:id", h.Update)
 	people.Delete("/:id", h.Delete)
 	people.Post("/:id/password-reset", h.SendPasswordReset)
+	people.Delete("/:id/sessions", h.EndSessions)
 }
 
 // managerLocal is the fiber.Ctx local that holds the manager's account.

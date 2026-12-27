@@ -156,6 +156,9 @@ export const usersApi = {
 
   delete: (id: string) => send('delete', '/api/v1/users/{id}', { path: { id } }),
 
+  /** Ends every session of the account, which may sign in again at once. */
+  endSessions: (id: string) => send('delete', '/api/v1/users/{id}/sessions', { path: { id } }),
+
   /** Turns off a second factor its owner has lost; the account's sessions end. */
   resetSecondFactor: (id: string) => send('delete', '/api/v1/users/{id}/mfa', { path: { id } }),
 

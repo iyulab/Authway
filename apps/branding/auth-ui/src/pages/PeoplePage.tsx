@@ -32,7 +32,7 @@ interface Organization {
 }
 
 /** An act that asks first, by what the dialog says. */
-type Question = { act: 'suspend' | 'name' | 'unname' | 'delete' | 'refuse'; person: Person }
+type Question = { act: 'suspend' | 'endSessions' | 'name' | 'unname' | 'delete' | 'refuse'; person: Person }
 
 const PAGE = 50
 const TABS = ['all', 'active', 'waiting', 'invited', 'suspended'] as const
@@ -201,6 +201,10 @@ const PeoplePage: React.FC = () => {
     const { act: what, person } = question!
     if (what === 'refuse') {
       if (await act('POST', `/signup-requests/${person.id}/refuse`)) setQuestion(null)
+      return
+    }
+    if (what === 'endSessions') {
+      if (await act('DELETE', `/${person.id}/sessions`)) setQuestion(null)
       return
     }
     const change = { suspend: { active: false }, name: { people_manager: true }, unname: { people_manager: false }, delete: undefined }[what]
@@ -394,6 +398,12 @@ const PeoplePage: React.FC = () => {
                         </Item>
                       )}
                       {mails && p.state === 'active' && <Item onClick={() => void act('POST', `/${p.id}/password-reset`)}>{t('people:reset')}</Item>}
+                      {/* Their own are on the account screen. */}
+                      {p.state === 'active' && p.id !== organization.me && (
+                        <Item note={t('people:endSessionsNote')} onClick={() => ask('endSessions', p)}>
+                          {t('people:endSessions')}
+                        </Item>
+                      )}
                       {p.state === 'active' && !p.people_manager && <Item onClick={() => ask('name', p)}>{t('people:name')}</Item>}
                       {p.state === 'active' && p.people_manager && (
                         <Item disabled={p.last_people_manager} note={p.last_people_manager ? t('people:last') : undefined} onClick={() => ask('unname', p)}>

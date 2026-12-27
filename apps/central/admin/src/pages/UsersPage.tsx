@@ -10,6 +10,7 @@ import {
   CheckCircleIcon,
   XCircleIcon,
   BuildingOfficeIcon,
+  ArrowRightStartOnRectangleIcon,
   NoSymbolIcon,
   ArrowPathIcon,
   UserGroupIcon,
@@ -47,6 +48,7 @@ const UsersPage: React.FC = () => {
   const [showEditModal, setShowEditModal] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showSuspendConfirm, setShowSuspendConfirm] = useState(false)
+  const [showSessionsConfirm, setShowSessionsConfirm] = useState(false)
   const [showManagerConfirm, setShowManagerConfirm] = useState(false)
   const [showFactorConfirm, setShowFactorConfirm] = useState(false)
   const [showAddress, setShowAddress] = useState(false)
@@ -98,6 +100,19 @@ const UsersPage: React.FC = () => {
     },
     onError: (error: unknown) => {
       toast.error(apiErrorMessage(error, 'users:toast.suspensionFailed'))
+    },
+  })
+
+  // For an account someone else may be signed in to: it signs in again at once.
+  const sessionsMutation = useMutation({
+    mutationFn: (id: string) => usersApi.endSessions(id),
+    onSuccess: () => {
+      setShowSessionsConfirm(false)
+      setSelectedUser(null)
+      toast.success(t('toast.sessionsEnded'))
+    },
+    onError: (error: unknown) => {
+      toast.error(apiErrorMessage(error, 'users:toast.sessionsFailed'))
     },
   })
 
@@ -392,6 +407,19 @@ const UsersPage: React.FC = () => {
                             <DevicePhoneMobileIcon className="h-5 w-5" />
                           </button>
                         )}
+                        {user.active && (
+                          <button
+                            onClick={() => {
+                              setSelectedUser(user)
+                              setShowSessionsConfirm(true)
+                            }}
+                            className="text-amber-600 hover:text-amber-900"
+                            title={t('action.endSessions')}
+                            aria-label={t('action.endSessionsLabel', { email: user.email })}
+                          >
+                            <ArrowRightStartOnRectangleIcon className="h-5 w-5" />
+                          </button>
+                        )}
                         {user.active ? (
                           <button
                             onClick={() => {
@@ -489,6 +517,21 @@ const UsersPage: React.FC = () => {
         confirmText={t('suspendConfirm.confirm')}
         variant="danger"
         isLoading={activeMutation.isPending}
+      />
+
+      {/* Sign Out Everywhere Confirmation */}
+      <ConfirmDialog
+        isOpen={showSessionsConfirm}
+        onClose={() => {
+          setShowSessionsConfirm(false)
+          setSelectedUser(null)
+        }}
+        onConfirm={() => selectedUser && sessionsMutation.mutate(selectedUser.id)}
+        title={t('sessionsConfirm.title')}
+        message={t('sessionsConfirm.message', { email: selectedUser?.email })}
+        confirmText={t('sessionsConfirm.confirm')}
+        variant="danger"
+        isLoading={sessionsMutation.isPending}
       />
 
       {/* People Manager Confirmation */}

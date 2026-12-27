@@ -2,6 +2,14 @@
 
 ### Added
 
+- **An administrator signs an account out everywhere** — when someone else might
+  be signed in to an account, the only way to end that was to suspend it, which
+  shut its owner out too. The console's user list and the people page now end every
+  session of an account and leave the rest as it is. New:
+  `DELETE /api/v1/users/{id}/sessions` (also for a service credential with
+  `admin.users:write`) and `DELETE /api/v1/people/{id}/sessions`; the audit log
+  records `user.sessions_ended`. Authway.NET has both.
+
 - **People change the address of their account** — a person whose address changed
   had to be invited again, as someone new to every application. With the tenant's
   new setting `email_change` on (it is off by default; the console's settings have

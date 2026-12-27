@@ -41,19 +41,22 @@ const (
 	ActionUserMFAFailed            AuditAction = "user.mfa_failed"
 	// ActionUserEmailVerified is an account's address proved. Its details have
 	// DetailEarlierWaysRemoved when that removed ways in added before.
-	ActionUserEmailVerified             AuditAction = "user.email_verified"
+	ActionUserEmailVerified AuditAction = "user.email_verified"
 	// The address of an account: a change begun, made, and undone by the
 	// mailbox of the old address, or a proposed one withdrawn. The details have
 	// both as from and to.
-	ActionUserEmailChangeStarted        AuditAction = "user.email_change_started"
-	ActionUserEmailChangeWithdrawn      AuditAction = "user.email_change_withdrawn"
-	ActionUserEmailChanged              AuditAction = "user.email_changed"
-	ActionUserEmailChangeUndone         AuditAction = "user.email_change_undone"
+	ActionUserEmailChangeStarted   AuditAction = "user.email_change_started"
+	ActionUserEmailChangeWithdrawn AuditAction = "user.email_change_withdrawn"
+	ActionUserEmailChanged         AuditAction = "user.email_changed"
+	ActionUserEmailChangeUndone    AuditAction = "user.email_change_undone"
 	// ActionUserAddressReleased is an address held after a change made free by
 	// an administrator.
-	ActionUserAddressReleased           AuditAction = "user.address_released"
-	ActionUserClaimsUpdated             AuditAction = "user.claims_updated"
-	ActionUserTermsAccepted             AuditAction = "user.terms_accepted"
+	ActionUserAddressReleased AuditAction = "user.address_released"
+	ActionUserClaimsUpdated   AuditAction = "user.claims_updated"
+	ActionUserTermsAccepted   AuditAction = "user.terms_accepted"
+	// ActionUserSessionsEnded is every session of an account ended by an
+	// administrator or a people manager, and nothing else about it.
+	ActionUserSessionsEnded             AuditAction = "user.sessions_ended"
 	ActionUserSuspended                 AuditAction = "user.suspended"
 	ActionUserReactivated               AuditAction = "user.reactivated"
 	ActionInvitationCreated             AuditAction = "invitation.created"
@@ -155,6 +158,7 @@ var Actions = []struct {
 	{ActionUserAddressReleased, "Held address of the account made free by an administrator"},
 	{ActionUserClaimsUpdated, "Claims stored for the user set or removed"},
 	{ActionUserTermsAccepted, "User accepted the documents of the tenant at sign-in"},
+	{ActionUserSessionsEnded, "Every session of a user ended by an administrator"},
 	{ActionUserSuspended, "User account suspended by an administrator"},
 	{ActionUserReactivated, "User account suspension lifted by an administrator"},
 	{ActionInvitationCreated, "Invitation sent"},

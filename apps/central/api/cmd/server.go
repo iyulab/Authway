@@ -792,6 +792,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Post("/users/:id/email-change", adminAuth, emailChangeHandler.StartForAccount)
 	v1.Delete("/users/:id/email-change", adminAuth, emailChangeHandler.WithdrawForAccount)
 	v1.Delete("/users/:id/held-addresses/:held", adminAuth, emailChangeHandler.ReleaseForAccount)
+	// Who may suspend an account may do the lesser thing.
+	accountSessions := &handler.AccountSessionsHandler{Users: userService, Sessions: hydraClient, Audit: newFeatureServices.AuditService, Logger: zapLogger}
+	v1.Delete("/users/:id/sessions", usersWriteAuth, agentAccountsAuth("id"), accountSessions.End)
 	v1.Post("/users/search", usersReadAuth, userHandler.Search)
 	v1.Get("/users/:id", accountsReadAuth, agentAccountsAuth("id"), userHandler.Get)
 	v1.Put("/users/:id", usersWriteAuth, agentAccountsAuth("id"), userHandler.Update)

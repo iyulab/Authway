@@ -1224,6 +1224,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/{id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End every session of a person
+         * @description As `DELETE /api/v1/users/{id}/sessions`: the person signs in again
+         *     everywhere, and may at once.
+         */
+        delete: operations["endPersonSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/{id}/password-reset": {
         parameters: {
             query?: never;
@@ -3537,6 +3560,38 @@ export interface paths {
          *     no second factor. Offered when capabilities.mfa is not empty.
          */
         delete: operations["resetSecondFactor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End every session of an account
+         * @description For an account someone else may be signed in to. As when its person
+         *     signs out everywhere: refresh tokens stop working, access tokens are
+         *     refused as after a suspension, applications registered for back-channel
+         *     logout are told, and a sign-in on its way starts over. The account may
+         *     sign in again at once, by every way it has: whoever knows its password
+         *     does too, until it is changed. An account without a session answers the
+         *     same. Recorded in the audit log as `user.sessions_ended`. When the
+         *     sessions cannot be ended the answer is `502 upstream_unavailable`; ask
+         *     again. A provider may also accept a credential scoped to the user's
+         *     tenant (scope admin.users:write); such a caller does not find users of
+         *     other tenants (404).
+         */
+        delete: operations["endAccountSessions"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7160,6 +7215,30 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    endPersonSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     sendPersonPasswordReset: {
@@ -11515,6 +11594,30 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    endAccountSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             502: components["responses"]["Error"];
         };
     };

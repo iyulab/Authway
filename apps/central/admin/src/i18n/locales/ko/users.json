@@ -41,6 +41,8 @@
     "willAppear": "사용자가 가입하면 여기에 표시됩니다"
   },
   "action": {
+    "endSessions": "모든 기기에서 로그아웃",
+    "endSessionsLabel": "{{email}} 을(를) 모든 기기에서 로그아웃",
     "turnOffFactor": "2단계 인증 끄기",
     "turnOffFactorLabel": "{{email}} 의 2단계 인증 끄기",
     "edit": "수정",
@@ -101,6 +103,11 @@
       "address_undoable": "이 주소의 메일함에서 아직 변경을 되돌릴 수 있습니다."
     }
   },
+  "sessionsConfirm": {
+    "title": "모든 기기에서 로그아웃",
+    "message": "\"{{email}}\" 을(를) 모든 기기에서 로그아웃할까요? 다른 사람이 이 계정에 들어온 것 같을 때 씁니다. 지금 로그인된 곳이 모두 끝나고, 계정은 그대로라 바로 다시 로그인할 수 있습니다. 비밀번호를 아는 사람도 다시 들어올 수 있으니, 비밀번호가 알려졌다면 비밀번호도 바꾸게 하세요.",
+    "confirm": "로그아웃"
+  },
   "suspendConfirm": {
     "title": "사용자 정지",
     "message": "\"{{email}}\" 을(를) 정지할까요? 세션이 지금 끝나고 정지를 해제하기 전까지 로그인할 수 없습니다. 계정은 그대로 남습니다.",
@@ -112,6 +119,8 @@
     "confirm": "삭제"
   },
   "toast": {
+    "sessionsEnded": "모든 기기에서 로그아웃했습니다",
+    "sessionsFailed": "로그아웃하지 못했습니다",
     "factorTurnedOff": "2단계 인증을 껐습니다 — 세션이 끝났습니다",
     "factorFailed": "2단계 인증을 끄지 못했습니다",
     "updated": "사용자를 수정했습니다",

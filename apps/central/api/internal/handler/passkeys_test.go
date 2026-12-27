@@ -295,11 +295,14 @@ func (f *failingSessions) RevokeUserSessions(string) error {
 	return errors.New("unreachable")
 }
 
-type endedSessions struct{ ended []string }
+type endedSessions struct {
+	ended []string
+	err   error
+}
 
 func (e *endedSessions) RevokeUserSessions(subject string) error {
 	e.ended = append(e.ended, subject)
-	return nil
+	return e.err
 }
 
 // adminPasskeyApp mounts the administrator's passkey endpoints as the server

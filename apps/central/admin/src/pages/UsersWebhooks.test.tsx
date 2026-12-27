@@ -74,6 +74,23 @@ describe('users', () => {
     expect(update).toHaveBeenCalledWith('u2', { active: true })
   })
 
+  it('signs an account out everywhere after asking', async () => {
+    const user = userEvent.setup()
+    const account = { tenant_id: 't1', name: '', email_verified: true, active: true, connections: [], created_at: '', updated_at: '' }
+    vi.spyOn(usersApi, 'list').mockResolvedValue(
+      answer({ users: [{ ...account, id: 'u1', email: 'a@example.com' }, { ...account, id: 'u2', email: 's@example.com', active: false }], total: 2, limit: 10, offset: 0 }),
+    )
+    const end = vi.spyOn(usersApi, 'endSessions').mockResolvedValue(answer(''))
+    render(<UsersPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Sign a@example.com out everywhere' }))
+    // Suspending ended the other's.
+    expect(screen.queryByRole('button', { name: 'Sign s@example.com out everywhere' })).not.toBeInTheDocument()
+    expect(end).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(end).toHaveBeenCalledWith('u1')
+  })
+
   it('turns off a lost second factor after asking, and offers it only where there is one', async () => {
     const user = userEvent.setup()
     const account = { tenant_id: 't1', name: '', email_verified: true, active: true, connections: [], created_at: '', updated_at: '' }

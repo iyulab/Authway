@@ -41,6 +41,8 @@
     "willAppear": "Users will appear here when they register"
   },
   "action": {
+    "endSessions": "Sign out everywhere",
+    "endSessionsLabel": "Sign {{email}} out everywhere",
     "turnOffFactor": "Turn off two-step verification",
     "turnOffFactorLabel": "Turn off two-step verification of {{email}}",
     "edit": "Edit",
@@ -101,6 +103,11 @@
       "address_undoable": "The mailbox of this address can still undo the change."
     }
   },
+  "sessionsConfirm": {
+    "title": "Sign out everywhere",
+    "message": "Sign \"{{email}}\" out everywhere? For when someone else may be signed in to this account. Every place it is signed in now ends; the account stays as it is and can sign in again at once. So can anyone who knows its password: if it got out, have it changed too.",
+    "confirm": "Sign out"
+  },
   "suspendConfirm": {
     "title": "Suspend User",
     "message": "Suspend “{{email}}”? Their sessions end now and they cannot sign in until the suspension is lifted. The account is kept.",
@@ -112,6 +119,8 @@
     "confirm": "Delete"
   },
   "toast": {
+    "sessionsEnded": "Signed out everywhere",
+    "sessionsFailed": "The sessions could not be ended",
     "factorTurnedOff": "Two-step verification is off — the sessions have ended",
     "factorFailed": "Failed to turn off two-step verification",
     "updated": "User updated successfully",

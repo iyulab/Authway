@@ -208,6 +208,22 @@ describe('PeoplePage', () => {
     expect(screen.queryByRole('menuitem', { name: /password reset/ })).not.toBeInTheDocument()
   })
 
+  it('signs a person out everywhere after asking, but not whoever is asking or cannot sign in', async () => {
+    answers('delete', '/ann/sessions', () => new HttpResponse(null, { status: 204 }))
+    render(<PeoplePage />)
+    for (const who of ['Mina', 'bo@example.com']) {
+      await user.click(within(await row(who)).getByRole('button', { name: /^Manage/ }))
+      expect(screen.queryByRole('menuitem', { name: /^Sign out everywhere/ })).not.toBeInTheDocument()
+      await user.keyboard('{Escape}')
+    }
+    await choose('Ann', 'Sign out everywhere')
+    expect(screen.getByRole('dialog')).toHaveTextContent('can sign in again at once')
+    expect(sent).toEqual([])
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out everywhere' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent).toEqual([{ method: 'DELETE', path: '/ann/sessions', body: undefined }])
+  })
+
   it('suspends only after asking, and lifts, resets and cancels at once', async () => {
     answers('put', '/:id', () => HttpResponse.json({}))
     answers('post', '/:id/password-reset', () => HttpResponse.json({}))

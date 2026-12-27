@@ -35,6 +35,8 @@
   "reset": "Send a password reset email",
   "name": "Make a manager",
   "unname": "Remove as manager",
+  "endSessions": "Sign out everywhere",
+  "endSessionsNote": "They can sign in again at once",
   "suspend": "Suspend",
   "suspendNote": "Blocks signing in and ends current sessions",
   "approve": "Approve",
@@ -57,6 +59,10 @@
     "delete": {
       "title": "Delete the account of {{name}}?",
       "body": "This cannot be undone. To block someone for a while, suspend them."
+    },
+    "endSessions": {
+      "title": "Sign {{name}} out everywhere?",
+      "body": "For when someone else may be signed in to this account. Every place it is signed in now ends, and the person can sign in again at once. So can anyone who knows the password: if it got out, it has to be changed too."
     },
     "suspend": {
       "title": "Suspend {{name}}?",

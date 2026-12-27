@@ -49,6 +49,7 @@ a parameter; an id of another tenant is not found.
 | List | Accounts of people, pending invitations and people who asked for an account in one list: name, address, state, last sign-in. Searched and paged by the server. Accounts programs operate are left out |
 | Invite | An address, and an application when the tenant has more than one. The tenant's allowed domains hold. Resend, cancel |
 | Approve, refuse | Someone who [asked for an account](sign-up-approval.md). Approving is inviting. The buttons are on the row, as it is what the person came for; refusing asks first |
+| Sign out everywhere | Ends the sessions and nothing else, for an account someone else may be signed in to. Asks first and says that whoever knows the password can come back. A manager's own sessions are on the account screen |
 | Suspend, lift | Suspending ends the sessions at once |
 | Delete | As an administrator's deletion. Needs a recent sign-in |
 | Send a password reset | Mails the person. The manager never sees the link |
@@ -68,8 +69,8 @@ there. The account made from such a link keeps its address unproved
 
 - [ ] Nobody else yet, loading, could not load, 340 people, and not a manager
       each look as in the mock-up.
-- [ ] Inviting, resending, cancelling, suspending, lifting, deleting, sending a
-      reset, naming and removing a manager each work from the row's menu, and the
+- [ ] Inviting, resending, cancelling, signing out everywhere, suspending,
+      lifting, deleting, sending a reset, naming and removing a manager each work from the row's menu, and the
       ones that take something away ask first.
 - [ ] The last manager's row says why its acts are off.
 - [ ] With one application none is asked for; with two one is chosen.

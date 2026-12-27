@@ -112,6 +112,16 @@ no password reset, sign-in link or verification mail; those requests answer as
 they do for an address with no account. A reset link sent before the suspension
 is refused with `403 account_suspended` and leaves the password as it was.
 
+When someone else may be signed in to an account, an administrator can **end its
+sessions** and leave the account as it is (`DELETE /api/v1/users/{id}/sessions`,
+`204`; the console's user list and [the people page](#the-people-page) offer it
+as «Sign out everywhere»). Everything a suspension ends has ended, a sign-in on
+its way starts over, and the person can sign in again at once. So can whoever
+knows the password: when it got out, have it changed as well. What a client may
+do while the person is away ([delegation](delegation.md)) is not a session and
+goes on until it is revoked. `502 upstream_unavailable` means the sessions may
+still be open: ask again.
+
 ---
 
 ## 3. Two-factor authentication
@@ -559,7 +569,7 @@ the tenant.
 ## The people page
 
 A page for the person in a company who looks after its people: they invite,
-suspend and delete the tenant's other people, send a password reset, and choose
+suspend and delete the tenant's other people, sign them out everywhere, send a password reset, and choose
 who else may. Link to it from your application:
 
 ```

@@ -1650,6 +1650,24 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
+  /api/v1/people/{id}/sessions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [account]
+      operationId: endPersonSessions
+      summary: End every session of a person
+      description: |
+        As `DELETE /api/v1/users/{id}/sessions`: the person signs in again
+        everywhere, and may at once.
+      security: [{ userToken: [] }]
+      responses:
+        '204': { description: Ended }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
   /api/v1/people/{id}/password-reset:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -5605,6 +5623,33 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/{id}/sessions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [admin]
+      operationId: endAccountSessions
+      summary: End every session of an account
+      description: |
+        For an account someone else may be signed in to. As when its person
+        signs out everywhere: refresh tokens stop working, access tokens are
+        refused as after a suspension, applications registered for back-channel
+        logout are told, and a sign-in on its way starts over. The account may
+        sign in again at once, by every way it has: whoever knows its password
+        does too, until it is changed. An account without a session answers the
+        same. Recorded in the audit log as `user.sessions_ended`. When the
+        sessions cannot be ended the answer is `502 upstream_unavailable`; ask
+        again. A provider may also accept a credential scoped to the user's
+        tenant (scope admin.users:write); such a caller does not find users of
+        other tenants (404).
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: Ended }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/{id}/email-change:
