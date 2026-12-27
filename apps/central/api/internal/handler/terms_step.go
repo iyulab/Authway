@@ -299,7 +299,7 @@ func (h *AuthHandler) AcceptTerms(c *fiber.Ctx) error {
 	}
 	h.flows.owing.Delete(req.TermsChallenge)
 	h.logUserAudit(c, u, audit.ActionUserTermsAccepted, map[string]any{
-		"challenge": flow, "client_id": clientID, "accepted": req.Accepted,
+		"client_id": clientID, "accepted": req.Accepted,
 	})
 
 	method := pending.method()

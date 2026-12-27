@@ -72,12 +72,12 @@ func (m signInMethod) followedBy(second string, amr ...string) signInMethod {
 }
 
 // details is what the audit log records about a completed sign-in by m: the
-// same fields whichever handler finished it.
-func (m signInMethod) details(flow string, keepSignedIn bool) map[string]any {
+// same fields whichever handler finished it. The flow id is not among them: it
+// identifies a sign-in in progress, and the log is kept and read.
+func (m signInMethod) details(keepSignedIn bool) map[string]any {
 	d := map[string]any{
-		"challenge": flow,
-		"remember":  keepSignedIn,
-		"method":    m.audit,
+		"remember": keepSignedIn,
+		"method":   m.audit,
 	}
 	if m.provider != "" {
 		d["provider"] = m.provider

@@ -233,6 +233,11 @@
 
 ### Security
 
+- **The audit log no longer holds sign-in flow ids** — completed sign-ins, consents
+  and accepted terms were recorded with the id of the flow they finished. The log
+  is kept for long and read by many; what identifies a sign-in in progress has no
+  place in it.
+
 - **Another site cannot show the sign-in, consent or console screens in a
   frame** — the static hosts served them without saying so, and a page that lays
   its own over a framed consent screen can have a person approve what they do

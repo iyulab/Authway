@@ -81,7 +81,7 @@ func NewSocialHandlerWithAllProviders(
 
 // logSocialLogin records a sign-in completed on the provider's word alone,
 // with the fields every completed sign-in records (signInMethod.details).
-func (s *SocialHandler) logSocialLogin(c *fiber.Ctx, u *user.User, method signInMethod, flow, clientID string) {
+func (s *SocialHandler) logSocialLogin(c *fiber.Ctx, u *user.User, method signInMethod, clientID string) {
 	if s.auditService == nil || u == nil {
 		return
 	}
@@ -89,7 +89,7 @@ func (s *SocialHandler) logSocialLogin(c *fiber.Ctx, u *user.User, method signIn
 	entry.ActorID = &u.ID
 	entry.ActorEmail = u.Email
 	entry.ActorType = "user"
-	for k, v := range method.details(flow, false) {
+	for k, v := range method.details(false) {
 		entry.Details[k] = v
 	}
 	entry.Details["client_id"] = clientID
@@ -461,7 +461,7 @@ func (s *SocialHandler) finishSignIn(c *fiber.Ctx, provider, clientID, flow stri
 
 	s.logger.Info("Social sign-in successful",
 		zap.String("user_id", u.ID.String()), zap.String("provider", provider))
-	s.logSocialLogin(c, u, method, flow, clientID)
+	s.logSocialLogin(c, u, method, clientID)
 	// See Other: a provider that answers by form post (Apple) is followed with
 	// a GET, as every other one is. The authorization server's cookies are
 	// SameSite=Lax, which a top-level GET carries.

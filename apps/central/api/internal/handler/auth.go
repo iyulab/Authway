@@ -337,7 +337,7 @@ func (h *AuthHandler) firstFactorPassed(c *fiber.Ctx, flow string, u *user.User,
 func (h *AuthHandler) signedIn(c *fiber.Ctx, flow string, u *user.User, method signInMethod, keepSignedIn bool, redirectTo string, replayed bool, standing string) error {
 	middleware.ResetRateLimitOnSuccess(c)
 	if !replayed {
-		h.logUserAudit(c, u, audit.ActionUserLogin, method.details(flow, keepSignedIn))
+		h.logUserAudit(c, u, audit.ActionUserLogin, method.details(keepSignedIn))
 		if offer := h.hostPasskeyOffer(c, flow, u, method, redirectTo, standing); offer != "" {
 			return c.JSON(fiber.Map{
 				"next":          nextPasskeyOffer,
@@ -796,7 +796,6 @@ func (h *AuthHandler) AcceptConsent(c *fiber.Ctx) error {
 		zap.String("user_id", user.ID.String()))
 
 	h.logUserAudit(c, user, audit.ActionConsentGranted, map[string]any{
-		"challenge":   challenge,
 		"grant_scope": req.GrantScope,
 		"audience":    audience,
 		"client_id":   consentReq.Client.ClientID,
@@ -830,8 +829,7 @@ func (h *AuthHandler) RejectConsent(c *fiber.Ctx) error {
 
 	if rejectingUser != nil {
 		h.logUserAudit(c, rejectingUser, audit.ActionConsentRevoked, map[string]any{
-			"challenge": challenge,
-			"reason":    "user_denied",
+			"reason": "user_denied",
 		})
 	}
 
