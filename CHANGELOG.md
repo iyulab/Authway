@@ -26,6 +26,11 @@
   /api/v1/users/email-change` answers `proposed` too. Migration 078 adds the table
   `proposed_addresses`.
 
+- **Authway.NET changes addresses too** — both of the above, with the same API,
+  setting and mails, where the installation sends mail
+  (`capabilities.email_change`). The change ends every session, the one that made
+  it as well. The server adds its two tables when it starts.
+
 - **One browser, signed in to several tenants** — signing in to an application of
   one tenant ended the session of another, so a person going back and forth
   signed in at every turn, whatever session length the tenants set. A browser now
