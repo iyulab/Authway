@@ -100,7 +100,10 @@ one answer whatever the reason, so the answer does not tell who has an account.
   credential is a failure like any other.
 - A sign-in only opens the tenant the client belongs to; a person with accounts in
   two tenants has two accounts.
-- A browser's session belongs to one tenant. Where it belongs to another tenant
+- A session belongs to one tenant. Where the deployment stands in front of the
+  authorization server a browser holds one for each
+  ([tenant-sessions.md](tenant-sessions.md)); elsewhere it holds one, and signing
+  in to another tenant replaces it. Where the session belongs to another tenant
   than the client's, it is of no use: an application that asked for no prompt is
   told `login_required`, and for anyone else the authorization request starts
   again with `prompt=login` before a screen opens. The authorization server

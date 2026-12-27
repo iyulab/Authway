@@ -1,4 +1,18 @@
 /**
+ * The issuer's browser endpoints a deployment may route to its API, and where
+ * (CONFORMANCE_EDGE_API). The suite then plays the routing, as an edge in front
+ * of the issuer does: the browser asks the issuer's address and keeps its
+ * cookies for it, and the API answers.
+ */
+const ROUTED = new Set(['/oauth2/auth', '/oauth2/device/verify', '/oauth2/sessions/logout'])
+
+function routed(url: URL): URL {
+  const { CONFORMANCE_EDGE_API: api, CONFORMANCE_ISSUER: issuer } = process.env
+  if (!api || !issuer || url.origin !== new URL(issuer).origin || !ROUTED.has(url.pathname)) return url
+  return new URL(url.pathname + url.search, api)
+}
+
+/**
  * A minimal user agent: a cookie jar plus manual redirect handling.
  *
  * The authorization-code flow depends on cookies the authorization server sets
@@ -19,7 +33,7 @@ export class Browser {
     const headers = new Headers(init.headers)
     const cookie = this.cookieHeader(target)
     if (cookie) headers.set('cookie', cookie)
-    const res = await fetch(target, { ...init, headers, redirect: 'manual' })
+    const res = await fetch(routed(target), { ...init, headers, redirect: 'manual' })
     this.store(target, res)
     return res
   }

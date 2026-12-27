@@ -483,15 +483,16 @@ export class Provider {
    * finally lands.
    */
   async rpInitiatedLogout(browser: Browser, idToken: string, postLogoutRedirectUri = POST_LOGOUT_REDIRECT_URI): Promise<URL> {
+    return this.logoutInBrowser(browser, { id_token_hint: idToken, post_logout_redirect_uri: postLogoutRedirectUri, state: randomToken() })
+  }
+
+  /** Signs out in the browser, naming what `params` name: nothing means whoever is signed in there. */
+  async logoutInBrowser(browser: Browser, params: Record<string, string> = {}): Promise<URL> {
     const d = await this.discovery()
     const endSession = d.end_session_endpoint as string | undefined
     if (!endSession) throw new Error('Discovery publishes no end_session_endpoint')
     const start = new URL(endSession)
-    start.search = new URLSearchParams({
-      id_token_hint: idToken,
-      post_logout_redirect_uri: postLogoutRedirectUri,
-      state: randomToken(),
-    }).toString()
+    start.search = new URLSearchParams(params).toString()
     const issuer = new URL(this.config.issuer).origin
     const api = new URL(this.config.api).origin
     // Through the authorization server and the provider's backend to the logout screen.
@@ -508,8 +509,9 @@ export class Provider {
     if (!res.ok) throw new Error(`Completing the logout flow failed: ${res.status} ${body}`)
     const { next: step, redirect_to: redirectTo } = JSON.parse(body) as { next?: string; redirect_to?: string }
     if (step !== 'redirect' || !redirectTo) throw new Error(`Logout flow did not redirect: ${body}`)
-    // Follow the authorization server's own hops until it hands the browser back to the client.
-    return this.followUntil(browser, redirectTo, (u) => u.origin !== issuer)
+    // Follow the authorization server's own hops until it hands the browser back to the
+    // client, or, where no client was named, ends at a page of its own.
+    return this.followUntil(browser, redirectTo, (u) => u.origin !== issuer || u.pathname.startsWith('/oauth2/fallbacks/'))
   }
 
   async logout(accessToken: string): Promise<Response> {
@@ -613,7 +615,7 @@ export class Provider {
   }
 
   /** The address of an authorization-code + PKCE request; `extra` adds request parameters. */
-  private async authorizeUrl(client: TestClient, scopes: string[], pkce: Pkce, extra: Record<string, string> = {}): Promise<string> {
+  async authorizeUrl(client: TestClient, scopes: string[], pkce: Pkce, extra: Record<string, string> = {}): Promise<string> {
     const d = await this.discovery()
     const authorize = new URL(d.authorization_endpoint)
     authorize.search = new URLSearchParams({

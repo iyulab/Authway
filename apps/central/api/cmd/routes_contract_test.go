@@ -37,6 +37,13 @@ var outsideContract = map[string]string{
 	"GET /oauth2/authorize":          "OAuth authorization endpoint (browser)",
 	"POST /oauth2/authorize":         "OAuth authorization endpoint (browser, form)",
 	"POST /oauth2/approval-requests": "approval request (schema ApprovalRequest)",
+	// The authorization server's own browser endpoints, for a deployment that
+	// routes the issuer's address here (dev-docs/tenant-sessions.md).
+	"GET /oauth2/auth":             "OAuth authorization endpoint of the issuer (browser)",
+	"POST /oauth2/auth":            "OAuth authorization endpoint of the issuer (browser, form)",
+	"GET /oauth2/device/verify":    "device verification of the issuer (browser)",
+	"GET /oauth2/sessions/logout":  "end_session_endpoint of the issuer (browser)",
+	"POST /oauth2/sessions/logout": "end_session_endpoint of the issuer (browser, form)",
 	// Called by the authorization server alone, with the hook key.
 	"POST /internal/token-hook": "authorization server's token hook",
 	// The console's own session, signed in with the shared admin password.

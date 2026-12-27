@@ -26,6 +26,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 // grantTypeTokenExchange is the grant of RFC 8693 (OAuth 2.0 Token Exchange).
@@ -35,9 +36,15 @@ const grantTypeTokenExchange = "urn:ietf:params:oauth:grant-type:token-exchange"
 // itself (RFC 6749 section 4.4).
 const grantTypeClientCredentials = "client_credentials"
 
+// ErrNoSuchClient is a client_id no client is registered with.
+var ErrNoSuchClient = errors.New("no such client")
+
 // ClientRegistrations reads what the token endpoint and the token hook need
 // of a client's registration: its tenant and the resource servers it is
 // registered for (audience).
+//
+// ErrNoSuchClient when nobody registered it; any other error means it could
+// not be read.
 type ClientRegistrations interface {
 	Registration(clientID string) (tenantID string, audience []string, err error)
 }
@@ -90,7 +97,12 @@ func (r registeredClients) Registration(clientID string) (string, []string, erro
 		if mErr == nil {
 			return mc.TenantID.String(), []string(mc.Audience), nil
 		}
-		return "", nil, errors.Join(err, scErr, mErr)
+		if !errors.Is(mErr, m2m.ErrNotFound) {
+			return "", nil, mErr
+		}
+	}
+	if errors.Is(err, client.ErrNotFound) && errors.Is(scErr, gorm.ErrRecordNotFound) {
+		return "", nil, ErrNoSuchClient
 	}
 	return "", nil, errors.Join(err, scErr)
 }

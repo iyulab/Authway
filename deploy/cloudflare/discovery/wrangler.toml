@@ -9,6 +9,9 @@ routes = [
   { pattern = "oauth.authway.in/.well-known/openid-configuration", zone_name = "authway.in" },
   { pattern = "oauth.authway.in/.well-known/oauth-authorization-server", zone_name = "authway.in" },
   { pattern = "oauth.authway.in/oauth2/token", zone_name = "authway.in" },
+  { pattern = "oauth.authway.in/oauth2/auth", zone_name = "authway.in" },
+  { pattern = "oauth.authway.in/oauth2/device/verify", zone_name = "authway.in" },
+  { pattern = "oauth.authway.in/oauth2/sessions/logout", zone_name = "authway.in" },
 ]
 
 [vars]

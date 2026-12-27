@@ -76,6 +76,7 @@ pnpm --filter @authway/conformance test
 | `CONFORMANCE_IDP_STANDIN_AS` | Optional. The sign-in provider the stand-in is put in the place of. Defaults to `google` |
 | `CONFORMANCE_BREACHED_PASSWORD_RANGE` | Where the suite serves a stand-in range service, e.g. `http://localhost:9913`. Required when the provider checks passwords against known breaches (`capabilities.breached_password_check`) — see below |
 | `CONFORMANCE_CONSOLE_URL` | Optional. The console address the provider is configured with (e.g. `http://localhost:3000`), when it signs console accounts in to its console; several, separated by commas, when it serves the console at several (the first is its default). Unset, the suite expects no console sign-in (`GET /api/v1/console/entry` answers `404`) |
+| `CONFORMANCE_EDGE_API` | Optional. Where the deployment routes the issuer's browser endpoints (`/oauth2/auth`, `/oauth2/device/verify`, `/oauth2/sessions/logout`) when they are not served at the issuer's address itself, e.g. `http://localhost:8080`. The suite then plays that routing, and checks that a browser holds one session per tenant |
 | `CONFORMANCE_CALLBACK_HOST` | Optional. The name under which the provider reaches the machine running the suite, for the scenarios in which the provider calls the suite (back-channel logout). Defaults to `localhost`; with the authorization server in a container on Docker Desktop, `host.docker.internal` |
 
 The provider must be able to call the machine running the suite: the

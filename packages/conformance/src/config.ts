@@ -48,6 +48,12 @@ export interface ConformanceConfig {
    * configured to ask `<this>/range/`. Required for such a provider.
    */
   breachedPasswordRange?: string
+  /**
+   * Whether the deployment routes the issuer's browser endpoints to its API,
+   * which gives a browser one session per tenant: the two share an address, or
+   * the suite plays the routing (CONFORMANCE_EDGE_API).
+   */
+  sessionPerTenant: boolean
 }
 
 const REQUIRED = {
@@ -80,5 +86,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ConformanceCon
     consoleUrl: consoleUrls[0],
     otherConsoleUrls: consoleUrls.slice(1),
     breachedPasswordRange: env.CONFORMANCE_BREACHED_PASSWORD_RANGE ? trim(env.CONFORMANCE_BREACHED_PASSWORD_RANGE) : undefined,
+    sessionPerTenant: !!env.CONFORMANCE_EDGE_API || trim(env[REQUIRED.issuer]!) === trim(env[REQUIRED.api]!),
   }
 }

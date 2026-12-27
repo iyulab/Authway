@@ -1,12 +1,16 @@
-// Serves the issuer's two discovery paths and its token endpoint from the API
-// (see docs/DEPLOYMENT.md, "Discovery document"). Routed only at those three
-// exact paths of the issuer's host; every other request to the issuer never
+// Serves the issuer's two discovery paths, its token endpoint and its browser
+// endpoints from the API (see docs/DEPLOYMENT.md, "Discovery document"). Routed
+// only at those exact paths of the issuer's host; every other request to the issuer never
 // reaches this Worker.
 //
 // The token endpoint discovery names is the API's. A client that puts
 // /oauth2/token behind the issuer instead of reading discovery gets the same
 // one here, not the authorization server's own, which knows neither the grants
 // nor the defaults the API adds.
+//
+// The browser endpoints (authorization, device verification, sign-out) go to the
+// API, which gives a browser one session per tenant and asks the authorization
+// server itself (dev-docs/tenant-sessions.md). The cookies stay the issuer's.
 //
 // Discovery: when the API does not answer with a document for this issuer, the request
 // goes on to the issuer's origin — the authorization server's own document,
@@ -17,14 +21,19 @@ const PATHS = new Set([
   '/.well-known/oauth-authorization-server',
 ]);
 
-const TOKEN_PATH = '/oauth2/token';
+const TO_API = new Set([
+  '/oauth2/token',
+  '/oauth2/auth',
+  '/oauth2/device/verify',
+  '/oauth2/sessions/logout',
+]);
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === TOKEN_PATH) {
+    if (TO_API.has(url.pathname)) {
       // As it came: method, headers, body, and the API's answer whatever it is.
-      return fetch(new Request(new URL(TOKEN_PATH + url.search, env.API_ORIGIN), request), { redirect: 'manual' });
+      return fetch(new Request(new URL(url.pathname + url.search, env.API_ORIGIN), request), { redirect: 'manual' });
     }
     if (!PATHS.has(url.pathname) || request.method !== 'GET') {
       return fetch(request);

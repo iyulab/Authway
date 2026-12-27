@@ -291,8 +291,9 @@ issuer's domain sits behind Cloudflare, whose origin rules cannot change the
 host on the zone's plan, so a Worker serves the two paths:
 [`deploy/cloudflare/discovery/`](../deploy/cloudflare/discovery/). It also
 hands the issuer's `/oauth2/token` to the API, for clients that put that path
-behind the issuer instead of reading `token_endpoint`. It is
-routed at those three exact paths only, passes the request's `Origin` on so the
+behind the issuer instead of reading `token_endpoint`, and its browser
+endpoints ([below](#one-session-per-tenant)). It is routed at those exact paths
+only, passes the request's `Origin` on so the
 API answers CORS, and hands the request to the issuer's origin when the API
 does not return a document for this issuer. Deploy it with
 `npx wrangler@4 deploy` from that directory, signed in to the account that
@@ -311,6 +312,28 @@ a token of its own and names no `audience` is refused (`403`), instead of given 
 token no resource server accepts. Read at the API's own address, the document
 fails a client's issuer check (OpenID Connect Discovery 1.0 §4.3) — the API is
 not the issuer.
+
+#### One session per tenant
+
+The authorization server keeps one session per browser: signing in to an
+application of one tenant ends the session of another. The API keeps one per
+tenant when the deployment routes these paths of the **issuer's** host to it:
+
+| Path | |
+|---|---|
+| `/oauth2/auth` | authorization requests |
+| `/oauth2/device/verify` | signing in a device |
+| `/oauth2/sessions/logout` | sign-out |
+
+Route all three or none. The on-premises bundle and the Worker above do. The API
+then asks the authorization server at `AUTHWAY_HYDRA_PUBLIC_BACKEND_URL`, which
+has to be set to an address inside the deployment: the public one would lead back
+to the API. Deploy the API first, then the routes; everyone signs in once more
+after that, as the session a browser holds does not say whose tenant it is. To
+undo, take the routes away.
+
+Applications change nothing: the addresses are the same. A sign-out that names no
+application (no `id_token_hint`) ends every session of the browser.
 
 #### The console at a second address
 

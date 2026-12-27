@@ -466,18 +466,21 @@ func (s *service) GetByID(id uuid.UUID) (*Client, error) {
 	var client Client
 	if err := s.db.Where("id = ?", id).First(&client).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, apierror.NewPublic("client not found")
+			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("failed to get client: %w", err)
 	}
 	return &client, nil
 }
 
+// ErrNotFound is a client nobody registered.
+var ErrNotFound = apierror.NewPublic("client not found")
+
 func (s *service) GetByClientID(clientID string) (*Client, error) {
 	var client Client
 	if err := s.db.Where("client_id = ?", clientID).First(&client).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, apierror.NewPublic("client not found")
+			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("failed to get client: %w", err)
 	}
@@ -502,7 +505,7 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	var client Client
 	if err := s.db.Where("id = ?", id).First(&client).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, SyncStatus{}, apierror.NewPublic("client not found")
+			return nil, SyncStatus{}, ErrNotFound
 		}
 		return nil, SyncStatus{}, fmt.Errorf("failed to get client: %w", err)
 	}
@@ -878,7 +881,7 @@ func (s *service) delete(client *Client) (SyncStatus, error) {
 	}
 
 	if result.RowsAffected == 0 {
-		return syncStatus, apierror.NewPublic("client not found")
+		return syncStatus, ErrNotFound
 	}
 
 	s.logger.Info("Client deleted from database",

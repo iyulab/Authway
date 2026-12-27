@@ -526,6 +526,15 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	documentClientLimit := handler.OnlyForDocumentClients(ratelimitmw.FlowStartRateLimit(signInState))
 	app.Get("/oauth2/authorize", documentClientLimit, authorizationEndpoint.Authorize)
 	app.Post("/oauth2/authorize", documentClientLimit, authorizationEndpoint.Authorize)
+	// The authorization server's browser endpoints, for a deployment that routes
+	// the issuer's address here: one session per tenant in a browser
+	// (dev-docs/tenant-sessions.md).
+	sessionFront := handler.NewSessionFront(cfg.Hydra.EngineURL(), cfg.Hydra.PublicURL, cfg.App.BaseURL, strings.TrimRight(cfg.App.FrontendURL, "/")+"/error", registrations, hydraClient, authHandler, zapLogger)
+	app.Get("/oauth2/auth", sessionFront.Authorize)
+	app.Post("/oauth2/auth", sessionFront.Authorize)
+	app.Get("/oauth2/device/verify", sessionFront.Authorize)
+	app.Get("/oauth2/sessions/logout", sessionFront.SignOut)
+	app.Post("/oauth2/sessions/logout", sessionFront.SignOut)
 	if exchanger.OffersApprovals() {
 		app.Post("/oauth2/approval-requests", tokenEndpoint.ApprovalRequests)
 	}

@@ -2,51 +2,54 @@
 
 **Question:** how does a person who uses applications of two tenants in one
 browser stay signed in to both, and what keeps the two sessions apart?
-**Level:** L3 · **Status:** designed, not built · **Baseline:** `a3a1637`
-(`apps/central/api/internal/handler/authorize.go`) · **Source:** this page
+**Level:** L3 · **Status:** built; in force where the issuer's address is routed
+to it · **Source:** this page and `apps/central/api/internal/handler/session_front.go`
 
 The authorization server keeps one session per browser, in one cookie on its own
-host. Signing in to an application of tenant B replaces the session of tenant A:
-the applications of A are told `login_required` at their next `prompt=none`
-request, however long A lets a session last. A person who goes back and forth
-signs in at every turn, and an application without a server of its own cannot
-do anything about it.
+host. By itself, signing in to an application of tenant B replaces the session of
+tenant A: the applications of A are told `login_required` at their next
+`prompt=none` request, however long A lets a session last. A person who goes back
+and forth signs in at every turn, and an application without a server of its own
+cannot do anything about it.
 
 ## The design
 
-The API already answers the advertised `authorization_endpoint`
-(`/oauth2/authorize`) and redirects the browser to the authorization server. It
-forwards the request itself instead, and keeps the authorization server's session
-cookie under a name of the tenant.
+The deployment routes three paths of the **issuer's** host to the API, which asks
+the authorization server itself, at an address inside the deployment:
+`/oauth2/auth`, `/oauth2/device/verify` and `/oauth2/sessions/logout`. The API
+keeps the authorization server's session cookie under a name of the tenant.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant B as Browser
-  participant API as Authway API
+  participant API as Authway API<br/>at the issuer's host
   participant S as Authorization server
-  B->>API: /oauth2/authorize?client_id=… (session cookies of A and B)
+  B->>API: /oauth2/auth?client_id=… (session cookies of A and B)
   API->>API: the client's tenant is B
-  API->>S: the same request, with B's session cookie as the only one
+  API->>S: the same request, with B's session as the only one
   S-->>API: redirect + session cookie
-  API-->>B: the redirect + the cookie, renamed to B's
+  API-->>B: the redirect + the cookie, under B's name
 ```
 
-- **The client's registration names the tenant**, never a parameter or a header.
-  A client nobody knows is forwarded with no session cookie at all.
-- **One session cookie goes in, one comes out.** The request carries the session
-  of the client's tenant and of no other; a session cookie in the answer is
-  stored for that tenant only. The cookie stays the authorization server's own,
-  signed by it: the API moves it and never makes, reads or changes one.
-- The cookies that tie one request to the browser pass through as they are.
-- An address of the authorization endpoint that comes back from the authorization
-  server (after a login or a consent is accepted, and in `restart_to`) is
-  translated to the API's, so that the whole request stays at one host.
+- **The client's registration names the tenant**, never another parameter or a
+  header. A client nobody knows is sent on with no session. When the tenant
+  cannot be read, the answer is `temporarily_unavailable`, not "nobody is signed
+  in".
+- **One session cookie goes in, one comes out.** The cookie stays the
+  authorization server's own, signed by it: the API moves it and never makes,
+  reads or changes one, and keeps the lifetime it was given.
+- **The host does not change.** The authorization server builds the addresses a
+  browser returns to from its configured address, so they lead back here, and the
+  cookies that tie a request to the browser stay on one host. An application sees
+  no difference and changes nothing.
+- **Undoing it is taking the routes away.** The API's part is inert without them.
 
 ## What does not work, and why
 
 | Instead | Why not |
 |---|---|
+| Forwarding at the API's own host | The authorization server cannot tell such a request from one an application sent to it directly, and would return both to its own host, without the cookies of one of them |
 | The API remembers the sessions and accepts the login for a returning person | The authorization server takes such an answer for a new sign-in: `auth_time` would say the person proved who they are just now. With `prompt=none` it is not asked at all |
 | A host per tenant for the authorization server | One issuer has one address; every application would have to be told a new one |
 | Telling applications to keep a longer session themselves | An application in the browser alone has nowhere to keep it |
@@ -56,22 +59,37 @@ sequenceDiagram
 - A session of one tenant is never sent on a request of another tenant's client.
 - `auth_time`, `amr` and `sid` of a tenant's tokens are those of the sign-in made
   in that tenant.
-- Signing out of an application ends the session its `id_token_hint` names and
-  leaves the other tenants signed in.
-- A request that goes to the authorization server's own address is answered as
-  it is today, with the one session of that host.
+- **No tenant can end or replace another's session.** The page that signs a person
+  in sees the address the browser goes to next, and could put another tenant's
+  client in it. So the step that ends a sign-in or a consent is sent with no
+  session at all, and a new session is stored only when the authorization server
+  goes on to ask for consent: by then it has checked that the request is still the
+  client's that started it. The check that a session's user belongs to the
+  client's tenant stays where it was, behind this one.
+- **A neighbouring subdomain cannot plant a session.** The names begin with
+  `__Host-`, and a name that comes twice counts as none.
+- A posted authorization request is answered with a redirect to the same request
+  as a `GET`: a request posted from another site carries no cookies, the next one
+  does.
+- A request is sent on once. It may carry a verifier that works once.
 
-## To settle before building
+## Signing out
 
-- **Signing out without a hint** names no client, so it names no tenant. The
-  choice is between ending every session of the browser and asking which.
-- **Device sign-in** opens at the authorization server and learns its client only
-  from the typed code, so it does not share the tenant's session.
-- **Moving over**: where the API and the authorization server have different hosts,
-  the session a browser holds stays behind, and each person signs in once more.
-- **Number of cookies**: a browser sends every tenant's cookie on every request to
-  the path, so the count is bounded and the oldest goes first.
-- **Forwarding**: response headers, the address of the caller and time limits of
-  the forwarded request are reviewed as those of a public endpoint.
+- **A sign-out that names a token** (`id_token_hint`) ends the session the token
+  names, and leaves the other tenants signed in.
+- **A sign-out that names nothing** means this browser. After the one
+  confirmation, every tenant's session in it ends, with the tokens of the person
+  signed in there: whoever leaves a shared computer expects no less.
+
+## Limits
+
+- A browser keeps ten sessions; the eleventh tenant lets go of the oldest. What is
+  let go only leaves the browser, and ends when it was to end.
+- The session a browser held before the routes existed says nothing of its tenant
+  and is not used: each person signs in once more. A sign-out that names nothing
+  ends it too.
+- Where an edge does the routing and lets requests past when it is over its limit,
+  those requests meet the authorization server's own single session: people sign
+  in, and the tenants are not kept apart for that long.
 
 An installation with a single tenant has a single session and needs none of this.

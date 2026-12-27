@@ -2,6 +2,15 @@
 
 ### Added
 
+- **One browser, signed in to several tenants** — signing in to an application of
+  one tenant ended the session of another, so a person going back and forth
+  signed in at every turn, whatever session length the tenants set. A browser now
+  keeps one session per tenant, each with its own `sid`, `auth_time` and length.
+  Applications change nothing. It takes effect where the deployment routes the
+  issuer's browser endpoints to the API (`docs/DEPLOYMENT.md`, "One session per
+  tenant"); the on-premises bundle does. A sign-out without `id_token_hint` ends
+  every session of the browser.
+
 - **Whom to ask for an invitation** — the sign-in screens of a tenant that takes
   invited people only said so, and left whoever had no invitation there. With
   `signup_contact` in the tenant's settings (a line of text, or an email or
