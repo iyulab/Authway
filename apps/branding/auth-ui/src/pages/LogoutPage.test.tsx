@@ -60,6 +60,32 @@ describe('LogoutPage', () => {
     expect(sent.map((b) => b && JSON.parse(b))).toEqual(['', { confirmed: true }])
   })
 
+  it('ends nothing when the person stays signed in', async () => {
+    mockSearchParams.set('flow', 'lf-3')
+    let calls = 0
+    server.use(
+      http.post('http://localhost:8080/api/v1/logout-flows/:flow', () => {
+        calls++
+        return HttpResponse.json({ next: 'confirm' })
+      })
+    )
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    const length = vi.spyOn(window.history, 'length', 'get')
+
+    for (const [entries, goesBack] of [[1, 0], [2, 1]]) {
+      back.mockClear()
+      length.mockReturnValue(entries)
+      const { unmount } = render(<LogoutPage />)
+      ;(await screen.findByRole('button', { name: '로그인 유지' })).click()
+      expect(await screen.findByText('로그인 상태를 유지합니다')).toBeInTheDocument()
+      expect(back).toHaveBeenCalledTimes(goesBack)
+      unmount()
+    }
+    expect(calls).toBe(2)
+    back.mockRestore()
+    length.mockRestore()
+  })
+
   it('says in the language of the screen why the flow cannot be completed', async () => {
     mockSearchParams.set('flow', 'spent')
     server.use(

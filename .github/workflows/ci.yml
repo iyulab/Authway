@@ -224,6 +224,7 @@ jobs:
             -e URLS_LOGOUT=http://localhost:8080/flows/logout \
             -e URLS_DEVICE_VERIFICATION=http://localhost:8080/flows/device \
             -e URLS_DEVICE_SUCCESS=http://localhost:3001/device/done \
+            -e URLS_POST_LOGOUT_REDIRECT=http://localhost:3001/signed-out \
             -e WEBFINGER_OIDC_DISCOVERY_TOKEN_URL=http://localhost:8080/oauth2/token \
             -e OAUTH2_TOKEN_HOOK_URL=http://localhost:8080/internal/token-hook \
             -e OAUTH2_TOKEN_HOOK_AUTH_TYPE=api_key \

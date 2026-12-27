@@ -33,7 +33,8 @@ in a path segment. Point the authorization server's login, consent and logout
 URLs at the API (`URLS_LOGIN=<API>/flows/login`, `URLS_CONSENT=<API>/flows/consent`,
 `URLS_LOGOUT=<API>/flows/logout`, `URLS_DEVICE_VERIFICATION=<API>/flows/device`); its error
 URL and the page that ends a device sign-in stay on the login UI
-(`<login UI>/error`, `URLS_DEVICE_SUCCESS=<login UI>/device/done`).
+(`<login UI>/error`, `URLS_DEVICE_SUCCESS=<login UI>/device/done`,
+`URLS_POST_LOGOUT_REDIRECT=<login UI>/signed-out`).
 
 ## Answers
 
@@ -374,7 +375,8 @@ be one of the client's registered `post_logout_redirect_uris`.
 A sign-out that no application asked for with the user's ID token
 (`id_token_hint`) is answered `next: confirm`, and nothing has ended: any page
 can send a browser to one. Ask the user whether to sign out, then post again
-with `{"confirmed": true}`.
+with `{"confirmed": true}`. Such a sign-out, and one of an application that names
+no `post_logout_redirect_uri`, ends on `/signed-out`.
 
 ## Device sign-in
 

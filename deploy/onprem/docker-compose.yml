@@ -118,6 +118,7 @@ services:
       URLS_LOGOUT: https://${AUTHWAY_DOMAIN}/flows/logout
       URLS_DEVICE_VERIFICATION: https://${AUTHWAY_DOMAIN}/flows/device
       URLS_DEVICE_SUCCESS: https://${AUTHWAY_DOMAIN}/device/done
+      URLS_POST_LOGOUT_REDIRECT: https://${AUTHWAY_DOMAIN}/signed-out
       URLS_ERROR: https://${AUTHWAY_DOMAIN}/error
       WEBFINGER_OIDC_DISCOVERY_TOKEN_URL: https://${AUTHWAY_DOMAIN}/oauth2/token
       OAUTH2_TOKEN_HOOK_URL: http://api:8080/internal/token-hook

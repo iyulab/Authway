@@ -29,6 +29,7 @@ const LogoutPage: React.FC = () => {
   const [searchParams] = useSearchParams()
   const [error, setError] = useState<LogoutErrorState | null>(null)
   const [asking, setAsking] = useState(false)
+  const [kept, setKept] = useState(false)
   const submittedRef = useRef<string | null>(null)
 
   const flow = searchParams.get('flow')
@@ -86,6 +87,17 @@ const LogoutPage: React.FC = () => {
     )
   }
 
+  if (kept) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center max-w-md px-4" role="status">
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">{t('auth:logout.keptTitle')}</h1>
+          <p className="text-gray-600">{t('auth:logout.closeWindow')}</p>
+        </div>
+      </div>
+    )
+  }
+
   if (asking && flow) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -102,7 +114,20 @@ const LogoutPage: React.FC = () => {
           >
             {t('auth:logout.title')}
           </button>
-          <p className="text-gray-600 text-sm mt-4">{t('auth:logout.stay')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              // Nothing has ended and nothing needs telling: the request to
+              // sign out runs out by itself. Without a page to go back to, the
+              // screen says how things stand.
+              setAsking(false)
+              setKept(true)
+              if (window.history.length > 1) window.history.back()
+            }}
+            className="w-full flex justify-center mt-3 py-3 px-4 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+          >
+            {t('auth:logout.stay')}
+          </button>
         </div>
       </div>
     )

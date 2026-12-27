@@ -112,6 +112,7 @@ services:
       URLS_LOGOUT: http://localhost:8080/flows/logout
       URLS_DEVICE_VERIFICATION: http://localhost:8080/flows/device
       URLS_DEVICE_SUCCESS: http://localhost:3001/device/done
+      URLS_POST_LOGOUT_REDIRECT: http://localhost:3001/signed-out
       URLS_ERROR: http://localhost:3001/error
       # Discovery names the API's token endpoint, which passes every grant
       # Hydra knows on to it; Hydra calls the API's token hook before it

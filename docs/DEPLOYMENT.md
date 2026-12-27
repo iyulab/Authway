@@ -112,7 +112,12 @@ az containerapp create \
     URLS_SELF_ISSUER="https://oauth.authway.in" \
     URLS_LOGIN="https://api.authway.in/flows/login" \
     URLS_CONSENT="https://api.authway.in/flows/consent" \
-    URLS_LOGOUT="https://api.authway.in/flows/logout"     WEBFINGER_OIDC_DISCOVERY_TOKEN_URL="https://api.authway.in/oauth2/token"     OAUTH2_TOKEN_HOOK_URL="https://<api app address>/internal/token-hook"     CLIENTS_HTTP_PRIVATE_IP_EXCEPTION_URLS="https://<api app address>/internal/token-hook"     OAUTH2_TOKEN_HOOK_AUTH_CONFIG_VALUE=secretref:token-hook-key
+    URLS_LOGOUT="https://api.authway.in/flows/logout" \
+    URLS_POST_LOGOUT_REDIRECT="https://auth.authway.in/signed-out" \
+    WEBFINGER_OIDC_DISCOVERY_TOKEN_URL="https://api.authway.in/oauth2/token" \
+    OAUTH2_TOKEN_HOOK_URL="https://<api app address>/internal/token-hook" \
+    CLIENTS_HTTP_PRIVATE_IP_EXCEPTION_URLS="https://<api app address>/internal/token-hook" \
+    OAUTH2_TOKEN_HOOK_AUTH_CONFIG_VALUE=secretref:token-hook-key
 ```
 
 (plus `--secrets token-hook-key="<openssl rand -hex 32>"`, and the settings
@@ -478,6 +483,7 @@ URLS_SELF_ISSUER=https://oauth.authway.in
 URLS_LOGIN=https://api.authway.in/flows/login      # the API hands the login UI an opaque flow id
 URLS_CONSENT=https://api.authway.in/flows/consent
 URLS_LOGOUT=https://api.authway.in/flows/logout
+URLS_POST_LOGOUT_REDIRECT=https://auth.authway.in/signed-out   # after a sign-out that named no address
 WEBFINGER_OIDC_DISCOVERY_TOKEN_URL=https://api.authway.in/oauth2/token   # the API's token endpoint
 OAUTH2_TOKEN_HOOK_URL=https://<api app address>/internal/token-hook
 CLIENTS_HTTP_PRIVATE_IP_EXCEPTION_URLS=https://<api app address>/internal/token-hook

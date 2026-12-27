@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import LogoutPage from './pages/LogoutPage'
+import SignedOutPage from './pages/SignedOutPage'
 import ConsentPage from './pages/ConsentPage'
 import AcceptInvitationPage from './pages/AcceptInvitationPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
@@ -35,6 +36,7 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/logout" element={<LogoutPage />} />
+        <Route path="/signed-out" element={<SignedOutPage />} />
         <Route path="/consent" element={<ConsentPage />} />
         {/* Onboarding is invitation-only: public self-registration is removed.
             The invitation email links to /invitation/accept?token=... */}

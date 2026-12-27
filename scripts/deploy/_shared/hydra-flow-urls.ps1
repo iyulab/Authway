@@ -1,10 +1,10 @@
 # ============================================================
-# Hydra flow URLs (URLS_LOGIN / URLS_CONSENT / URLS_LOGOUT / URLS_DEVICE_* / URLS_ERROR)
+# Hydra flow URLs (URLS_LOGIN / URLS_CONSENT / URLS_LOGOUT / URLS_DEVICE_* / URLS_POST_LOGOUT_REDIRECT / URLS_ERROR)
 # ============================================================
 # Hydra sends the browser to these addresses during sign-in. Login, consent,
 # logout and a device sign-in's code page go to the central API, which hands
-# the login UI an opaque flow id; the error screen and the page that ends a
-# device sign-in are addressed directly. Both the deploy (publish-hydra)
+# the login UI an opaque flow id; the error screen and the pages that end a
+# device sign-in and a sign-out are addressed directly. Both the deploy (publish-hydra)
 # and its check (verify-hydra-env) read them from here, so they cannot drift.
 #
 # Derived from API_URL and AUTH_UI_URL — there is no separate key per URL.
@@ -30,6 +30,7 @@ function Get-HydraFlowUrls {
         URLS_LOGOUT  = "$api/flows/logout"
         URLS_DEVICE_VERIFICATION = "$api/flows/device"
         URLS_DEVICE_SUCCESS      = "$ui/device/done"
+        URLS_POST_LOGOUT_REDIRECT = "$ui/signed-out"
         URLS_ERROR   = "$ui/error"
     }
 }

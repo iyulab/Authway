@@ -518,8 +518,8 @@ export class Provider {
     const { next: step, redirect_to: redirectTo } = JSON.parse(body) as { next?: string; redirect_to?: string }
     if (step !== 'redirect' || !redirectTo) throw new Error(`Logout flow did not redirect: ${body}`)
     // Follow the authorization server's own hops until it hands the browser back to the
-    // client, or, where no client was named, ends at a page of its own.
-    return this.followUntil(browser, redirectTo, (u) => u.origin !== issuer || u.pathname.startsWith('/oauth2/fallbacks/'))
+    // client, or, where no client was named, ends at the page that says so.
+    return this.followUntil(browser, redirectTo, (u) => u.origin !== issuer || u.pathname.endsWith('/signed-out'))
   }
 
   async logout(accessToken: string): Promise<Response> {

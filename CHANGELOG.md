@@ -18,6 +18,12 @@
   for such a sign-out; ask, then post `{"confirmed": true}`. Signing out from an
   application that sends `id_token_hint`, as `@authway/client` does, is as before.
 
+- **A page for having signed out** — a sign-out that no application sent the
+  browser back from ended on a page of the authorization server, in English and
+  written for administrators. The login UI has `/signed-out` for it. A deployment
+  of your own sets `URLS_POST_LOGOUT_REDIRECT=<login UI>/signed-out` at the
+  authorization server; the on-premises bundle does.
+
 - **Whom to ask for an invitation** — the sign-in screens of a tenant that takes
   invited people only said so, and left whoever had no invitation there. With
   `signup_contact` in the tenant's settings (a line of text, or an email or
@@ -3929,7 +3935,7 @@ Main window (5173):
 - **Error Messages**: Added clear validation errors for confidential clients with partial credentials
 
 ### Added
-- **Comprehensive Documentation**: New [Client Registration Guide](./docs/CLIENT_REGISTRATION.md) covering Public and Confidential clients
+- **Comprehensive Documentation**: New [Client Registration Guide](./docs/api/client-management.md) covering Public and Confidential clients
 - **Unit Tests**: Added extensive test coverage for public/confidential client creation scenarios
 - **Better Logging**: Enhanced error messages with masked secrets for security
 
