@@ -2010,7 +2010,8 @@ export interface paths {
          *     `admin.terms:write` (the tenant's terms documents),
          *     `admin.users:read` (list, read and find users by email),
          *     `admin.users:write` (suspend, reactivate and rename users — not delete
-         *     them), `admin.audit:read` (the tenant's audit log, not its purge) and
+         *     them), `admin.audit:read` (the tenant's audit log with the
+         *     addresses of the accounts in it, not its purge) and
          *     `admin.m2m-clients:write` (issue, list and revoke machine-to-machine
          *     clients for the tenant's own APIs) and `admin.invitations:write`
          *     (invite people into the tenant, naming only its own applications, and
@@ -3318,7 +3319,8 @@ export interface paths {
         /**
          * @description What the user did: the entries whose actor is the user. What was done
          *     to the account, sign-ins refused at it included, is read from the log
-         *     by resource (resource_type=user&resource_id=<id>).
+         *     by resource (resource_type=user&resource_id=<id>), and both together
+         *     with user_id=<id>.
          *     A provider may also accept a credential scoped to the tenant (scope
          *     admin.audit:read); it reads that tenant's log only.
          */
@@ -4823,6 +4825,12 @@ export interface components {
             severity: components["schemas"]["AuditSeverity"];
             resource_type?: string;
             resource_id?: string;
+            /**
+             * @description In a list of entries (GET /api/v1/audit/logs), the address that the
+             *     account an entry is about has now. Absent when the entry is about
+             *     something else or the account is deleted.
+             */
+            resource_email?: string;
             ip_address?: string;
             user_agent?: string;
             /** @description JSON text recorded with the event. */
@@ -11148,6 +11156,8 @@ export interface operations {
                 actor_id?: string;
                 /** @description One of GET /api/v1/audit/actions. */
                 action?: string;
+                /** @description An account: the entries it made and those about it (its actor, or resource_type user and its resource_id), sign-ins refused at it included. */
+                user_id?: string;
                 resource_type?: string;
                 resource_id?: string;
                 severity?: components["schemas"]["AuditSeverity"];

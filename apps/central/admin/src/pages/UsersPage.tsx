@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import toast from 'react-hot-toast'
 import { Trans, useTranslation } from 'react-i18next'
 import {
@@ -11,6 +12,7 @@ import {
   XCircleIcon,
   BuildingOfficeIcon,
   ArrowRightStartOnRectangleIcon,
+  ClipboardDocumentListIcon,
   NoSymbolIcon,
   ArrowPathIcon,
   UserGroupIcon,
@@ -381,6 +383,14 @@ const UsersPage: React.FC = () => {
                         >
                           <PencilIcon className="h-5 w-5" />
                         </button>
+                        <Link
+                          to={`/audit-logs?user=${encodeURIComponent(user.id)}`}
+                          className="text-gray-400 hover:text-gray-700"
+                          title={t('action.records')}
+                          aria-label={t('action.recordsLabel', { email: user.email })}
+                        >
+                          <ClipboardDocumentListIcon className="h-5 w-5" />
+                        </Link>
                         {(user.account_kind ?? 'person') === 'person' && (
                           <button
                             onClick={() => {

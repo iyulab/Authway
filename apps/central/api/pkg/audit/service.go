@@ -134,6 +134,9 @@ func (s *service) Query(query *AuditLogQuery) ([]AuditLog, int64, error) {
 	if query.ResourceID != "" {
 		db = db.Where("resource_id = ?", query.ResourceID)
 	}
+	if query.UserID != nil {
+		db = db.Where("(actor_id = ? OR (resource_type = 'user' AND resource_id = ?))", *query.UserID, query.UserID.String())
+	}
 	if query.Severity != "" {
 		db = db.Where("severity = ?", query.Severity)
 	}
@@ -158,7 +161,41 @@ func (s *service) Query(query *AuditLogQuery) ([]AuditLog, int64, error) {
 	if err := db.Order("created_at DESC").Offset(query.Offset).Limit(limit).Find(&logs).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to query audit logs: %w", err)
 	}
+	if err := s.addresses(logs); err != nil {
+		return nil, 0, err
+	}
 	return logs, total, nil
+}
+
+// addresses fills in the address of each account the entries are about.
+func (s *service) addresses(logs []AuditLog) error {
+	var ids []uuid.UUID
+	for _, l := range logs {
+		if id, err := uuid.Parse(l.ResourceID); err == nil && l.ResourceType == "user" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var rows []struct {
+		ID       uuid.UUID
+		TenantID uuid.UUID
+		Email    string
+	}
+	if err := s.db.Table("users").Select("id, tenant_id, email").Where("id IN ?", ids).Scan(&rows).Error; err != nil {
+		return fmt.Errorf("failed to read the addresses of the audited accounts: %w", err)
+	}
+	emails := make(map[string]string, len(rows))
+	for _, r := range rows {
+		emails[r.TenantID.String()+r.ID.String()] = r.Email
+	}
+	for i := range logs {
+		if logs[i].ResourceType == "user" {
+			logs[i].ResourceEmail = emails[logs[i].TenantID.String()+logs[i].ResourceID]
+		}
+	}
+	return nil
 }
 
 // ErrNotFound reports that no audit log entry has the requested id.

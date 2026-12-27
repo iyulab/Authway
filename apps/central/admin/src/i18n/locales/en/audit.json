@@ -2,6 +2,9 @@
   "title": "Audit Logs",
   "subtitle": "Monitor and review activity logs.",
   "activity": "Activity logs for <tenant>{{name}}</tenant>.",
+  "ofUser": "Showing only what <user>{{email}}</user> did and what happened to the account, refused sign-ins included.",
+  "showAll": "Show all",
+  "showUser": "Show only the records of {{email}}",
   "noTenant": "No tenant selected",
   "noTenantHelp": "Please select a tenant from the header to view audit logs.",
   "loading": "Loading audit logs...",
@@ -39,7 +42,13 @@
     "status": "Status",
     "ip": "IP Address"
   },
-  "system": "System",
+  "actor": {
+    "adminSession": "Console administrator",
+    "anonymous": "Not identified",
+    "apiKey": "Admin key",
+    "serviceClient": "Service credential",
+    "system": "System"
+  },
   "success": "Success",
   "failed": "Failed",
   "empty": {

@@ -87,6 +87,13 @@ func (h *Handler) QueryAuditLogs(c *fiber.Ctx) error {
 		}
 		query.ActorID = &actorID
 	}
+	if raw := c.Query("user_id"); raw != "" {
+		userID, err := uuid.Parse(raw)
+		if err != nil {
+			return invalid("user_id must be a user id")
+		}
+		query.UserID = &userID
+	}
 	if raw := c.Query("action"); raw != "" {
 		if !knownAction(raw) {
 			return invalid(fmt.Sprintf("unknown action %q; GET /api/v1/audit/actions lists them", raw))

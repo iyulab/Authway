@@ -3,6 +3,7 @@ package audit_test
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"testing"
@@ -170,5 +171,58 @@ func TestPurge_WithoutRetentionDaysKeepsWhatTheTenantKeeps(t *testing.T) {
 				t.Error("an entry past the tenant's retention is still there")
 			}
 		})
+	}
+}
+
+// TestQuery_OfAUser: an account's entries are those it made and those about it,
+// in its own tenant, and each about an account has the address it has now.
+func TestQuery_OfAUser(t *testing.T) {
+	db := setupPostgres(t)
+	suffix := uuid.NewString()[:8]
+	tn, err := tenant.NewService(db).CreateTenant(tenant.CreateTenantRequest{Name: "audit-user-" + suffix, Slug: "audit-user-" + suffix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		db.Exec(`DELETE FROM audit_logs WHERE tenant_id = ?`, tn.ID)
+		db.Exec(`DELETE FROM users WHERE tenant_id = ?`, tn.ID)
+		db.Exec(`DELETE FROM tenants WHERE id = ?`, tn.ID)
+	})
+	pat, gone, admin := uuid.New(), uuid.New(), uuid.New()
+	address := "pat-" + suffix + "@example.com"
+	if err := db.Exec(`INSERT INTO users (id, tenant_id, email, name) VALUES (?, ?, ?, 'Pat')`, pat, tn.ID, address).Error; err != nil {
+		t.Fatal(err)
+	}
+	record := func(actor *uuid.UUID, action audit.AuditAction, kind, id string) {
+		t.Helper()
+		if err := db.Create(&audit.AuditLog{TenantID: tn.ID, ActorID: actor, Action: action, ResourceType: kind, ResourceID: id, Details: "{}", Success: true}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(&pat, audit.ActionUserLogin, "user", pat.String())
+	record(nil, audit.ActionUserLoginFailed, "user", pat.String())
+	record(&admin, audit.ActionUserSuspended, "user", pat.String())
+	record(&pat, audit.ActionClientCreated, "client", uuid.NewString())
+	record(&admin, audit.ActionUserDeleted, "user", gone.String())
+	record(&admin, audit.ActionClientDeleted, "client", pat.String())
+
+	service := audit.NewService(db, zap.NewNop())
+	got := map[audit.AuditAction]string{}
+	logs, total, err := service.Query(&audit.AuditLogQuery{TenantID: tn.ID, UserID: &pat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range logs {
+		got[l.Action] = l.ResourceEmail
+	}
+	want := map[audit.AuditAction]string{audit.ActionUserLogin: address, audit.ActionUserLoginFailed: address, audit.ActionUserSuspended: address, audit.ActionClientCreated: ""}
+	if total != 4 || !maps.Equal(got, want) {
+		t.Errorf("found %d: %v, want %v", total, got, want)
+	}
+	if logs, _, err = service.Query(&audit.AuditLogQuery{TenantID: tn.ID, UserID: &gone}); err != nil || len(logs) != 1 || logs[0].ResourceEmail != "" {
+		t.Errorf("a deleted account's entry: %v %v", logs, err)
+	}
+	if _, total, err = service.Query(&audit.AuditLogQuery{TenantID: uuid.New(), UserID: &pat}); err != nil || total != 0 {
+		t.Errorf("another tenant finds %d entries: %v", total, err)
 	}
 }

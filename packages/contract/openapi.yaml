@@ -2625,7 +2625,8 @@ paths:
         `admin.terms:write` (the tenant's terms documents),
         `admin.users:read` (list, read and find users by email),
         `admin.users:write` (suspend, reactivate and rename users — not delete
-        them), `admin.audit:read` (the tenant's audit log, not its purge) and
+        them), `admin.audit:read` (the tenant's audit log with the
+        addresses of the accounts in it, not its purge) and
         `admin.m2m-clients:write` (issue, list and revoke machine-to-machine
         clients for the tenant's own APIs) and `admin.invitations:write`
         (invite people into the tenant, naming only its own applications, and
@@ -5171,6 +5172,7 @@ paths:
         - $ref: '#/components/parameters/TenantQuery'
         - { name: actor_id, in: query, required: false, schema: { type: string } }
         - { name: action, in: query, required: false, schema: { type: string }, description: One of GET /api/v1/audit/actions. }
+        - { name: user_id, in: query, required: false, schema: { type: string }, description: 'An account: the entries it made and those about it (its actor, or resource_type user and its resource_id), sign-ins refused at it included.' }
         - { name: resource_type, in: query, required: false, schema: { type: string } }
         - { name: resource_id, in: query, required: false, schema: { type: string } }
         - { name: severity, in: query, required: false, schema: { $ref: '#/components/schemas/AuditSeverity' } }
@@ -5269,7 +5271,8 @@ paths:
       description: |
         What the user did: the entries whose actor is the user. What was done
         to the account, sign-ins refused at it included, is read from the log
-        by resource (resource_type=user&resource_id=<id>).
+        by resource (resource_type=user&resource_id=<id>), and both together
+        with user_id=<id>.
         A provider may also accept a credential scoped to the tenant (scope
         admin.audit:read); it reads that tenant's log only.
       security: [{ adminKey: [] }]
@@ -7288,6 +7291,12 @@ components:
         severity: { $ref: '#/components/schemas/AuditSeverity' }
         resource_type: { type: string }
         resource_id: { type: string }
+        resource_email:
+          description: |
+            In a list of entries (GET /api/v1/audit/logs), the address that the
+            account an entry is about has now. Absent when the entry is about
+            something else or the account is deleted.
+          type: string
         ip_address: { type: string }
         user_agent: { type: string }
         details: { type: string, description: JSON text recorded with the event. }

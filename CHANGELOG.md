@@ -10,6 +10,16 @@
   `admin.users:write`) and `DELETE /api/v1/people/{id}/sessions`; the audit log
   records `user.sessions_ended`. Authway.NET has both.
 
+- **The records of one account** — the audit log showed who a refused sign-in was
+  aimed at only as an id, and had no way to ask for one person's entries. The
+  console's user list now opens the audit log at an account: what it did and what
+  happened to it. `GET /api/v1/audit/logs` takes `user_id`, and entries about an
+  account carry its address in `resource_email` while the account exists.
+  Authway.NET has both. The console's log also says who acted when it has no
+  address (an unidentified person was shown as the system), shows result and IP
+  address without scrolling sideways, and goes back to the first page when a
+  filter changes.
+
 - **People change the address of their account** — a person whose address changed
   had to be invited again, as someone new to every application. With the tenant's
   new setting `email_change` on (it is off by default; the console's settings have

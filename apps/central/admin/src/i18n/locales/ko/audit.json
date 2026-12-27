@@ -2,6 +2,9 @@
   "title": "감사 로그",
   "subtitle": "활동 로그를 모니터링하고 검토합니다.",
   "activity": "<tenant>{{name}}</tenant> 의 활동 로그입니다.",
+  "ofUser": "<user>{{email}}</user> 계정이 한 일과, 거절된 로그인처럼 이 계정에 일어난 일만 보고 있습니다.",
+  "showAll": "전체 보기",
+  "showUser": "{{email}} 의 기록만 보기",
   "noTenant": "선택한 테넌트가 없습니다",
   "noTenantHelp": "감사 로그를 보려면 상단에서 테넌트를 선택하세요.",
   "loading": "감사 로그를 불러오는 중...",
@@ -39,7 +42,13 @@
     "status": "상태",
     "ip": "IP 주소"
   },
-  "system": "시스템",
+  "actor": {
+    "adminSession": "콘솔 관리자",
+    "anonymous": "확인되지 않은 사람",
+    "apiKey": "관리 키",
+    "serviceClient": "서비스 자격 증명",
+    "system": "시스템"
+  },
   "success": "성공",
   "failed": "실패",
   "empty": {

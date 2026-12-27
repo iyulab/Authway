@@ -253,12 +253,15 @@ type AuditLog struct {
 	Severity     AuditSeverity `json:"severity" gorm:"size:20;default:info"`
 	ResourceType string        `json:"resource_type" gorm:"size:100"`
 	ResourceID   string        `json:"resource_id" gorm:"size:255"`
-	IPAddress    string        `json:"ip_address" gorm:"size:45"`
-	UserAgent    string        `json:"user_agent" gorm:"size:512"`
-	Details      string        `json:"details" gorm:"type:jsonb"`
-	Success      bool          `json:"success"`
-	ErrorMsg     string        `json:"error_msg" gorm:"type:text"`
-	CreatedAt    time.Time     `json:"created_at" gorm:"index"`
+	// ResourceEmail is the address the account the entry is about has when the
+	// entry is read. It is not recorded: a deleted account has none.
+	ResourceEmail string    `json:"resource_email,omitempty" gorm:"-"`
+	IPAddress     string    `json:"ip_address" gorm:"size:45"`
+	UserAgent     string    `json:"user_agent" gorm:"size:512"`
+	Details       string    `json:"details" gorm:"type:jsonb"`
+	Success       bool      `json:"success"`
+	ErrorMsg      string    `json:"error_msg" gorm:"type:text"`
+	CreatedAt     time.Time `json:"created_at" gorm:"index"`
 	// Locale is the language preference of the request that caused the entry
 	// (its Accept-Language value). It is not recorded: a subscriber that
 	// writes to the person the entry is about reads it from the entry it is
@@ -273,12 +276,14 @@ type AuditLogQuery struct {
 	Action       AuditAction
 	ResourceType string
 	ResourceID   string
-	Severity     AuditSeverity
-	Success      *bool
-	StartTime    *time.Time
-	EndTime      *time.Time
-	Limit        int
-	Offset       int
+	// UserID is an account the entry was made by or is about.
+	UserID    *uuid.UUID
+	Severity  AuditSeverity
+	Success   *bool
+	StartTime *time.Time
+	EndTime   *time.Time
+	Limit     int
+	Offset    int
 }
 
 // AuditEntry represents the data needed to create an audit log

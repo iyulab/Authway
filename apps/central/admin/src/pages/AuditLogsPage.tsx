@@ -1,6 +1,7 @@
 ﻿import React, { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router'
 import {
   ClipboardDocumentListIcon,
   FunnelIcon,
@@ -8,6 +9,7 @@ import {
   CheckCircleIcon,
   XCircleIcon,
 } from '@heroicons/react/24/outline'
+import { usersApi } from '@/lib/api'
 import { auditLogsApi, AuditLog, type AuditSeverity } from '@/lib/features-api'
 import {
   Button,
@@ -26,6 +28,11 @@ const AuditLogsPage: React.FC = () => {
   const selectedTenantId = selectedTenant?.id || ''
   const pageSize = 20
 
+  // ?user= shows one account's entries: those it made and those about it.
+  const [searchParams] = useSearchParams()
+  const userId = searchParams.get('user') || ''
+  const [shownUser, setShownUser] = useState(userId)
+
   // State
   const [currentPage, setCurrentPage] = useState(1)
   const [filters, setFilters] = useState<{ action: string; severity: AuditSeverity | ''; success: string }>({
@@ -35,26 +42,62 @@ const AuditLogsPage: React.FC = () => {
   })
   const [showFilters, setShowFilters] = useState(false)
 
+  // Without an address, what kind of caller it was says more than its id.
+  const actorOf = (log: AuditLog) => {
+    if (log.actor_email) return log.actor_email
+    switch (log.actor_type) {
+      case 'anonymous':
+        return t('actor.anonymous')
+      case 'api_key':
+        return t('actor.apiKey')
+      case 'admin_session':
+        return t('actor.adminSession')
+      case 'service_client':
+        return t('actor.serviceClient')
+      case 'system':
+        return t('actor.system')
+      default:
+        return log.actor_id || log.actor_type
+    }
+  }
+
+  if (shownUser !== userId) {
+    setShownUser(userId)
+    setCurrentPage(1)
+  }
+
   // Fetch audit logs
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['audit-logs', selectedTenantId, currentPage, filters],
+    queryKey: ['audit-logs', selectedTenantId, userId, currentPage, filters],
     queryFn: () =>
       auditLogsApi.list({
         tenant_id: selectedTenantId,
+        user_id: userId || undefined,
         action: filters.action || undefined,
         severity: filters.severity || undefined,
         success: filters.success === '' ? undefined : filters.success === 'true',
         limit: pageSize,
         offset: (currentPage - 1) * pageSize,
       }),
+    placeholderData: keepPreviousData,
     enabled: !!selectedTenantId,
   })
+
+  // Whose entries they are; an account deleted since is known by its id alone.
+  const { data: userData } = useQuery({
+    queryKey: ['user', userId],
+    queryFn: () => usersApi.get(userId),
+    enabled: !!selectedTenantId && !!userId,
+    retry: false,
+  })
+  const shownAddress = userData?.data.user.email || userId
 
   // Fetch summary
   const { data: summaryData } = useQuery({
     queryKey: ['audit-summary', selectedTenantId],
     queryFn: () => auditLogsApi.summary({ tenant_id: selectedTenantId }),
-    enabled: !!selectedTenantId,
+    // It counts the whole tenant's entries.
+    enabled: !!selectedTenantId && !userId,
   })
 
   const { data: actionsData } = useQuery({
@@ -135,8 +178,19 @@ const AuditLogsPage: React.FC = () => {
         </Button>
       </div>
 
+      {userId && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="text-sm text-gray-700">
+            <Trans t={t} i18nKey="ofUser" values={{ email: shownAddress }} components={{ user: <span className="font-medium break-all text-gray-900" /> }} />
+          </p>
+          <Link to="/audit-logs" className="text-sm font-medium text-indigo-600 hover:text-indigo-900">
+            {t('showAll')}
+          </Link>
+        </Card>
+      )}
+
       {/* Summary Cards */}
-      {summary && (
+      {summary && !userId && (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <Card className="p-4">
             <div className="text-sm text-gray-500">{t('summary.last24h')}</div>
@@ -190,7 +244,10 @@ const AuditLogsPage: React.FC = () => {
               <select
                 id="audit-filter-severity"
                 value={filters.severity}
-                onChange={(e) => setFilters({ ...filters, severity: e.target.value as AuditSeverity | '' })}
+                onChange={(e) => {
+                  setFilters({ ...filters, severity: e.target.value as AuditSeverity | '' })
+                  setCurrentPage(1)
+                }}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
               >
                 <option value="">{t('filter.all')}</option>
@@ -205,7 +262,10 @@ const AuditLogsPage: React.FC = () => {
               <select
                 id="audit-filter-status"
                 value={filters.success}
-                onChange={(e) => setFilters({ ...filters, success: e.target.value })}
+                onChange={(e) => {
+                  setFilters({ ...filters, success: e.target.value })
+                  setCurrentPage(1)
+                }}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
               >
                 <option value="">{t('filter.all')}</option>
@@ -234,13 +294,13 @@ const AuditLogsPage: React.FC = () => {
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.time')}</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.action')}</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.actor')}</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.resource')}</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.severity')}</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.status')}</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.ip')}</th>
+                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.time')}</th>
+                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.action')}</th>
+                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.actor')}</th>
+                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.resource')}</th>
+                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.severity')}</th>
+                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.status')}</th>
+                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('columns.ip')}</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -257,26 +317,40 @@ const AuditLogsPage: React.FC = () => {
               ) : (
                 logs.map((log: AuditLog) => (
                   <tr key={log.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-500">
                       {formatDateTime(log.created_at)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-3 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">{log.action}</div>
                       {log.error_msg && (
                         <div className="text-sm text-gray-500 truncate max-w-xs">{log.error_msg}</div>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {log.actor_email || log.actor_id || t('system')}
+                    <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-500">
+                      <div className="max-w-56 truncate" title={log.actor_email || log.actor_id || undefined}>
+                        {actorOf(log)}
+                      </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-3 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">{log.resource_type}</div>
-                      <div className="text-sm text-gray-500 truncate max-w-xs">{log.resource_id}</div>
+                      {log.resource_email && log.resource_id ? (
+                        <Link
+                          to={`/audit-logs?user=${encodeURIComponent(log.resource_id)}`}
+                          title={t('showUser', { email: log.resource_email })}
+                          className="block max-w-56 truncate text-sm text-indigo-600 hover:text-indigo-900"
+                        >
+                          {log.resource_email}
+                        </Link>
+                      ) : (
+                        <div className="max-w-56 truncate text-sm text-gray-500" title={log.resource_id}>
+                          {log.resource_id}
+                        </div>
+                      )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-3 py-4 whitespace-nowrap">
                       {getSeverityBadge(log.severity)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-3 py-4 whitespace-nowrap">
                       {log.success ? (
                         <span className="flex items-center text-green-600">
                           <CheckCircleIcon className="h-5 w-5 mr-1" />
@@ -289,7 +363,7 @@ const AuditLogsPage: React.FC = () => {
                         </span>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-500">
                       {log.ip_address || '-'}
                     </td>
                   </tr>

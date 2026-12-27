@@ -5,7 +5,7 @@ import { Provider } from '../src/provider.js'
 
 const provider = new Provider(loadConfig())
 
-type Entry = { id: string; action: string; success: boolean; severity: string; actor_id: string | null; resource_id: string; resource_type: string; created_at: string }
+type Entry = { id: string; action: string; success: boolean; severity: string; actor_id: string | null; resource_id: string; resource_email?: string; resource_type: string; created_at: string }
 
 const code = async (res: Response) => ((await res.json()) as { code: string }).code
 
@@ -118,6 +118,16 @@ describe('admin API: reading the audit log', () => {
       await conform('GET', '/api/v1/audit/users/{userId}/activity', activity)
       const actions = ((await activity.json()) as { logs: Entry[] }).logs.map((e) => e.action)
       expect(actions).not.toContain('user.login_failed')
+
+      // Asked for the account, the log has both, each with the account's address, and nothing of anyone else.
+      const both = await provider.admin(`/api/v1/audit/logs?user_id=${sub}&limit=50`)
+      await conform('GET', '/api/v1/audit/logs', both)
+      const { logs } = (await both.json()) as { logs: Entry[] }
+      expect(logs.map((e) => e.action)).toEqual(expect.arrayContaining(['user.login', 'user.login_failed']))
+      expect(logs.filter((e) => e.actor_id !== sub && e.resource_id !== sub)).toEqual([])
+      expect(logs.find((e) => e.action === 'user.login_failed')!.resource_email).toBe(user.email)
+      const nobody = await provider.admin('/api/v1/audit/logs?user_id=00000000-0000-0000-0000-000000000001')
+      expect(((await nobody.json()) as { logs: Entry[] }).logs).toEqual([])
     } finally {
       if (sub) await provider.deleteUser(sub)
       await provider.deleteClient(client)
@@ -125,7 +135,7 @@ describe('admin API: reading the audit log', () => {
   })
 
   it('refuses a malformed filter instead of ignoring it', async () => {
-    for (const q of ['action=user.exploded', 'severity=loud', 'success=maybe', 'actor_id=not-an-id', 'start_time=yesterday', 'limit=0', 'limit=1001', 'offset=-1']) {
+    for (const q of ['action=user.exploded', 'severity=loud', 'success=maybe', 'actor_id=not-an-id', 'user_id=not-an-id', 'start_time=yesterday', 'limit=0', 'limit=1001', 'offset=-1']) {
       const res = await provider.admin(`/api/v1/audit/logs?${q}`)
       await conform('GET', '/api/v1/audit/logs', res)
       expect(res.status, q).toBe(400)

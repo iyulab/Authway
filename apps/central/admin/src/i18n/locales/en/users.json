@@ -41,6 +41,8 @@
     "willAppear": "Users will appear here when they register"
   },
   "action": {
+    "records": "View records",
+    "recordsLabel": "View the records of {{email}}",
     "endSessions": "Sign out everywhere",
     "endSessionsLabel": "Sign {{email}} out everywhere",
     "turnOffFactor": "Turn off two-step verification",

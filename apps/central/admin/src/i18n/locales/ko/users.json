@@ -41,6 +41,8 @@
     "willAppear": "사용자가 가입하면 여기에 표시됩니다"
   },
   "action": {
+    "records": "기록 보기",
+    "recordsLabel": "{{email}} 의 기록 보기",
     "endSessions": "모든 기기에서 로그아웃",
     "endSessionsLabel": "{{email}} 을(를) 모든 기기에서 로그아웃",
     "turnOffFactor": "2단계 인증 끄기",
