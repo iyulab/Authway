@@ -5,7 +5,7 @@ import { Provider } from '../src/provider.js'
 
 const provider = new Provider(loadConfig())
 
-type Entry = { id: string; action: string; success: boolean; severity: string; actor_id: string | null; resource_id: string; resource_email?: string; resource_type: string; created_at: string; details?: Record<string, unknown> }
+type Entry = { id: string; action: string; success: boolean; severity: string; actor_id: string | null; resource_id: string; resource_email?: string; resource_type: string; created_at: string; details?: string }
 
 const code = async (res: Response) => ((await res.json()) as { code: string }).code
 
@@ -128,8 +128,9 @@ describe('admin API: reading the audit log', () => {
       expect(logs.find((e) => e.action === 'user.login_failed')!.resource_email).toBe(user.email)
       // A sign-in in progress is identified by its flow; the log, kept and read by many, does not hold it.
       for (const { action, details } of logs) {
-        expect(Object.keys(details ?? {}), action).not.toContain('challenge')
-        expect(Object.keys(details ?? {}), action).not.toContain('flow')
+        const recorded = Object.keys(JSON.parse(details || '{}') as object)
+        expect(recorded, action).not.toContain('challenge')
+        expect(recorded, action).not.toContain('flow')
       }
       const nobody = await provider.admin('/api/v1/audit/logs?user_id=00000000-0000-0000-0000-000000000001')
       expect(((await nobody.json()) as { logs: Entry[] }).logs).toEqual([])

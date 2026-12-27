@@ -11156,7 +11156,7 @@ export interface operations {
                 actor_id?: string;
                 /** @description One of GET /api/v1/audit/actions. */
                 action?: string;
-                /** @description An account: the entries it made and those about it (its actor, or resource_type user and its resource_id), sign-ins refused at it included. */
+                /** @description An account: the entries it made and those about it (its actor, resource_type user and its resource_id, or its id in details.user_id, as when it joins a group), sign-ins refused at it included. */
                 user_id?: string;
                 resource_type?: string;
                 resource_id?: string;

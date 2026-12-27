@@ -206,6 +206,12 @@ func TestQuery_OfAUser(t *testing.T) {
 	record(&admin, audit.ActionUserDeleted, "user", gone.String())
 	record(&admin, audit.ActionClientDeleted, "client", pat.String())
 
+	for _, member := range []uuid.UUID{pat, gone} {
+		if err := db.Create(&audit.AuditLog{TenantID: tn.ID, ActorID: &admin, Action: audit.ActionGroupMemberAdded, ResourceType: "group", ResourceID: uuid.NewString(), Details: `{"user_id":"` + member.String() + `"}`, Success: true}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	service := audit.NewService(db, zap.NewNop())
 	got := map[audit.AuditAction]string{}
 	logs, total, err := service.Query(&audit.AuditLogQuery{TenantID: tn.ID, UserID: &pat})
@@ -215,11 +221,11 @@ func TestQuery_OfAUser(t *testing.T) {
 	for _, l := range logs {
 		got[l.Action] = l.ResourceEmail
 	}
-	want := map[audit.AuditAction]string{audit.ActionUserLogin: address, audit.ActionUserLoginFailed: address, audit.ActionUserSuspended: address, audit.ActionClientCreated: ""}
-	if total != 4 || !maps.Equal(got, want) {
+	want := map[audit.AuditAction]string{audit.ActionUserLogin: address, audit.ActionUserLoginFailed: address, audit.ActionUserSuspended: address, audit.ActionClientCreated: "", audit.ActionGroupMemberAdded: ""}
+	if total != 5 || !maps.Equal(got, want) {
 		t.Errorf("found %d: %v, want %v", total, got, want)
 	}
-	if logs, _, err = service.Query(&audit.AuditLogQuery{TenantID: tn.ID, UserID: &gone}); err != nil || len(logs) != 1 || logs[0].ResourceEmail != "" {
+	if logs, _, err = service.Query(&audit.AuditLogQuery{TenantID: tn.ID, UserID: &gone}); err != nil || len(logs) != 2 || logs[0].ResourceEmail+logs[1].ResourceEmail != "" {
 		t.Errorf("a deleted account's entry: %v %v", logs, err)
 	}
 	if _, total, err = service.Query(&audit.AuditLogQuery{TenantID: uuid.New(), UserID: &pat}); err != nil || total != 0 {

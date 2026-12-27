@@ -5172,7 +5172,7 @@ paths:
         - $ref: '#/components/parameters/TenantQuery'
         - { name: actor_id, in: query, required: false, schema: { type: string } }
         - { name: action, in: query, required: false, schema: { type: string }, description: One of GET /api/v1/audit/actions. }
-        - { name: user_id, in: query, required: false, schema: { type: string }, description: 'An account: the entries it made and those about it (its actor, or resource_type user and its resource_id), sign-ins refused at it included.' }
+        - { name: user_id, in: query, required: false, schema: { type: string }, description: 'An account: the entries it made and those about it (its actor, resource_type user and its resource_id, or its id in details.user_id, as when it joins a group), sign-ins refused at it included.' }
         - { name: resource_type, in: query, required: false, schema: { type: string } }
         - { name: resource_id, in: query, required: false, schema: { type: string } }
         - { name: severity, in: query, required: false, schema: { $ref: '#/components/schemas/AuditSeverity' } }

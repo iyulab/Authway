@@ -135,7 +135,7 @@ func (s *service) Query(query *AuditLogQuery) ([]AuditLog, int64, error) {
 		db = db.Where("resource_id = ?", query.ResourceID)
 	}
 	if query.UserID != nil {
-		db = db.Where("(actor_id = ? OR (resource_type = 'user' AND resource_id = ?))", *query.UserID, query.UserID.String())
+		db = db.Where("(actor_id = ? OR (resource_type = 'user' AND resource_id = ?) OR details->>'user_id' = ?)", *query.UserID, query.UserID.String(), query.UserID.String())
 	}
 	if query.Severity != "" {
 		db = db.Where("severity = ?", query.Severity)

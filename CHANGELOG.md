@@ -15,7 +15,8 @@
   console's user list now opens the audit log at an account: what it did and what
   happened to it. `GET /api/v1/audit/logs` takes `user_id`, and entries about an
   account carry its address in `resource_email` while the account exists.
-  Authway.NET has both. The console's log also says who acted when it has no
+  Entries that name the account in `details.user_id`, as when it joins a group, are
+  among them. Authway.NET has both. The console's log also says who acted when it has no
   address (an unidentified person was shown as the system), shows result and IP
   address without scrolling sideways, and goes back to the first page when a
   filter changes.
@@ -286,6 +287,11 @@
   `/magic-link` page, which the login UI has.
 
 ### Fixed
+
+- **Authway.NET: suspending again finishes a suspension** — when a suspension was
+  saved but the account's sessions could not be ended, repeating the call answered
+  200 and left them. It ends them now. Audit entries about an account are recorded
+  under one spelling of its id, however the caller writes it.
 
 - **Ending every session ends the sign-ins on their way too** — a sign-in that had
   passed every factor and waited for the tenant's documents, or whose answer the
