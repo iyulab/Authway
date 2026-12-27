@@ -40,7 +40,7 @@ type MagicLink struct {
 	// A code is short, so a plain hash of it would be easy to reverse.
 	CodeSealed string `json:"-" gorm:"column:code_sealed;not null;default:''"`
 	// CodeAttempts counts wrong codes entered for this link's sign-in. At
-	// maxCodeAttempts the code stops working; the link itself still does.
+	// typedcode.MaxAttempts the code stops working; the link itself still does.
 	CodeAttempts int        `json:"-" gorm:"column:code_attempts;not null;default:0"`
 	IPAddress    string     `json:"ip_address" gorm:"size:45"`
 	UserAgent    string     `json:"user_agent" gorm:"size:512"`

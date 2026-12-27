@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"authway/apps/central/api/pkg/typedcode"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -80,13 +81,13 @@ func TestMagicLinkCode_FiveWrongCodesEndIt_TheLinkStillWorks(t *testing.T) {
 	if code == wrong {
 		wrong = "BBBB-BBBB"
 	}
-	for i := 0; i < maxCodeAttempts; i++ {
+	for i := 0; i < typedcode.MaxAttempts; i++ {
 		if _, _, err := f.svc.VerifyMagicLinkCode(flow, wrong); err == nil {
 			t.Fatal("a wrong code signed in")
 		}
 	}
 	if _, _, err := f.svc.VerifyMagicLinkCode(flow, code); err == nil {
-		t.Fatalf("the right code still worked after %d wrong ones", maxCodeAttempts)
+		t.Fatalf("the right code still worked after %d wrong ones", typedcode.MaxAttempts)
 	}
 	if _, _, err := f.svc.VerifyMagicLink(f.lastToken(t)); err != nil {
 		t.Errorf("the link stopped working with its code: %v", err)
@@ -123,18 +124,6 @@ func TestMagicLinkCode_EachLinkOfAFlowHasItsOwn(t *testing.T) {
 	// Asking for another email does not take back the first one.
 	if _, _, err := f.svc.VerifyMagicLinkCode(flow, first); err != nil {
 		t.Errorf("the first email's code: %v", err)
-	}
-}
-
-func TestGeneratedCodesUseTheAlphabet(t *testing.T) {
-	for i := 0; i < 200; i++ {
-		c, err := generateCode()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(c) != codeLength || strings.Trim(c, codeAlphabet) != "" {
-			t.Fatalf("code %q is not %d letters from %s", c, codeLength, codeAlphabet)
-		}
 	}
 }
 

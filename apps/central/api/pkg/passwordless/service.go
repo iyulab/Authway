@@ -1,11 +1,7 @@
 package passwordless
 
 import (
-	"crypto/rand"
-	"crypto/subtle"
 	"fmt"
-	"math/big"
-	"strings"
 	"time"
 
 	"authway/apps/central/api/pkg/apierror"
@@ -14,6 +10,7 @@ import (
 	"authway/apps/central/api/pkg/invitation"
 	"authway/apps/central/api/pkg/maillink"
 	"authway/apps/central/api/pkg/tokenhash"
+	"authway/apps/central/api/pkg/typedcode"
 	"authway/apps/central/api/pkg/user"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -62,7 +59,7 @@ type Service interface {
 	VerifyMagicLink(token string) (*MagicLink, *user.User, error)
 	// VerifyMagicLinkCode does what VerifyMagicLink does, for the code the
 	// email carries instead of the link — typed into the screen that started
-	// loginFlow. Wrong codes are counted; after maxCodeAttempts the codes of
+	// loginFlow. Wrong codes are counted; after typedcode.MaxAttempts the codes of
 	// that sign-in's links stop working.
 	VerifyMagicLinkCode(loginFlow, code string) (*MagicLink, *user.User, error)
 	// InspectMagicLink reports whether a token is currently redeemable without
@@ -115,48 +112,11 @@ func generateToken() (string, error) {
 	return tokenhash.Generate()
 }
 
-// A link's code: eight letters from an alphabet without vowels (no words, and
-// nothing that reads as another letter or a digit) — the shape RFC 8628 §6.1
-// recommends for codes people type, and the one the device sign-in uses.
 const (
-	codeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
-	codeLength   = 8
-	// maxCodeAttempts wrong codes end the codes of a sign-in's links.
-	maxCodeAttempts = 5
 	// At most maxLinksPerMailbox links go to one address in mailboxWindow.
 	maxLinksPerMailbox = 5
 	mailboxWindow      = 15 * time.Minute
 )
-
-func generateCode() (string, error) {
-	b := make([]byte, codeLength)
-	limit := big.NewInt(int64(len(codeAlphabet)))
-	for i := range b {
-		n, err := rand.Int(rand.Reader, limit)
-		if err != nil {
-			return "", err
-		}
-		b[i] = codeAlphabet[n.Int64()]
-	}
-	return string(b), nil
-}
-
-// normalizeCode reads a code as typed: any case, with or without the hyphen
-// or spaces.
-func normalizeCode(typed string) string {
-	var b strings.Builder
-	for _, r := range strings.ToUpper(typed) {
-		if r != '-' && r != ' ' {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// displayCode is how the email shows a code: XXXX-XXXX.
-func displayCode(code string) string {
-	return code[:4] + "-" + code[4:]
-}
 
 var errInvalidCode = apierror.NewPublic("this code is not valid; check it, or ask for a new email")
 
@@ -190,7 +150,7 @@ func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress,
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate token: %w", err)
 	}
-	code, err := generateCode()
+	code, err := typedcode.Generate()
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate code: %w", err)
 	}
@@ -264,12 +224,12 @@ func (s *service) SendMagicLink(tenantID uuid.UUID, email, loginFlow, ipAddress,
 	if linkHost != "" {
 		base = "https://" + linkHost
 	}
-	linkURL := maillink.MagicLink(base, token, displayCode(code))
+	linkURL := maillink.MagicLink(base, token, typedcode.Display(code))
 	if s.emailSender != nil {
 		isNewUser := tokenType == TokenTypeRegister
 		// A link that could not be handed to the sender gets the same answer
 		// as one that was: the answer must not depend on the address.
-		if err := s.emailSender.SendMagicLinkEmail(email, locale, s.organizationOf(tenantID), linkURL, displayCode(code), isNewUser); err != nil {
+		if err := s.emailSender.SendMagicLinkEmail(email, locale, s.organizationOf(tenantID), linkURL, typedcode.Display(code), isNewUser); err != nil {
 			s.logger.Error("Failed to send magic link email", zap.Error(err), zap.String("email", email))
 		}
 	}
@@ -318,27 +278,27 @@ func (s *service) VerifyMagicLink(token string) (*MagicLink, *user.User, error) 
 }
 
 func (s *service) VerifyMagicLinkCode(loginFlow, code string) (*MagicLink, *user.User, error) {
-	typed := normalizeCode(code)
+	typed := typedcode.Normalize(code)
 	now := time.Now()
 	live := func() *gorm.DB {
 		return s.db.Model(&MagicLink{}).
 			Where("login_flow = ? AND used_at IS NULL AND expires_at > ? AND code_sealed <> ''", loginFlow, now)
 	}
 
-	if len(typed) == codeLength {
+	if len(typed) == typedcode.Length {
 		var candidates []MagicLink
-		if err := live().Where("code_attempts < ?", maxCodeAttempts).Find(&candidates).Error; err != nil {
+		if err := live().Where("code_attempts < ?", typedcode.MaxAttempts).Find(&candidates).Error; err != nil {
 			return nil, nil, fmt.Errorf("failed to look up the sign-in's links: %w", err)
 		}
 		for i := range candidates {
 			stored, err := s.codes.Decrypt(candidates[i].CodeSealed)
-			if err != nil || subtle.ConstantTimeCompare([]byte(stored), []byte(typed)) != 1 {
+			if err != nil || !typedcode.Matches(stored, typed) {
 				continue
 			}
 			// Claimed by a single conditional UPDATE, like the link: of two
 			// requests with the right code exactly one signs in.
 			claim := s.db.Model(&MagicLink{}).
-				Where("id = ? AND used_at IS NULL AND expires_at > ? AND code_attempts < ?", candidates[i].ID, now, maxCodeAttempts).
+				Where("id = ? AND used_at IS NULL AND expires_at > ? AND code_attempts < ?", candidates[i].ID, now, typedcode.MaxAttempts).
 				Update("used_at", now)
 			if claim.Error != nil {
 				return nil, nil, fmt.Errorf("failed to mark the link as used: %w", claim.Error)
