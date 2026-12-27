@@ -87,7 +87,8 @@ if ($Resource -and -not $Native) {
     Write-Host "❌ -Resource 는 -Native 또는 -MetadataDocument 와 함께 돈다" -ForegroundColor Red
     exit 1
 }
-$registeredAudience = if ($Resource) { @($Audience, $Resource) } else { @($Audience) }
+# @(...) outside the if: an if expression unrolls a one-element array into its element.
+$registeredAudience = @(if ($Resource) { $Audience, $Resource } else { $Audience })
 
 if ($Native -and $WithDelegation) {
     Write-Host "❌ -Native 와 -WithDelegation 은 함께 쓰지 않는다(위임 client 는 기밀이다)" -ForegroundColor Red
