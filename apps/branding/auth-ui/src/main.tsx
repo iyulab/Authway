@@ -9,8 +9,8 @@ import { initializeAppInsights } from './utils/appInsights'
 // Initialize i18n
 import './i18n'
 
-// Initialize Application Insights (optional)
-initializeAppInsights()
+// Telemetry, where the deployment has it; the page does not wait for it
+void initializeAppInsights()
 
 // Create a client
 const queryClient = new QueryClient({

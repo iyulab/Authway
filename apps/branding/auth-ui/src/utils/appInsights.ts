@@ -1,74 +1,36 @@
-import { ApplicationInsights } from '@microsoft/applicationinsights-web';
 import { getConfig } from '../config'
 
-let appInsights: ApplicationInsights | null = null;
-
 /**
- * Initializes Application Insights if connection string is provided
- * This is completely optional - the application will work fine without it
+ * Starts Application Insights where the deployment names a connection string.
+ * The library is loaded on its own, after the page: it is a large part of the code
+ * and no screen needs it. Failing to load or start leaves the page as
+ * it is without telemetry.
  */
-export function initializeAppInsights(): ApplicationInsights | null {
-  // Check if connection string is provided via environment variable
-  const connectionString = getConfig().appInsightsConnectionString;
+export async function initializeAppInsights(): Promise<void> {
+  const connectionString = getConfig().appInsightsConnectionString
+  if (!connectionString) return
 
-  if (!connectionString) {
-    console.info('Application Insights: Not configured (optional)');
-    return null;
-  }
-
+  await pageLoaded()
   try {
-    appInsights = new ApplicationInsights({
+    const { ApplicationInsights } = await import('@microsoft/applicationinsights-web')
+    const appInsights = new ApplicationInsights({
       config: {
-        connectionString: connectionString,
-        enableAutoRouteTracking: true, // Track page views automatically
-        enableCorsCorrelation: true, // Correlate frontend and backend requests
+        connectionString,
+        enableAutoRouteTracking: true,
+        enableCorsCorrelation: true,
         enableRequestHeaderTracking: true,
         enableResponseHeaderTracking: true,
-        enableAjaxErrorStatusText: true, // Capture detailed error messages
+        enableAjaxErrorStatusText: true,
       },
-    });
-
-    appInsights.loadAppInsights();
-    appInsights.trackPageView(); // Manually track the initial page view
-
-    console.info('Application Insights: Initialized successfully');
-    return appInsights;
+    })
+    appInsights.loadAppInsights()
+    appInsights.trackPageView()
   } catch (error) {
-    console.error('Application Insights: Failed to initialize', error);
-    return null;
+    console.error('Application Insights: Failed to initialize', error)
   }
 }
 
-/**
- * Gets the Application Insights instance
- */
-export function getAppInsights(): ApplicationInsights | null {
-  return appInsights;
-}
-
-/**
- * Tracks a custom event
- */
-export function trackEvent(name: string, properties?: Record<string, any>) {
-  if (appInsights) {
-    appInsights.trackEvent({ name }, properties);
-  }
-}
-
-/**
- * Tracks an exception
- */
-export function trackException(error: Error, properties?: Record<string, any>) {
-  if (appInsights) {
-    appInsights.trackException({ exception: error }, properties);
-  }
-}
-
-/**
- * Tracks a custom metric
- */
-export function trackMetric(name: string, average: number, properties?: Record<string, any>) {
-  if (appInsights) {
-    appInsights.trackMetric({ name, average }, properties);
-  }
+function pageLoaded(): Promise<void> {
+  if (document.readyState === 'complete') return Promise.resolve()
+  return new Promise((resolve) => window.addEventListener('load', () => resolve(), { once: true }))
 }

@@ -162,6 +162,10 @@
 
 ### Changed
 
+- The sign-in screens show sooner: telemetry (Application Insights) is loaded
+  after the page instead of with it, a fifth less to download first, and the
+  browser connects to the API while the app is still downloading. The console
+  loads its telemetry the same way.
 - **The sign-in screen no longer lists scopes** — it showed the names an
   application had asked for (`openid, profile, email`), which mean nothing to the
   person reading them. What an application is given is asked on the consent

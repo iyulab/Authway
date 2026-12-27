@@ -8,7 +8,7 @@ import './i18n'
 import { initializeAppInsights } from './utils/appInsights'
 
 // Initialize Application Insights (optional)
-initializeAppInsights()
+void initializeAppInsights()
 
 // Create a client
 const queryClient = new QueryClient({
