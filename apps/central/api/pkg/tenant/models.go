@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -66,6 +67,10 @@ type TenantSettings struct {
 	// (SignupApprovalAdmin). It says nothing of invitations. Read it with
 	// ApprovesSignup.
 	SignupApproval string `json:"signup_approval" validate:"omitempty,oneof=auto admin"`
+	// SignupContact is whom a person without an invitation asks for one: a
+	// line of text, or an address the screen links to. The sign-in screens show
+	// it where SignupMode is closed. Read it with Contact.
+	SignupContact string `json:"signup_contact" validate:"omitempty,max=200"`
 	// InviteScope is which addresses an administrator may invite or create an
 	// account for: those in AllowedDomains or any. Empty means "domains" when
 	// AllowedDomains names any, so that naming domains never lets more in than
@@ -178,6 +183,15 @@ func (s TenantSettings) AllowsInviting(email string) bool {
 	return s.inDomains(email)
 }
 
+// Contact is what the sign-in screens tell someone who needs an invitation:
+// nothing where a person may sign up by themselves.
+func (s TenantSettings) Contact() string {
+	if s.Signup() != SignupModeClosed {
+		return ""
+	}
+	return strings.TrimSpace(s.SignupContact)
+}
+
 // problem names the member of the settings that contradicts another, and why;
 // "" when none does.
 func (s TenantSettings) problem() (field, detail string) {
@@ -188,6 +202,8 @@ func (s TenantSettings) problem() (field, detail string) {
 		return "allowed_domains", "signup_mode is domains, so allowed_domains has to name at least one"
 	case s.InviteScope == InviteScopeDomains && !s.namesDomains():
 		return "allowed_domains", "invite_scope is domains, so allowed_domains has to name at least one"
+	case strings.ContainsFunc(s.SignupContact, unicode.IsControl):
+		return "signup_contact", "is one line of text"
 	}
 	return "", ""
 }

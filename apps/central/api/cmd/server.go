@@ -396,6 +396,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	authHandler.GrantsDelegations(delegationService)
 	authHandler.AnnouncesSignupMode(tenantService.SignupMode)
 	authHandler.AnnouncesSignupDomains(tenantService.SignupDomains)
+	authHandler.AnnouncesSignupContact(tenantService.SignupContact)
 	authHandler.AnnouncesSignupApproval(tenantService.ApprovesSignup)
 	socialHandler.PassesOnRequests(newFeatureServices.InvitationHandler)
 	// Passkeys are scoped to the login UI's host. Where that cannot be a
@@ -444,7 +445,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	passkeyHandler := handler.NewPasskeyHandler(userService, passkeyService, clientService, passkeyCeremonies, tenantService.Name, newFeatureServices.AuditService, zapLogger)
 	passkeyHandler.RevokesSessionsWith(hydraClient)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
-	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).OpensScreensAt(loginDomains, mailLinks).ProvesAddressesFor(signInState, addressProofs)
+	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).AnnouncesSignupContact(tenantService.SignupContact).OpensScreensAt(loginDomains, mailLinks).ProvesAddressesFor(signInState, addressProofs)
 	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
 	people := user.NewPeople(db)
 	authHandler.KeepsAPeopleManager(people)

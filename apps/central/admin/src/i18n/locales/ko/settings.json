@@ -116,6 +116,8 @@
     "signupClosed": "받지 않음 — 초대가 있어야 함",
     "signupDomains": "회사 도메인 — 아래 도메인의 주소만",
     "signupOpen": "공개 — 누구나",
+    "signupContact": "초대 문의처",
+    "signupContactHelp": "로그인 화면의 초대 전용 안내 아래에 보입니다. 이메일 주소나 https 주소만 적으면 링크가 됩니다. 비우면 보이지 않습니다.",
     "inviteScope": "초대할 수 있는 주소",
     "inviteDomains": "회사 도메인만",
     "inviteAny": "모든 주소 — 외부 사람 포함",

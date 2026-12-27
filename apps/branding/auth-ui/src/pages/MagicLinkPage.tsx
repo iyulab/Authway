@@ -7,6 +7,7 @@ import CodeInput from '../components/CodeInput'
 import { getConfig } from '../config'
 import { followRedirect, nextScreen, requestMagicLink, requestSignUp, submitMagicLinkCode, type FlowStep } from '../utils/loginFlow'
 import { useLoad } from '../utils/useLoad'
+import { InviteOnlyNote } from '../components/InviteOnlyNote'
 
 interface LinkInfo {
   valid: boolean
@@ -79,7 +80,7 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
 
   const [email, setEmail] = useState('')
   const [isSent, setIsSent] = useState(false)
-  const [inviteOnly, setInviteOnly] = useState(false)
+  const [inviteOnly, setInviteOnly] = useState<{ contact?: string } | null>(null)
   const [isBusy, setIsBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [linkInfo, setLinkInfo] = useState<LinkInfo | null>(null)
@@ -146,7 +147,7 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
       const data = await (byPassword ? requestSignUp : requestMagicLink)(flow, email)
       if (data.next === 'email_sent') {
         if (!byPassword) rememberSentFlow(flow)
-        setInviteOnly(data.signup_mode === 'closed')
+        setInviteOnly(data.signup_mode === 'closed' ? { contact: data.signup_contact } : null)
         setIsSent(true)
       } else {
         setError(problemMessage(data, sendFailed))
@@ -269,9 +270,7 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
         <p className="mt-2 text-sm text-gray-600">{t(signUp ? 'auth:signUp.sentTo' : 'auth:magicLink.sentTo')}</p>
         <p className="font-medium text-gray-900">{email}</p>
         {inviteOnly && (
-          <p data-testid="invite-only-note" className="mt-4 text-sm text-gray-600">
-            {t('auth:login.inviteOnly')}
-          </p>
+          <InviteOnlyNote contact={inviteOnly.contact} className="mt-4 text-sm text-gray-600" />
         )}
         {byPassword ? (
           <p className="mt-4 text-sm text-gray-500">{t(approved ? 'auth:signUp.approvalDescription' : 'auth:signUp.linkDescription')}</p>

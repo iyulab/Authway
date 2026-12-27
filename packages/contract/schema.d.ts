@@ -3883,6 +3883,7 @@ export interface components {
              *     tells nothing about the address.
              */
             signup_mode?: components["schemas"]["SignupMode"];
+            signup_contact?: components["schemas"]["SignupContact"];
         };
         /**
          * @description Who may make an account in the tenant without an invitation, for a
@@ -3895,6 +3896,14 @@ export interface components {
          * @enum {string}
          */
         SignupMode: "closed" | "domains" | "open";
+        /**
+         * @description Whom someone without an account asks for an invitation: the tenant's
+         *     `signup_contact`, for the screen to show where it says that the service
+         *     is for invited people. One line of text; where the whole of it is an
+         *     `https` address or an email address, the screen may link to it. Left
+         *     out where `signup_mode` is not `closed` or the tenant names nobody.
+         */
+        SignupContact: string;
         /** @enum {string} */
         SignupApproval: "" | "auto" | "admin";
         /**
@@ -3910,6 +3919,7 @@ export interface components {
              *     address. Left out where no application was named.
              */
             signup_mode?: components["schemas"]["SignupMode"];
+            signup_contact?: components["schemas"]["SignupContact"];
         };
         TestAccount: {
             key: string;
@@ -3948,6 +3958,7 @@ export interface components {
              */
             restart_to?: string;
             signup_mode: components["schemas"]["SignupMode"];
+            signup_contact?: components["schemas"]["SignupContact"];
             /**
              * @description Where `signup_mode` is `domains`: those domains, for the screen to
              *     say who may sign up. Left out otherwise.
@@ -4666,6 +4677,14 @@ export interface components {
              *     who waits.
              */
             signup_approval?: components["schemas"]["SignupApproval"];
+            /**
+             * @description Whom someone without an invitation asks for one, told by the
+             *     sign-in screens where `signup_mode` is `closed`: a line of text, or
+             *     an `https` address or an email address alone, which the screens
+             *     link to. Anyone who opens the sign-in screen reads it. Absent or
+             *     empty names nobody.
+             */
+            signup_contact?: string;
             /**
              * @description Who can be invited, or have an account created by an administrator:
              *     `domains`, only an address in `allowed_domains`; `any`, anyone. An

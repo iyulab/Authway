@@ -130,6 +130,17 @@ func (s *Service) SignupDomains(id uuid.UUID) []string {
 	return t.Settings.AllowedDomains
 }
 
+// SignupContact is whom the tenant has a person without an invitation ask (its
+// signup_contact setting); "" when it names nobody, takes people in by
+// themselves, or cannot be read.
+func (s *Service) SignupContact(id uuid.UUID) string {
+	t, err := s.GetTenantByID(id)
+	if err != nil {
+		return ""
+	}
+	return t.Settings.Contact()
+}
+
 // AutomationAccounts reports whether the tenant allows accounts a program
 // operates (its automation_accounts setting); false when it cannot be read.
 func (s *Service) AutomationAccounts(id uuid.UUID) bool {

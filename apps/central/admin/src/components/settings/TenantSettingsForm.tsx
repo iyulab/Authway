@@ -27,6 +27,7 @@ interface Draft {
   allowedDomains: string
   signupMode: string
   signupApproval: string
+  signupContact: string
   inviteScope: string
 }
 
@@ -43,6 +44,7 @@ const memberOf: Record<keyof Draft, string> = {
   allowedDomains: 'settings.allowed_domains',
   signupMode: 'settings.signup_mode',
   signupApproval: 'settings.signup_approval',
+  signupContact: 'settings.signup_contact',
   inviteScope: 'settings.invite_scope',
 }
 
@@ -57,6 +59,7 @@ const draftOf = (t: Tenant): Draft => ({
   allowedDomains: (t.settings?.allowed_domains ?? []).join('\n'),
   signupMode: t.settings?.signup_mode || 'closed',
   signupApproval: t.settings?.signup_approval || 'auto',
+  signupContact: t.settings?.signup_contact ?? '',
   inviteScope: t.settings?.invite_scope || (t.settings?.allowed_domains?.length ? 'domains' : 'any'),
 })
 
@@ -102,6 +105,7 @@ export function settingsOf(d: Draft, current?: TenantSettings): TenantSettings {
     allowed_domains: domainsOf(d),
     signup_mode: d.signupMode as TenantSettings['signup_mode'],
     signup_approval: d.signupApproval as TenantSettings['signup_approval'],
+    signup_contact: d.signupContact.trim(),
     invite_scope: d.inviteScope as TenantSettings['invite_scope'],
   }
 }
@@ -176,6 +180,17 @@ const TenantSettingsForm: React.FC = () => {
             { value: 'open', label: t('form.signupOpen') },
           ]}
         />
+        {draft.signupMode === 'closed' && (
+          <Input
+            label={t('form.signupContact')}
+            maxLength={200}
+            placeholder="help@example.com"
+            value={draft.signupContact}
+            onChange={set('signupContact')}
+            error={errorAt('signupContact')}
+            helperText={t('form.signupContactHelp')}
+          />
+        )}
         {draft.signupMode !== 'closed' && (
           <Select
             label={t('form.signupApproval')}

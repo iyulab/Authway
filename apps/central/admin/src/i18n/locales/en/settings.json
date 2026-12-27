@@ -116,6 +116,8 @@
     "signupClosed": "Closed — an invitation is needed",
     "signupDomains": "Company domains — only addresses in the domains below",
     "signupOpen": "Open — anyone",
+    "signupContact": "Whom to ask for an invitation",
+    "signupContactHelp": "Shown on the sign-in screen under the note that the service is for invited people. An email address or an https address alone becomes a link. Leave it empty to show nothing.",
     "inviteScope": "Who can be invited",
     "inviteDomains": "Company domains only",
     "inviteAny": "Any address — people outside too",

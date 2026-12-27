@@ -6193,6 +6193,7 @@ components:
             answer is the same whether or not the address may sign in, so it
             tells nothing about the address.
           $ref: '#/components/schemas/SignupMode'
+        signup_contact: { $ref: '#/components/schemas/SignupContact' }
 
     SignupMode:
       description: |
@@ -6205,6 +6206,15 @@ components:
         `capabilities.signup_modes`.
       type: string
       enum: [closed, domains, open]
+
+    SignupContact:
+      description: |
+        Whom someone without an account asks for an invitation: the tenant's
+        `signup_contact`, for the screen to show where it says that the service
+        is for invited people. One line of text; where the whole of it is an
+        `https` address or an email address, the screen may link to it. Left
+        out where `signup_mode` is not `closed` or the tenant names nobody.
+      type: string
 
     SignupApproval:
       type: string
@@ -6225,6 +6235,7 @@ components:
             or not the address has an account, so it tells nothing about the
             address. Left out where no application was named.
           $ref: '#/components/schemas/SignupMode'
+        signup_contact: { $ref: '#/components/schemas/SignupContact' }
 
     TestAccount:
       type: object
@@ -6270,6 +6281,7 @@ components:
           format: uri
         signup_mode:
           $ref: '#/components/schemas/SignupMode'
+        signup_contact: { $ref: '#/components/schemas/SignupContact' }
         signup_domains:
           description: |
             Where `signup_mode` is `domains`: those domains, for the screen to
@@ -7044,6 +7056,15 @@ components:
             invitation needs no approval. Going back to `auto` approves nobody
             who waits.
           $ref: '#/components/schemas/SignupApproval'
+        signup_contact:
+          description: |
+            Whom someone without an invitation asks for one, told by the
+            sign-in screens where `signup_mode` is `closed`: a line of text, or
+            an `https` address or an email address alone, which the screens
+            link to. Anyone who opens the sign-in screen reads it. Absent or
+            empty names nobody.
+          type: string
+          maxLength: 200
         invite_scope:
           description: |
             Who can be invited, or have an account created by an administrator:

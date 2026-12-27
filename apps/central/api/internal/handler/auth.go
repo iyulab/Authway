@@ -66,6 +66,9 @@ type AuthHandler struct {
 	// signupDomains are the email domains a person may sign up from
 	// (AnnouncesSignupDomains); nil names none.
 	signupDomains func(tenantID uuid.UUID) []string
+	// signupContact is whom someone without an invitation asks
+	// (AnnouncesSignupContact); nil names nobody.
+	signupContact func(tenantID uuid.UUID) string
 	// people keeps a tenant's last people manager from deleting their own
 	// account (KeepsAPeopleManager).
 	people *user.People
@@ -100,6 +103,24 @@ func (h *AuthHandler) AnnouncesSignupApproval(of func(tenantID uuid.UUID) bool) 
 // sign up with, where the tenant takes only some.
 func (h *AuthHandler) AnnouncesSignupDomains(of func(tenantID uuid.UUID) []string) {
 	h.signupDomains = of
+}
+
+// AnnouncesSignupContact tells the sign-in screens whom a person asks who
+// cannot have an account without an invitation.
+func (h *AuthHandler) AnnouncesSignupContact(of func(tenantID uuid.UUID) string) {
+	h.signupContact = of
+}
+
+// withSignupContact is answer, naming whom to ask for an invitation where the
+// tenant says.
+func withSignupContact(answer fiber.Map, of func(tenantID uuid.UUID) string, tenantID uuid.UUID) fiber.Map {
+	if of == nil {
+		return answer
+	}
+	if contact := of(tenantID); contact != "" {
+		answer["signup_contact"] = contact
+	}
+	return answer
 }
 
 // signupModeOf is the tenant's signup mode as the contract names it.

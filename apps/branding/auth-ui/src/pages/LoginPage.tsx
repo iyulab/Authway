@@ -14,6 +14,7 @@ import ClientLogo from '../components/ClientLogo'
 import { passkeysSupported } from '../utils/passkey'
 import { screenOpened } from '../utils/newestScreen'
 import { usePasskeySignIn, type PasskeyProblem } from '../utils/usePasskeySignIn'
+import { InviteOnlyNote } from '../components/InviteOnlyNote'
 
 // Validation schema - will use i18n messages dynamically
 const createLoginSchema = (t: (key: string) => string) => z.object({
@@ -62,10 +63,11 @@ interface LoginPageInfo {
   flow: string
   client_name: string
   client_logo_uri?: string
-  requested_scope: string[]
   client?: ClientAuthConfig
   /** How people come to have an account here — the tenant's, the same for every address. */
   signup_mode?: 'closed' | 'domains' | 'open'
+  /** Whom someone without an invitation asks for one, where the tenant names someone. */
+  signup_contact?: string
   /** Someone without an account signs up by a link they ask for, and a password. */
   signup_link?: boolean
   /** Accounts to choose instead of signing in; only a development installation has any. */
@@ -347,11 +349,6 @@ const LoginPage: React.FC = () => {
                   t('auth:login.subtitleFallback')
                 )}
               </p>
-              {loginInfo.requested_scope?.length > 0 && (
-                <p className="text-xs text-gray-500 mt-1">
-                  {t('auth:login.requestedScopes', { scopes: loginInfo.requested_scope.join(', ') })}
-                </p>
-              )}
             </div>
           )}
         </div>
@@ -494,9 +491,7 @@ const LoginPage: React.FC = () => {
               say so — the sentence is the tenant's, the same whatever address was typed and whether or not
               it failed, so it tells nothing about any account. */}
           {loginInfo?.signup_mode === 'closed' && (
-            <p data-testid="invite-only-note" className="text-center text-sm text-gray-500">
-              {t('auth:login.inviteOnly')}
-            </p>
+            <InviteOnlyNote contact={loginInfo.signup_contact} className="text-center text-sm text-gray-500" />
           )}
           {/* Where the tenant takes people in by themselves, an emailed link makes the account, or leads to making one. */}
           {(loginInfo?.signup_mode === 'open' || loginInfo?.signup_mode === 'domains') && (loginInfo.signup_link || isProviderEnabled('magic_link')) && (

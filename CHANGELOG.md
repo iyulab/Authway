@@ -2,6 +2,12 @@
 
 ### Added
 
+- **Whom to ask for an invitation** — the sign-in screens of a tenant that takes
+  invited people only said so, and left whoever had no invitation there. With
+  `signup_contact` in the tenant's settings (a line of text, or an email or
+  `https` address, which becomes a link) they say whom to ask. The flow answers
+  carry it as `signup_contact`, for a login screen of your own.
+
 - **Authway.NET: the keys in the database under a certificate** — the keys
   tokens are signed with were readable by whoever could read the database or a
   backup of it. With `Authway:Keys:Certificate` (a file, or a certificate of the
@@ -155,6 +161,11 @@
   frame (`prompt=none`) shows no screen and is not affected.
 
 ### Changed
+
+- **The sign-in screen no longer lists scopes** — it showed the names an
+  application had asked for (`openid, profile, email`), which mean nothing to the
+  person reading them. What an application is given is asked on the consent
+  screen, in words. `requested_scope` stays in the flow answer.
 
 - **Who may sign up and who may be invited are two settings** — `allowed_domains`
   held both, so a company that let its own domain in could not invite a partner

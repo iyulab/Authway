@@ -91,6 +91,11 @@ and the `message` answers of `POST /api/v1/email/forgot-password` and
 `POST /api/v1/email/send-verification` when the request names an application
 (`client_id`).
 
+`signup_contact` is whom someone without an invitation asks for one, beside
+`signup_mode: closed` in each of those answers and only where the tenant names
+somebody: one line of text, which a screen shows as text, and may link where
+the whole of it is an `https` or an email address.
+
 `signup_domains` lists those domains when the mode is `domains`, so that a
 screen can tell a person before they ask for the mail. The console's flows
 always say `closed`: access to it is given.

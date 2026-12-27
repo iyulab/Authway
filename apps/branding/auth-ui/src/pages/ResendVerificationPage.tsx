@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InviteOnlyNote } from '../components/InviteOnlyNote'
 
 export default function ResendVerificationPage() {
   const { t } = useTranslation(['auth', 'common']);
@@ -13,7 +14,7 @@ export default function ResendVerificationPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
-  const [inviteOnly, setInviteOnly] = useState(false);
+  const [inviteOnly, setInviteOnly] = useState<{ contact?: string } | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +27,7 @@ export default function ResendVerificationPage() {
       });
 
       if (response.ok) {
-        setInviteOnly(answered?.signup_mode === 'closed');
+        setInviteOnly(answered?.signup_mode === 'closed' ? { contact: answered.signup_contact } : null);
         setStatus('success');
         // The API answers alike whether or not the address has an account; show
         // the localized wording rather than its English message.
@@ -76,9 +77,7 @@ export default function ResendVerificationPage() {
                 {t('auth:resendVerification.success.instructions')}
               </p>
               {inviteOnly && (
-                <p data-testid="invite-only-note" className="text-sm text-gray-600 mb-6">
-                  {t('auth:login.inviteOnly')}
-                </p>
+                <InviteOnlyNote contact={inviteOnly.contact} className="text-sm text-gray-600 mb-6" />
               )}
               <Link
                 to="/login"

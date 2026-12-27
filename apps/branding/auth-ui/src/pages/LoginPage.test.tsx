@@ -191,6 +191,7 @@ describe('LoginPage', () => {
             client_name: 'Test App',
             requested_scope: ['openid'],
             signup_mode: signupMode,
+            signup_contact: signupMode === 'closed' ? 'help@example.com' : undefined,
             client: { client_id: 'test-client-id', sign_in_methods: ['email'] },
           })
         )
@@ -199,6 +200,7 @@ describe('LoginPage', () => {
       const first = render(<LoginPage />)
       const note = await screen.findByTestId('invite-only-note')
       expect(note).toHaveTextContent('초대를 받은 분만 쓸 수 있습니다')
+      expect(within(note).getByRole('link', { name: 'help@example.com' })).toHaveAttribute('href', 'mailto:help@example.com')
       first.unmount()
 
       server.use(form('open'))
@@ -257,7 +259,8 @@ describe('LoginPage', () => {
           (_, el) => el?.tagName === 'P' && el.textContent === 'Test App에 로그인하시겠습니까?'
         )
         expect(within(subtitle).getByText('Test App')).toHaveClass('font-medium')
-        expect(screen.getByText('요청된 권한: openid, email')).toBeInTheDocument()
+        // What an application asks for is the consent screen's to say, in words.
+        expect(document.body.textContent).not.toContain('openid')
       })
 
       expect(screen.getByLabelText('이메일')).toBeInTheDocument()

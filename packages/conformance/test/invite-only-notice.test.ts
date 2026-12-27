@@ -35,6 +35,37 @@ describe('telling who can sign in', () => {
     expect(form).not.toHaveProperty('signup_link')
   })
 
+  it('names whom to ask for an invitation, where the tenant says, and nobody where people sign up by themselves', async () => {
+    const res = await provider.admin(`/api/v1/tenants/${await provider.tenantId()}`)
+    const { settings } = (await res.json()) as { settings: Record<string, unknown> }
+    const saves = (over: Record<string, unknown>) =>
+      provider.admin(`/api/v1/tenants/${tenantId}`, { method: 'PUT', body: JSON.stringify({ settings: { ...settings, ...over } }) })
+    const tenantId = await provider.tenantId()
+    const contact = async () => {
+      const attempt = await provider.startLogin(client)
+      const flow = await fetch(provider.loginFlowUrl(attempt.flow))
+      await conform('GET', '/api/v1/login-flows/{flow}', flow.clone())
+      const reset = await fetch(`${provider.config.api}/api/v1/email/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: `conformance-${randomToken(6)}@example.test`, client_id: client.clientId }),
+      })
+      await conform('POST', '/api/v1/email/forgot-password', reset.clone())
+      return [flow, reset].map(async (r) => ((await r.json()) as { signup_contact?: string }).signup_contact)
+    }
+    try {
+      const saved = await saves({ signup_contact: ' help@example.test ' })
+      expect(saved.status, await saved.clone().text()).toBe(200)
+      expect(await Promise.all(await contact())).toEqual(['help@example.test', 'help@example.test'])
+      expect((await saves({ signup_contact: 'two\nlines' })).status).toBe(400)
+      expect((await saves({ signup_mode: 'domains', allowed_domains: ['example.test'], signup_contact: 'help@example.test' })).status).toBe(200)
+      expect(await Promise.all(await contact())).toEqual([undefined, undefined])
+    } finally {
+      expect((await saves({})).status).toBe(200)
+    }
+    expect(await Promise.all(await contact())).toEqual([undefined, undefined])
+  })
+
   it.skipIf(!manyTenants)('names the email domains a person may sign up from, where the tenant is open to only some', async () => {
     const created = await provider.admin('/api/v1/tenants', {
       method: 'POST',

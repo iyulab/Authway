@@ -1,6 +1,7 @@
 package tenant
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-playground/validator/v10"
@@ -94,13 +95,15 @@ func TestTenantSettings_ContradictionsAreRefused(t *testing.T) {
 		{TenantSettings{SignupMode: "open", AllowedDomains: company}, "signup_mode"},
 		{TenantSettings{SignupMode: "domains"}, "allowed_domains"},
 		{TenantSettings{InviteScope: "domains"}, "allowed_domains"},
+		{TenantSettings{SignupContact: "help@example.com"}, ""},
+		{TenantSettings{SignupContact: "two\nlines"}, "signup_contact"},
 	} {
 		if field, detail := c.settings.problem(); field != c.field || (detail == "") != (field == "") {
 			t.Errorf("%+v: problem at %q (%q), want %q", c.settings, field, detail, c.field)
 		}
 	}
 	validate := validator.New()
-	for _, s := range []TenantSettings{{SignupMode: "invite_only"}, {InviteScope: "none"}} {
+	for _, s := range []TenantSettings{{SignupMode: "invite_only"}, {InviteScope: "none"}, {SignupContact: strings.Repeat("가", 201)}} {
 		if validate.Struct(UpdateTenantRequest{Settings: &s}) == nil {
 			t.Errorf("%+v was accepted", s)
 		}

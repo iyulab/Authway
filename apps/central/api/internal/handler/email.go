@@ -46,6 +46,9 @@ type EmailHandler struct {
 	organization func(tenantID uuid.UUID) string
 	// signupMode is how a tenant takes people in (see AnnouncesSignupMode).
 	signupMode func(tenantID uuid.UUID) string
+	// signupContact is whom someone without an invitation asks (see
+	// AnnouncesSignupContact).
+	signupContact func(tenantID uuid.UUID) string
 	// mailLimit counts the messages sent to one account (see LimitsMailPerAccount).
 	mailLimit ephemeral.Store
 	// frontendURL is the deployment's own login screen, where a reset link
@@ -409,8 +412,16 @@ func (h *EmailHandler) mailAnswer(message, clientID string) fiber.Map {
 	}
 	if requestedClient, err := h.clientSvc.GetByClientID(clientID); err == nil {
 		answer["signup_mode"] = h.signupMode(requestedClient.TenantID)
+		withSignupContact(answer, h.signupContact, requestedClient.TenantID)
 	}
 	return answer
+}
+
+// AnnouncesSignupContact makes the same answers say whom to ask for an
+// invitation, where the tenant names someone.
+func (h *EmailHandler) AnnouncesSignupContact(of func(tenantID uuid.UUID) string) *EmailHandler {
+	h.signupContact = of
+	return h
 }
 
 // AnnouncesSignupMode makes a password reset answer say how the tenant of the

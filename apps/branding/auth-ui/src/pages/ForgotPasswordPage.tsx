@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { KeyRound, ArrowLeft, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InviteOnlyNote } from '../components/InviteOnlyNote'
 
 export default function ForgotPasswordPage() {
   const { t } = useTranslation(['password', 'auth', 'common']);
@@ -12,7 +13,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [inviteOnly, setInviteOnly] = useState(false);
+  const [inviteOnly, setInviteOnly] = useState<{ contact?: string } | null>(null);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -26,7 +27,7 @@ export default function ForgotPasswordPage() {
       });
 
       if (response.ok) {
-        setInviteOnly(data?.signup_mode === 'closed');
+        setInviteOnly(data?.signup_mode === 'closed' ? { contact: data.signup_contact } : null);
         setIsSuccess(true);
       } else {
         setError(problemMessage(refusal, t('password:forgot.errors.failed')));
@@ -76,9 +77,7 @@ export default function ForgotPasswordPage() {
                 </p>
               </div>
               {inviteOnly && (
-                <p data-testid="invite-only-note" className="text-sm text-gray-600 mb-6">
-                  {t('auth:login.inviteOnly')}
-                </p>
+                <InviteOnlyNote contact={inviteOnly.contact} className="text-sm text-gray-600 mb-6" />
               )}
               <Link
                 to="/login"
