@@ -222,6 +222,29 @@ wrong codes are rate limited like failed sign-ins.
 On `200` (`{ "message" }`) the second factor is off, and the secret and the
 recovery codes are removed. To turn it on again, start from `setup`.
 
+### When the authenticator and the recovery codes are lost
+
+```http
+DELETE /api/v1/users/{id}/mfa
+Authorization: Bearer <the admin key>
+```
+
+An administrator turns the second factor off — in the console, on the user's
+row. Nothing proves here that the person asking is the owner of the account, so
+make sure of it another way first. The account's sessions end (whoever has the
+lost phone may be signed in on it), its owner is told by email at a verified
+address unless the account is suspended, and it signs in
+with its first factor alone until they set up another authenticator.
+
+| Status | `code` | Meaning |
+|--------|--------|---------|
+| `204` | | Turned off |
+| `409` | `mfa_not_enabled` | The account has no second factor |
+| `502` | `upstream_unavailable` | The sessions could not be ended, so nothing was turned off; try again |
+
+It takes the admin key or an administrator's console session; a service
+credential cannot make this call.
+
 ### Other answers
 
 | Status | `code` | Meaning |

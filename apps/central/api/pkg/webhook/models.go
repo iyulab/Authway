@@ -57,7 +57,7 @@ var Events = []struct {
 	{EventUserLogout, "A user signed out"},
 	{EventUserPasswordChanged, "A user set a new password"},
 	{EventUserMFAEnabled, "A user turned on a second factor"},
-	{EventUserMFADisabled, "A user turned off a second factor"},
+	{EventUserMFADisabled, "A second factor was turned off, by its user or an administrator"},
 	{EventUserSuspended, "An administrator suspended a user account"},
 	{EventUserReactivated, "An administrator lifted a user account's suspension"},
 	{EventClientCreated, "An OAuth client was registered"},

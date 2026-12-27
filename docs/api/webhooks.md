@@ -120,7 +120,7 @@ refused sign-in, for one) sends nothing.
 | `user.login` | A user signs in |
 | `user.logout` | A user signs out |
 | `user.password_changed` | A user sets a new password |
-| `user.mfa_enabled`, `user.mfa_disabled` | A user turns a second factor on or off |
+| `user.mfa_enabled`, `user.mfa_disabled` | A user turns a second factor on or off, or an administrator turns off one the user has lost |
 | `user.suspended`, `user.reactivated` | An administrator suspends a user account, or lifts its suspension |
 | `client.created`, `client.updated`, `client.deleted` | An OAuth client is registered, changed or deleted |
 | `group.created`, `group.updated`, `group.deleted` | A [group](groups.md) is created, renamed or described, or deleted. `data.group` has its `name` and `description` |

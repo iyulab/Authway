@@ -24,6 +24,14 @@
   of your own sets `URLS_POST_LOGOUT_REDIRECT=<login UI>/signed-out` at the
   authorization server; the on-premises bundle does.
 
+- **Turning off a second factor its owner has lost** — a person without their
+  authenticator and recovery codes could only be deleted and invited again, as
+  someone new to every application. An administrator can turn the factor off, on
+  the console's user list or with `DELETE /api/v1/users/{id}/mfa`. The account's
+  sessions end first, its owner is told by email, and the audit log records
+  `user.mfa_reset` (event `user.mfa_disabled`). A sign-in that was waiting for a
+  code when the factor went is told to start over, not that the code is wrong.
+
 - **Signing out of every device, on the account screen** — only an application
   could ask for it (`POST /api/v1/logout`), so a person who lost a phone had to
   change their password, and one without a password had no way. The account
@@ -226,6 +234,11 @@
   `/magic-link` page, which the login UI has.
 
 ### Fixed
+
+- **Events about the second factor name the account as a `user`** — the audit
+  entries and `user.mfa_enabled`/`user.mfa_disabled` events said
+  `resource.type: user_mfa`, a type no document lists, so a receiver that keeps to
+  the documented ones dropped them.
 
 - **Telemetry carried the tokens of emailed links** — where Application
   Insights was configured, the screens reported their own address and the

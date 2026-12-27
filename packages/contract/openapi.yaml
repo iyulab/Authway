@@ -5394,8 +5394,8 @@ paths:
         may take the account's last way in: a `person` account left with none
         may then be given a sign-in ticket
         (POST /api/v1/users/{id}/sign-in-tickets), and the person enrolls a new
-        passkey from that session. Because of that it takes the admin key
-        only — no credential scoped to a tenant. Recorded in the audit log as
+        passkey from that session. Because of that it takes the admin key or
+        an administrator's console session — no service credential. Recorded in the audit log as
         `user.passkey_revoked`, and the account is told as when it removes one
         itself. The account's sessions end first — whoever holds the lost
         device may be signed in with it; when they cannot be ended nothing is
@@ -5407,6 +5407,34 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/{id}/mfa:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [admin]
+      operationId: resetSecondFactor
+      summary: Turn off a second factor a person lost
+      description: |
+        The recovery for a person who has neither the authenticator nor a
+        recovery code. No proof of the factor is asked, so establishing who is
+        asking is the administrator's. The account then signs in with its first
+        factor alone until the person sets up another authenticator. It takes
+        the admin key or an administrator's console session — no service
+        credential. A sign-in waiting for a code starts over. Recorded in the
+        audit log as `user.mfa_reset`, sent as the event `user.mfa_disabled`, and the
+        account is told as when it turns the factor off itself. The account's
+        sessions end first; when they cannot be ended nothing is turned off
+        (502 upstream_unavailable). `409 mfa_not_enabled` when the account has
+        no second factor. Offered when capabilities.mfa is not empty.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: Turned off }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/search:

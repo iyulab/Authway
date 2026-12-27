@@ -391,7 +391,8 @@ func (h *AuthHandler) verifySecondFactor(c *fiber.Ctx, phase string, verify func
 	if err != nil || u == nil {
 		return respondInvalidMFAChallenge(c)
 	}
-	if outdated(pending.Credentials, u) {
+	// Nor is there anything to ask once the second factor was turned off.
+	if outdated(pending.Credentials, u) || !u.TOTPEnabled {
 		h.mfaStore.Delete(req.MFAChallenge)
 		return respondInvalidMFAChallenge(c)
 	}
@@ -438,7 +439,7 @@ func (h *AuthHandler) logMFALoginFailure(c *fiber.Ctx, u *user.User, phase strin
 	if h.auditService == nil {
 		return
 	}
-	entry := audit.EntryFromFiber(c, u.TenantID, audit.ActionUserMFAFailed, "user_mfa", u.ID.String())
+	entry := audit.EntryFromFiber(c, u.TenantID, audit.ActionUserMFAFailed, "user", u.ID.String())
 	entry.Severity = audit.SeverityWarning
 	entry.Success = false
 	entry.ErrorMsg = "invalid code"

@@ -37,6 +37,7 @@ const (
 	ActionUserPasskeyRevoked       AuditAction = "user.passkey_revoked"
 	ActionUserMFAEnabled           AuditAction = "user.mfa_enabled"
 	ActionUserMFADisabled          AuditAction = "user.mfa_disabled"
+	ActionUserMFAReset             AuditAction = "user.mfa_reset"
 	ActionUserMFAFailed            AuditAction = "user.mfa_failed"
 	// ActionUserEmailVerified is an account's address proved. Its details have
 	// DetailEarlierWaysRemoved when that removed ways in added before.
@@ -134,6 +135,7 @@ var Actions = []struct {
 	{ActionUserPeopleManagerRemoved, "User no longer a people manager of the tenant"},
 	{ActionUserMFAEnabled, "MFA enabled"},
 	{ActionUserMFADisabled, "MFA disabled"},
+	{ActionUserMFAReset, "MFA turned off by an administrator"},
 	{ActionUserMFAFailed, "MFA code refused"},
 	{ActionUserEmailVerified, "Email address verified"},
 	{ActionUserClaimsUpdated, "Claims stored for the user set or removed"},

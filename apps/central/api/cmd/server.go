@@ -769,6 +769,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// alone, as deleting the account is.
 	v1.Get("/users/:id/passkeys", usersReadAuth, passkeyHandler.ListForAccount)
 	v1.Delete("/users/:id/passkeys/:passkey", adminAuth, passkeyHandler.RemoveForAccount)
+	// So is turning off a second factor its owner has lost: it takes away what
+	// stands between a stolen password and the account.
+	v1.Delete("/users/:id/mfa", adminAuth, mfaHandler.ResetForAccount)
 	v1.Post("/users/search", usersReadAuth, userHandler.Search)
 	v1.Get("/users/:id", accountsReadAuth, agentAccountsAuth("id"), userHandler.Get)
 	v1.Put("/users/:id", usersWriteAuth, agentAccountsAuth("id"), userHandler.Update)

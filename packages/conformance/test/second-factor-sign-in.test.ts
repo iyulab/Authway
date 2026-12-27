@@ -17,7 +17,7 @@ describe.skipIf(!(await provider.offers('mfa')))('a user with a second factor is
   let offersLinks = false
   const subs: string[] = []
 
-  type SecondFactorUser = { user: TestUser; sub: string; authenticator: Authenticator }
+  type SecondFactorUser = { user: TestUser; sub: string; authenticator: Authenticator; accessToken: string }
 
   /**
    * A user who has turned on a second factor. An authenticator code is taken
@@ -45,7 +45,7 @@ describe.skipIf(!(await provider.offers('mfa')))('a user with a second factor is
     const authenticator = new Authenticator(((await setup.json()) as { secret: string }).secret)
     const enabled = await mfa('/verify', { code: await authenticator.next() })
     expect(enabled.status, await enabled.clone().text()).toBe(200)
-    return { user, sub: outcome.sub, authenticator }
+    return { user, sub: outcome.sub, authenticator, accessToken: outcome.tokens.access_token }
   }
 
   /** Expects a sign-in to have stopped for the second factor, on the flow it started in. */
@@ -94,6 +94,47 @@ describe.skipIf(!(await provider.offers('mfa')))('a user with a second factor is
       const spent = await provider.continueWithSecondFactor(pending, signer.authenticator.last())
       expect(spent.kind, JSON.stringify(spent).slice(0, 200)).toBe('rejected')
     })
+  })
+
+  // The authenticator and the recovery codes are lost with the phone. Nobody but
+  // an administrator can help, and whoever has the phone is signed out.
+  it('until an administrator turns off a factor its owner has lost', async () => {
+    const { user, sub, accessToken } = await userWithSecondFactor()
+    const me = () => fetch(`${config.api}/api/v1/profile/me`, { headers: { Authorization: `Bearer ${accessToken}` } })
+    expect((await me()).status).toBe(200)
+    const reset = async (): Promise<Response> => {
+      const res = await provider.admin(`/api/v1/users/${sub}/mfa`, { method: 'DELETE' })
+      await conform('DELETE', '/api/v1/users/{id}/mfa', res.clone())
+      return res
+    }
+    const waiting = await provider.login(app, user)
+    if (waiting.kind !== 'second_factor') throw new Error(`The code is not asked for: ${JSON.stringify(waiting)}`)
+    const done = await reset()
+    expect(done.status, await done.clone().text()).toBe(204)
+    expect((await me()).status, 'the session before it is over').toBe(401)
+    const stale = await provider.continueWithSecondFactor(waiting, '000000')
+    expect(JSON.stringify(stale), 'a sign-in that waited for a code starts over').toContain('invalid_mfa_challenge')
+
+    const outcome = await provider.login(app, user)
+    if (outcome.kind !== 'code') throw new Error(`The password alone does not sign in: ${JSON.stringify(outcome)}`)
+    expect(outcome.sub).toBe(sub)
+    expect(claimsOf(outcome.tokens.id_token ?? '').amr).toEqual(['pwd'])
+
+    const again = await reset()
+    expect(again.status).toBe(409)
+    expect(((await again.json()) as { code: string }).code).toBe('mfa_not_enabled')
+
+    // The person's own token is not an administrator's.
+    const own = await fetch(`${config.api}/api/v1/users/${sub}/mfa`, { method: 'DELETE', headers: { Authorization: `Bearer ${outcome.tokens.access_token}` } })
+    expect([401, 403]).toContain(own.status)
+
+    let actions: string[] = []
+    for (let i = 0; i < 20 && !actions.includes('user.mfa_reset'); i++) {
+      const logs = await provider.admin(`/api/v1/audit/logs?resource_id=${sub}`)
+      actions = ((await logs.json()) as { logs: { action: string }[] }).logs.map((e) => e.action)
+      if (!actions.includes('user.mfa_reset')) await new Promise((r) => setTimeout(r, 250))
+    }
+    expect(actions).toContain('user.mfa_reset')
   })
 
   it('after an emailed link', async ({ skip }) => {

@@ -101,7 +101,14 @@ was used.
    accepting an invitation, changing it, resetting it — meets the same rule: the tenant's least length,
    the greatest length the hash reads, and, where the deployment turns it on, a
    check against known data breaches that sends out only five characters of a hash.
-7. **A change in how an account signs in is told to its owner.** A password
+7. **What a person has lost, an administrator can take away, not replace.** A
+   lost passkey is removed and a lost second factor turned off; nobody but the
+   person sets the next one. The account's sessions end first, because whoever
+   holds the lost device may be signed in on it, and nothing changes when they
+   cannot be ended. It takes the admin key or an administrator in the console:
+   no service credential, and not the people page, since it removes
+   what stands between a stolen first factor and the account.
+8. **A change in how an account signs in is told to its owner.** A password
    set, changed or reset, a passkey added or removed, a second factor turned on
    or off, a provider account connected or disconnected: each sends the account's
    address one notice, in the language of the request that made the change. The

@@ -13,6 +13,7 @@ import {
   NoSymbolIcon,
   ArrowPathIcon,
   UserGroupIcon,
+  DevicePhoneMobileIcon,
 } from '@heroicons/react/24/outline'
 import { apiErrorMessage, usersApi, User } from '@/lib/api'
 import { formatDay } from '@/lib/utils'
@@ -47,6 +48,7 @@ const UsersPage: React.FC = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showSuspendConfirm, setShowSuspendConfirm] = useState(false)
   const [showManagerConfirm, setShowManagerConfirm] = useState(false)
+  const [showFactorConfirm, setShowFactorConfirm] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
 
   const searched = useSettled(searchTerm.trim())
@@ -110,6 +112,21 @@ const UsersPage: React.FC = () => {
     },
     onError: (error: unknown) => {
       toast.error(apiErrorMessage(error, 'users:toast.managerFailed'))
+    },
+  })
+
+  // For a person who lost their authenticator and recovery codes: the factor
+  // goes, their sessions end, and they sign in with the first factor alone.
+  const factorMutation = useMutation({
+    mutationFn: (id: string) => usersApi.resetSecondFactor(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setShowFactorConfirm(false)
+      setSelectedUser(null)
+      toast.success(t('toast.factorTurnedOff'))
+    },
+    onError: (error: unknown) => {
+      toast.error(apiErrorMessage(error, 'users:toast.factorFailed'))
     },
   })
 
@@ -253,25 +270,25 @@ const UsersPage: React.FC = () => {
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.user')}
                 </th>
-                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.provider')}
                 </th>
-                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.status')}
                 </th>
-                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.emailVerified')}
                 </th>
-                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.lastLogin')}
                 </th>
-                <th className="whitespace-nowrap px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('columns.created')}
                 </th>
-                <th className="relative px-6 py-3">
+                <th className="relative px-4 py-3">
                   <span className="sr-only">{t('columns.actions')}</span>
                 </th>
               </tr>
@@ -290,7 +307,7 @@ const UsersPage: React.FC = () => {
               ) : (
                 users.map((user: User) => (
                   <tr key={user.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-4 whitespace-nowrap">
                       <div className="flex items-center">
                         <UserAvatar
                           name={user.name}
@@ -310,17 +327,17 @@ const UsersPage: React.FC = () => {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-4 whitespace-nowrap">
                       {getProviderBadge(user)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-4 whitespace-nowrap">
                       <StatusBadge
                         active={user.active}
                         activeText={t('status.active')}
                         inactiveText={t('status.suspended')}
                       />
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-4 whitespace-nowrap">
                       {user.email_verified ? (
                         <span className="flex items-center text-sm text-green-600">
                           <CheckCircleIcon className="h-5 w-5 mr-1" />
@@ -333,13 +350,13 @@ const UsersPage: React.FC = () => {
                         </span>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                       {user.last_login_at ? formatDay(user.last_login_at) : t('never')}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                       {formatDay(user.created_at)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <td className="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <div className="flex items-center justify-end space-x-2">
                         <button
                           onClick={() => handleEdit(user)}
@@ -359,6 +376,19 @@ const UsersPage: React.FC = () => {
                             aria-label={t(user.people_manager ? 'action.unnameManagerLabel' : 'action.nameManagerLabel', { email: user.email })}
                           >
                             <UserGroupIcon className="h-5 w-5" />
+                          </button>
+                        )}
+                        {user.totp_enabled && (
+                          <button
+                            onClick={() => {
+                              setSelectedUser(user)
+                              setShowFactorConfirm(true)
+                            }}
+                            className="text-amber-600 hover:text-amber-900"
+                            title={t('action.turnOffFactor')}
+                            aria-label={t('action.turnOffFactorLabel', { email: user.email })}
+                          >
+                            <DevicePhoneMobileIcon className="h-5 w-5" />
                           </button>
                         )}
                         {user.active ? (
@@ -453,6 +483,21 @@ const UsersPage: React.FC = () => {
         confirmText={selectedUser?.people_manager ? t('managerConfirm.remove') : t('managerConfirm.name')}
         variant="info"
         isLoading={managerMutation.isPending}
+      />
+
+      {/* Lost Second Factor Confirmation */}
+      <ConfirmDialog
+        isOpen={showFactorConfirm}
+        onClose={() => {
+          setShowFactorConfirm(false)
+          setSelectedUser(null)
+        }}
+        onConfirm={() => selectedUser && factorMutation.mutate(selectedUser.id)}
+        title={t('factorConfirm.title')}
+        message={t('factorConfirm.message', { email: selectedUser?.email })}
+        confirmText={t('factorConfirm.confirm')}
+        variant="danger"
+        isLoading={factorMutation.isPending}
       />
 
       {/* Delete Confirmation */}

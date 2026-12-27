@@ -74,6 +74,30 @@ describe('users', () => {
     expect(update).toHaveBeenCalledWith('u2', { active: true })
   })
 
+  it('turns off a lost second factor after asking, and offers it only where there is one', async () => {
+    const user = userEvent.setup()
+    const account = { tenant_id: 't1', name: '', email_verified: true, active: true, connections: [], created_at: '', updated_at: '' }
+    vi.spyOn(usersApi, 'list').mockResolvedValue(
+      answer({
+        users: [
+          { ...account, id: 'u1', email: 'a@example.com', totp_enabled: true },
+          { ...account, id: 'u2', email: 'b@example.com', totp_enabled: false },
+        ],
+        total: 2,
+        limit: 10,
+        offset: 0,
+      }),
+    )
+    const reset = vi.spyOn(usersApi, 'resetSecondFactor').mockResolvedValue(answer(''))
+    render(<UsersPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Turn off two-step verification of a@example.com' }))
+    expect(screen.queryByRole('button', { name: /two-step verification of b@/ })).not.toBeInTheDocument()
+    expect(reset).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    expect(reset).toHaveBeenCalledWith('u1')
+  })
+
   it('names a people manager after asking, and offers it for a person’s account only', async () => {
     const user = userEvent.setup()
     const account = { tenant_id: 't1', name: '', email_verified: true, active: true, connections: [], created_at: '', updated_at: '' }

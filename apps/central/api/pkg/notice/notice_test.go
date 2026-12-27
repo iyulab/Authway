@@ -84,6 +84,7 @@ func TestEveryChangeInHowAnAccountSignsInIsToldToItsOwner(t *testing.T) {
 		{audit.ActionUserPasskeyRemoved, `{"passkey_id":"x"}`, email.ChangePasskeyRemoved, ""},
 		{audit.ActionUserMFAEnabled, `{"sessions_ended":2}`, email.ChangeTwoStepOn, ""},
 		{audit.ActionUserMFADisabled, `{}`, email.ChangeTwoStepOff, ""},
+		{audit.ActionUserMFAReset, `{}`, email.ChangeTwoStepOff, ""},
 		{audit.ActionUserConnectionAdded, `{"provider":"google"}`, email.ChangeConnectionAdded, "google"},
 		{audit.ActionUserConnectionRemoved, `{"provider":"google"}`, email.ChangeConnectionRemoved, "google"},
 		{audit.ActionUserEmailVerified, `{"earlier_ways_removed":true}`, email.ChangeEarlierWaysRemoved, ""},

@@ -3394,8 +3394,8 @@ export interface paths {
          *     may take the account's last way in: a `person` account left with none
          *     may then be given a sign-in ticket
          *     (POST /api/v1/users/{id}/sign-in-tickets), and the person enrolls a new
-         *     passkey from that session. Because of that it takes the admin key
-         *     only — no credential scoped to a tenant. Recorded in the audit log as
+         *     passkey from that session. Because of that it takes the admin key or
+         *     an administrator's console session — no service credential. Recorded in the audit log as
          *     `user.passkey_revoked`, and the account is told as when it removes one
          *     itself. The account's sessions end first — whoever holds the lost
          *     device may be signed in with it; when they cannot be ended nothing is
@@ -3403,6 +3403,38 @@ export interface paths {
          *     is true.
          */
         delete: operations["removeAccountPasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Turn off a second factor a person lost
+         * @description The recovery for a person who has neither the authenticator nor a
+         *     recovery code. No proof of the factor is asked, so establishing who is
+         *     asking is the administrator's. The account then signs in with its first
+         *     factor alone until the person sets up another authenticator. It takes
+         *     the admin key or an administrator's console session — no service
+         *     credential. A sign-in waiting for a code starts over. Recorded in the
+         *     audit log as `user.mfa_reset`, sent as the event `user.mfa_disabled`, and the
+         *     account is told as when it turns the factor off itself. The account's
+         *     sessions end first; when they cannot be ended nothing is turned off
+         *     (502 upstream_unavailable). `409 mfa_not_enabled` when the account has
+         *     no second factor. Offered when capabilities.mfa is not empty.
+         */
+        delete: operations["resetSecondFactor"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11081,6 +11113,31 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    resetSecondFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Turned off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             502: components["responses"]["Error"];
         };
     };

@@ -51,6 +51,7 @@ var auditEvents = map[audit.AuditAction]EventType{
 	audit.ActionUserConnectionRemoved: EventUserUpdated,
 	audit.ActionUserMFAEnabled:        EventUserMFAEnabled,
 	audit.ActionUserMFADisabled:       EventUserMFADisabled,
+	audit.ActionUserMFAReset:          EventUserMFADisabled,
 	audit.ActionUserSuspended:         EventUserSuspended,
 	audit.ActionUserReactivated:       EventUserReactivated,
 	audit.ActionClientCreated:         EventClientCreated,

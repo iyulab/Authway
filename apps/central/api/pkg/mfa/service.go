@@ -34,6 +34,10 @@ type Service interface {
 	// code or an unused recovery code: knowing who the user is (a token) is
 	// one factor, and must not be enough to remove the other.
 	Disable(userID uuid.UUID, proof string) error
+	// Reset turns the second factor off without proof, for an account whose
+	// owner has lost the authenticator and the recovery codes. Whether the
+	// person asking is the owner is the administrator's to establish.
+	Reset(userID uuid.UUID) error
 	VerifyRecoveryCode(userID uuid.UUID, code string) (bool, error)
 	// RegenerateRecoveryCodes replaces the recovery codes; proof as for Disable.
 	RegenerateRecoveryCodes(userID uuid.UUID, proof string) (*RecoveryCodesResponse, error)
@@ -246,6 +250,22 @@ func (s *service) Disable(userID uuid.UUID, proof string) error {
 	} else if !ok {
 		return ErrProofRequired
 	}
+	return s.turnOff(userID)
+}
+
+func (s *service) Reset(userID uuid.UUID) error {
+	u, err := s.userService.GetByID(userID)
+	if err != nil {
+		return apierror.NewPublic("user not found")
+	}
+	if !u.TOTPEnabled {
+		return ErrNotEnabled
+	}
+	return s.turnOff(userID)
+}
+
+// turnOff removes the second factor: the secret and the recovery codes with it.
+func (s *service) turnOff(userID uuid.UUID) error {
 	updates := map[string]any{"totp_enabled": false, "totp_secret": nil, "totp_verified_at": nil, "totp_last_step": nil, "recovery_codes": nil}
 	if err := s.db.Model(&user.User{}).Where("id = ?", userID).Updates(updates).Error; err != nil {
 		return fmt.Errorf("failed to disable MFA: %w", err)

@@ -26,6 +26,8 @@ type fakeMFAService struct {
 	// enabled makes the fake behave as a user whose second factor is on:
 	// a setup is refused, and a change needs one of the valid codes.
 	enabled bool
+	// resets counts the second factors turned off without proof.
+	resets int
 }
 
 func (f *fakeMFAService) proven(proof string) bool {
@@ -54,6 +56,11 @@ func (f *fakeMFAService) Disable(_ uuid.UUID, proof string) error {
 	if !f.proven(proof) {
 		return mfa.ErrProofRequired
 	}
+	return nil
+}
+
+func (f *fakeMFAService) Reset(uuid.UUID) error {
+	f.resets++
 	return nil
 }
 

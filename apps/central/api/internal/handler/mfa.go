@@ -13,6 +13,7 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/mfa"
 	"authway/apps/central/api/pkg/middleware"
+	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -67,7 +68,7 @@ func (h *MFAHandler) logMFASuccess(c *fiber.Ctx, userID uuid.UUID, action audit.
 	if h.auditService == nil {
 		return
 	}
-	entry := audit.EntryFromFiber(c, h.tenantForUser(userID), action, "user_mfa", userID.String())
+	entry := audit.EntryFromFiber(c, h.tenantForUser(userID), action, "user", userID.String())
 	entry.Severity = severity
 	for k, v := range extra {
 		entry.Details[k] = v
@@ -82,7 +83,7 @@ func (h *MFAHandler) logMFAFailure(c *fiber.Ctx, userID uuid.UUID, action audit.
 	if h.auditService == nil {
 		return
 	}
-	entry := audit.EntryFromFiber(c, h.tenantForUser(userID), action, "user_mfa", userID.String())
+	entry := audit.EntryFromFiber(c, h.tenantForUser(userID), action, "user", userID.String())
 	entry.Severity = audit.SeverityWarning
 	entry.Success = false
 	entry.ErrorMsg = errMsg
@@ -171,6 +172,41 @@ func (h *MFAHandler) DisableMFA(c *fiber.Ctx) error {
 	}
 	h.logMFASuccess(c, userID, audit.ActionUserMFADisabled, audit.SeverityWarning, nil)
 	return c.JSON(fiber.Map{"message": "MFA disabled successfully"})
+}
+
+// ResetForAccount handles DELETE /api/v1/users/:id/mfa — an administrator turns
+// off the second factor of a person who has lost it and the recovery codes. The
+// account's sessions end first — whoever holds the lost device may be signed in
+// with it — and nothing is turned off if they cannot be ended.
+func (h *MFAHandler) ResetForAccount(c *fiber.Ctx) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
+	}
+	u, err := h.userService.GetByID(id)
+	if err != nil {
+		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
+	}
+	if err := tenantscope.Admit(c, u.TenantID, "User not found"); err != nil {
+		return err
+	}
+	if !u.TOTPEnabled {
+		return h.refuse(c, u.ID, mfa.ErrNotEnabled, "")
+	}
+	// Sessions that ended without every application being told are still ended.
+	if err := h.sessions.RevokeOtherSessions(u.ID.String(), ""); err != nil && !errors.Is(err, hydra.ErrApplicationsNotNotified) {
+		h.logger.Error("Failed to end the sessions of an account losing its second factor", zap.String("user_id", u.ID.String()), zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusBadGateway, "upstream_unavailable", "The account's sessions could not be ended, so its second factor was not turned off. Try again shortly.")
+	}
+	if err := h.mfaService.Reset(u.ID); err != nil {
+		return h.refuse(c, u.ID, err, "failed to turn off the second factor")
+	}
+	if h.auditService != nil {
+		entry := audit.EntryFromFiber(c, u.TenantID, audit.ActionUserMFAReset, "user", u.ID.String())
+		entry.Severity = audit.SeverityWarning
+		h.auditService.LogAsync(entry)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 // GetMFAStatus returns MFA status
