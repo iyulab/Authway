@@ -308,7 +308,7 @@ func (h *AuthHandler) firstFactorPassed(c *fiber.Ctx, flow string, u *user.User,
 		h.logRefusedSignIn(c, u.TenantID, u.ID, u.Email, "account_suspended", nil)
 		return respondFlowLookupError(c, err)
 	}
-	if errors.Is(err, errSecondFactorNotStarted) || errors.Is(err, errTermsStep) {
+	if errors.Is(err, errSecondFactorNotStarted) || errors.Is(err, errTermsStep) || errors.Is(err, errStandingUnknown) {
 		h.logger.Error("Failed to start the next sign-in step", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "Failed to continue the sign-in")
 	}
@@ -328,17 +328,17 @@ func (h *AuthHandler) firstFactorPassed(c *fiber.Ctx, flow string, u *user.User,
 			"flow":          flow,
 		})
 	}
-	return h.signedIn(c, flow, u, first, keepSignedIn, step.RedirectTo, step.Replayed)
+	return h.signedIn(c, flow, u, first, keepSignedIn, step.RedirectTo, step.Replayed, step.Standing)
 }
 
 // signedIn records a completed sign-in and sends the screen on. A sign-in
 // that was already completed for the flow (replayed) is answered again but not
 // recorded again: it is the same sign-in.
-func (h *AuthHandler) signedIn(c *fiber.Ctx, flow string, u *user.User, method signInMethod, keepSignedIn bool, redirectTo string, replayed bool) error {
+func (h *AuthHandler) signedIn(c *fiber.Ctx, flow string, u *user.User, method signInMethod, keepSignedIn bool, redirectTo string, replayed bool, standing string) error {
 	middleware.ResetRateLimitOnSuccess(c)
 	if !replayed {
 		h.logUserAudit(c, u, audit.ActionUserLogin, method.details(flow, keepSignedIn))
-		if offer := h.hostPasskeyOffer(c, flow, u, method, redirectTo); offer != "" {
+		if offer := h.hostPasskeyOffer(c, flow, u, method, redirectTo, standing); offer != "" {
 			return c.JSON(fiber.Map{
 				"next":          nextPasskeyOffer,
 				"flow":          flow,
@@ -392,7 +392,12 @@ func (h *AuthHandler) verifySecondFactor(c *fiber.Ctx, phase string, verify func
 		return respondInvalidMFAChallenge(c)
 	}
 	// Nor is there anything to ask once the second factor was turned off.
-	if outdated(pending.Credentials, u) || !u.TOTPEnabled {
+	ended, err := h.authentications.lapsed(pending.Standing, "", u)
+	if err != nil {
+		h.logger.Error("Failed to read whether a waiting sign-in may go on", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "Failed to continue the sign-in")
+	}
+	if ended || !u.TOTPEnabled {
 		h.mfaStore.Delete(req.MFAChallenge)
 		return respondInvalidMFAChallenge(c)
 	}
@@ -412,9 +417,9 @@ func (h *AuthHandler) verifySecondFactor(c *fiber.Ctx, phase string, verify func
 	if phase == "recovery_code" {
 		method = firstFactor(pending.First, pending.Provider).withRecoveryCode()
 	}
-	step, err := h.flows.proved(pending.HydraChallenge, u, method, pending.KeepSignedIn)
-	if errors.Is(err, errTermsStep) {
-		h.logger.Error("Failed to read the documents a user owes", zap.Error(err))
+	step, err := h.flows.proved(pending.HydraChallenge, u, method, pending.KeepSignedIn, pending.Standing)
+	if errors.Is(err, errTermsStep) || errors.Is(err, errStandingUnknown) {
+		h.logger.Error("Failed to finish a sign-in after its second factor", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "Failed to continue the sign-in")
 	}
 	if err != nil {
@@ -424,7 +429,7 @@ func (h *AuthHandler) verifySecondFactor(c *fiber.Ctx, phase string, verify func
 	if step.TermsChallenge != "" {
 		return c.JSON(termsStep(pending.HydraChallenge, step))
 	}
-	return h.signedIn(c, pending.HydraChallenge, u, method, pending.KeepSignedIn, step.RedirectTo, step.Replayed)
+	return h.signedIn(c, pending.HydraChallenge, u, method, pending.KeepSignedIn, step.RedirectTo, step.Replayed, step.Standing)
 }
 
 func respondInvalidMFAChallenge(c *fiber.Ctx) error {

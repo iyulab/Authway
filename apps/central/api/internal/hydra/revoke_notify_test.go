@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -68,5 +69,36 @@ func TestRevokeUserSessions_StillEndsTheSessionsWhenTheyCannotBeListed(t *testin
 	}
 	if !reflect.DeepEqual(*calls, want) {
 		t.Errorf("calls:\n%q\nwant:\n%q", *calls, want)
+	}
+}
+
+// Whoever ends sessions notes it before they end, and a note that could not be
+// kept does not keep the sessions open.
+func TestRevokingSessions_IsNotedFirst(t *testing.T) {
+	for _, keep := range []string{"", "s-1"} {
+		var calls []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls = append(calls, r.Method)
+			if r.Method == http.MethodGet {
+				_, _ = w.Write([]byte(`[{"consent_request_id":"c-2","consent_request":{"login_session_id":"s-2"}}]`))
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		c := NewClient(srv.URL)
+		c.SessionsEnding = func(subject, spared string) error {
+			if subject != "user-1" || spared != keep || len(calls) != 0 {
+				t.Errorf("noted %q %q after %v", subject, spared, calls)
+			}
+			return errors.New("store unreachable")
+		}
+		err := c.RevokeOtherSessions("user-1", keep)
+		if err == nil || errors.Is(err, ErrApplicationsNotNotified) {
+			t.Errorf("err = %v, want the failure to note it", err)
+		}
+		if !slices.Contains(calls, http.MethodDelete) {
+			t.Errorf("calls %v: the sessions were left open", calls)
+		}
+		srv.Close()
 	}
 }

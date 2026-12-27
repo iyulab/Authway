@@ -32,7 +32,7 @@ func (l *oneOwed) Accept(context.Context, uuid.UUID, uuid.UUID, []terms.KindVers
 func TestTermsChallengeStore_KeepsTheWholeSignIn(t *testing.T) {
 	parked := &pendingTerms{
 		HydraChallenge: "flow-1", UserID: uuid.New(), Audit: "password", AMR: []string{"pwd", "otp"}, Provider: "google",
-		KeepSignedIn: true, Reused: true, SessionID: testSessionID, Credentials: "state",
+		KeepSignedIn: true, Reused: true, SessionID: testSessionID, Standing: "state",
 	}
 	for i, v := 0, reflect.ValueOf(*parked); i < v.NumField(); i++ {
 		if v.Field(i).IsZero() {

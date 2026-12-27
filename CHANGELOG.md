@@ -235,6 +235,12 @@
 
 ### Fixed
 
+- **Ending every session ends the sign-ins on their way too** — a sign-in that had
+  passed every factor and waited for the tenant's documents, or whose answer the
+  browser had not followed yet, could still be finished after the person signed
+  out everywhere or an administrator removed a lost passkey, and opened a new
+  session. It now starts over.
+
 - **Events about the second factor name the account as a `user`** — the audit
   entries and `user.mfa_enabled`/`user.mfa_disabled` events said
   `resource.type: user_mfa`, a type no document lists, so a receiver that keeps to

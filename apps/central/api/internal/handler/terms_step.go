@@ -45,8 +45,9 @@ type pendingTerms struct {
 	Reused bool
 	// SessionID is the session a Reused sign-in reuses.
 	SessionID string
-	// Credentials is the account's CredentialState when the sign-in was parked.
-	Credentials string
+	// Standing is what the sign-in rested on when it was parked
+	// (AuthenticationStore.Standing).
+	Standing string
 }
 
 func (p *pendingTerms) method() signInMethod {
@@ -79,7 +80,7 @@ func (s *TermsChallengeStore) Set(challenge string, p *pendingTerms) error {
 		"keep_signed_in":  flag(p.KeepSignedIn),
 		"reused":          flag(p.Reused),
 		"session_id":      p.SessionID,
-		"credentials":     p.Credentials,
+		"credentials":     p.Standing,
 	}, termsChallengeTTL)
 }
 
@@ -105,7 +106,7 @@ func (s *TermsChallengeStore) Get(challenge, flow string) (*pendingTerms, bool) 
 		KeepSignedIn:   vals["keep_signed_in"] == "1",
 		Reused:         vals["reused"] == "1",
 		SessionID:      vals["session_id"],
-		Credentials:    vals["credentials"],
+		Standing:       vals["credentials"],
 	}, true
 }
 
@@ -136,10 +137,10 @@ func (s *signIn) owed(u *user.User) ([]terms.Document, error) {
 //
 // An account a program operates is not asked for its tenant's documents: no
 // one could agree to them.
-func (s *signIn) proved(flow string, u *user.User, method signInMethod, keepSignedIn bool) (signInStep, error) {
+func (s *signIn) proved(flow string, u *user.User, method signInMethod, keepSignedIn bool, standing string) (signInStep, error) {
 	if u.IsAutomation() {
-		redirectTo, replayed, err := s.accept(flow, u, method, keepSignedIn)
-		return signInStep{RedirectTo: redirectTo, Replayed: replayed}, err
+		redirectTo, replayed, err := s.accept(flow, u, method, keepSignedIn, standing)
+		return signInStep{RedirectTo: redirectTo, Replayed: replayed, Standing: standing}, err
 	}
 	due, err := s.owed(u)
 	if err != nil {
@@ -148,11 +149,11 @@ func (s *signIn) proved(flow string, u *user.User, method signInMethod, keepSign
 	if len(due) > 0 {
 		return s.park(&pendingTerms{
 			HydraChallenge: flow, UserID: u.ID, Audit: method.audit, AMR: method.amr,
-			Provider: method.provider, KeepSignedIn: keepSignedIn, Credentials: u.CredentialState(),
+			Provider: method.provider, KeepSignedIn: keepSignedIn, Standing: standing,
 		}, due)
 	}
-	redirectTo, replayed, err := s.accept(flow, u, method, keepSignedIn)
-	return signInStep{RedirectTo: redirectTo, Replayed: replayed}, err
+	redirectTo, replayed, err := s.accept(flow, u, method, keepSignedIn, standing)
+	return signInStep{RedirectTo: redirectTo, Replayed: replayed, Standing: standing}, err
 }
 
 func (s *signIn) park(p *pendingTerms, due []terms.Document) (signInStep, error) {
@@ -265,7 +266,10 @@ func (h *AuthHandler) AcceptTerms(c *fiber.Ctx) error {
 	if err != nil || u == nil {
 		return respondInvalidTermsChallenge(c)
 	}
-	if outdated(pending.Credentials, u) {
+	if ended, err := h.authentications.lapsed(pending.Standing, pending.SessionID, u); err != nil {
+		h.logger.Error("Failed to read whether a waiting sign-in may go on", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_error", "Failed to continue the sign-in")
+	} else if ended {
 		h.flows.owing.Delete(req.TermsChallenge)
 		return respondInvalidTermsChallenge(c)
 	}
@@ -304,7 +308,7 @@ func (h *AuthHandler) AcceptTerms(c *fiber.Ctx) error {
 	if pending.Reused {
 		redirectTo, err = h.flows.reuse(flow, pending.SessionID, u, pending.AMR)
 	} else {
-		redirectTo, replayed, err = h.flows.accept(flow, u, method, pending.KeepSignedIn)
+		redirectTo, replayed, err = h.flows.accept(flow, u, method, pending.KeepSignedIn, pending.Standing)
 	}
 	if err != nil {
 		h.logger.Error("Failed to accept login request", zap.Error(err))
@@ -313,7 +317,7 @@ func (h *AuthHandler) AcceptTerms(c *fiber.Ctx) error {
 	if pending.Reused {
 		return c.JSON(fiber.Map{"next": nextRedirect, "redirect_to": redirectTo})
 	}
-	return h.signedIn(c, flow, u, method, pending.KeepSignedIn, redirectTo, replayed)
+	return h.signedIn(c, flow, u, method, pending.KeepSignedIn, redirectTo, replayed, pending.Standing)
 }
 
 // DeclineTermsRequest is the body of POST /api/v1/login-flows/:flow/terms/decline.
@@ -352,7 +356,11 @@ func (h *AuthHandler) sessionOwesTerms(flow string, loginReq *hydra.LoginRequest
 		}
 		return fiber.Map{"next": nextRedirect, "redirect_to": resp.RedirectTo}, true, nil
 	}
-	step, err := h.flows.park(&pendingTerms{HydraChallenge: flow, UserID: sessionUser.ID, AMR: amr, Reused: true, SessionID: loginReq.SessionID, Credentials: sessionUser.CredentialState()}, due)
+	standing, err := h.authentications.Standing(sessionUser)
+	if err != nil {
+		return nil, false, err
+	}
+	step, err := h.flows.park(&pendingTerms{HydraChallenge: flow, UserID: sessionUser.ID, AMR: amr, Reused: true, SessionID: loginReq.SessionID, Standing: standing}, due)
 	if err != nil {
 		return nil, false, err
 	}

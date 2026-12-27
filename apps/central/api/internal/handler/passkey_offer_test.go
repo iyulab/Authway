@@ -119,11 +119,11 @@ func TestPasskeyOffer_NoneToAnAccountWithoutAWayInOfItsOwn(t *testing.T) {
 	p.handler.flows.accepted.Remember("flow-1", p.user.ID, "https://example.com/callback", testClientID)
 	// Control: the same accepted flow is offered one once the account has a way in.
 	p.handler.passkeyCount = func(uuid.UUID) (int, error) { return 1, nil }
-	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback"); offer == "" {
+	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback", ""); offer == "" {
 		t.Fatal("control: an account with a way in was not offered a passkey")
 	}
 	p.handler.passkeyCount = func(uuid.UUID) (int, error) { return 0, nil }
-	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback"); offer != "" {
+	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback", ""); offer != "" {
 		t.Fatalf("an account without a way in was offered a passkey")
 	}
 }
@@ -133,11 +133,11 @@ func TestPasskeyOffer_NoneToAnAccountWithoutAWayInOfItsOwn(t *testing.T) {
 func TestPasskeyOffer_NoneToATicketSignIn(t *testing.T) {
 	p := newOfferApp(t, true)
 	p.handler.flows.accepted.Remember("flow-1", p.user.ID, "https://example.com/callback", testClientID)
-	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback"); offer == "" {
+	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback", ""); offer == "" {
 		t.Fatal("control: a password sign-in was not offered a passkey")
 	}
 	for _, m := range []signInMethod{byTicket, byTicket.withTOTP(), byTicket.withRecoveryCode()} {
-		if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, m, "https://example.com/callback"); offer != "" {
+		if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, m, "https://example.com/callback", ""); offer != "" {
 			t.Fatalf("a %s sign-in was offered a passkey", m.audit)
 		}
 	}
@@ -235,12 +235,12 @@ func TestPasskeyOffer_ARefusedFinishUsesTheOfferUp(t *testing.T) {
 func TestPasskeyOffer_NotForATestAccount(t *testing.T) {
 	p := newOfferApp(t, true)
 	p.handler.flows.accepted.Remember("flow-1", p.user.ID, "https://example.com/callback", testClientID)
-	offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback")
+	offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byPassword, "https://example.com/callback", "")
 	if offer == "" {
 		t.Fatal("a person got no offer")
 	}
 	p.user.Kind = user.KindTest
-	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byChoice, "https://example.com/callback"); offer != "" {
+	if offer := p.handler.hostPasskeyOffer(fiberCtx(t, loginDomainOrigin), "flow-1", p.user, byChoice, "https://example.com/callback", ""); offer != "" {
 		t.Error("a test account was offered a passkey")
 	}
 	if status, _ := doJSON(t, p.app, "/login-flows/flow-1/passkey-offer/begin", offerBody(map[string]any{"passkey_offer": offer})); status != 400 {

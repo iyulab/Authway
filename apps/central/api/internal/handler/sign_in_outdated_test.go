@@ -21,14 +21,16 @@ import (
 // with a password that may since have been replaced, or in an account whose
 // address has since been proved by someone else. It cannot be finished then.
 func TestWaitingSignIn_EndsWhenTheCredentialsChange(t *testing.T) {
+	const everySession = "every session ended"
 	changes := map[string]func(*user.User){
 		"nothing":           func(*user.User) {},
+		everySession:        func(*user.User) {},
 		"the password":      func(u *user.User) { u.PasswordHash = "replaced" },
 		"the first proof":   func(u *user.User) { u.EmailVerified = true },
 		"only the last use": func(u *user.User) { u.TOTPLastStep = new(int64) },
 	}
 	for what, change := range changes {
-		ended := what == "the password" || what == "the first proof"
+		ended := what == "the password" || what == "the first proof" || what == everySession
 		t.Run(what, func(t *testing.T) {
 			u := buildTestUser(t, "unused", true)
 			u.EmailVerified = false
@@ -38,14 +40,23 @@ func TestWaitingSignIn_EndsWhenTheCredentialsChange(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			waiting, err := h.flows.park(&pendingTerms{HydraChallenge: "flow-1", UserID: u.ID, Credentials: u.CredentialState()}, nil)
+			standing, err := h.authentications.Standing(u)
+			if err != nil {
+				t.Fatal(err)
+			}
+			waiting, err := h.flows.park(&pendingTerms{HydraChallenge: "flow-1", UserID: u.ID, Standing: standing}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			change(u)
+			if what == everySession {
+				if err := h.authentications.SessionsEnding(u.ID.String(), ""); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			parked, ok := h.flows.owing.Get(waiting.TermsChallenge, "flow-1")
-			if !ok || outdated(parked.Credentials, u) != ended {
+			if gone, err := h.authentications.lapsed(parked.Standing, "", u); !ok || err != nil || gone != ended {
 				t.Errorf("terms step: kept %v, outdated %v, want %v", ok, !ended, ended)
 			}
 			app := fiber.New()
@@ -80,7 +91,25 @@ func TestAccept_RefusesAPasswordReplacedMeanwhile(t *testing.T) {
 	flows := newSignIn(engine.client(t), newFakeUserService(u), zap.NewNop(), newTestRedisClient(t), SignInPolicy{})
 	checked := *u
 	u.PasswordHash = "replaced"
-	if _, _, err := flows.accept("flow-1", &checked, byPassword, false); !errors.Is(err, hydra.ErrFlowExpired) || engine.acceptedLogin != nil {
+	if _, _, err := flows.accept("flow-1", &checked, byPassword, false, ""); !errors.Is(err, hydra.ErrFlowExpired) || engine.acceptedLogin != nil {
+		t.Errorf("err %v, accepted %v", err, engine.acceptedLogin != nil)
+	}
+}
+
+// So were the sessions: what the sign-in began with decides, not what is so when
+// it is accepted.
+func TestAccept_RefusesASignInBegunBeforeTheSessionsEnded(t *testing.T) {
+	u := buildTestUser(t, "unused", false)
+	engine := &sessionHydra{}
+	flows := newSignIn(engine.client(t), newFakeUserService(u), zap.NewNop(), newTestRedisClient(t), SignInPolicy{})
+	standing, err := flows.authentications.Standing(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := flows.authentications.SessionsEnding(u.ID.String(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := flows.accept("flow-1", u, byPassword, false, standing); !errors.Is(err, hydra.ErrFlowExpired) || engine.acceptedLogin != nil {
 		t.Errorf("err %v, accepted %v", err, engine.acceptedLogin != nil)
 	}
 }
@@ -109,6 +138,8 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 		"the password":     func(u *user.User) { u.PasswordHash = "replaced" },
 		"the first proof":  func(u *user.User) { u.EmailVerified = true },
 		"it was suspended": func(u *user.User) { u.Active = false },
+		"sessions ended":   func(*user.User) {},
+		"others ended":     func(*user.User) {},
 	} {
 		t.Run(what, func(t *testing.T) {
 			u := buildTestUser(t, "unused", false)
@@ -121,7 +152,11 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 			}}
 			store := newTestRedisClient(t)
 			h := NewAuthHandler(newFakeUserService(u), newFakeClientService(cl), fakeClaimsService{}, &fakeMFAService{}, engine.client(t), zap.NewNop(), nil, store, allowedSignInMethods{}, SignInPolicy{})
-			if _, _, err := h.flows.accept("flow-1", u, byPassword, false); err != nil {
+			standing, err := h.authentications.Standing(u)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := h.flows.accept("flow-1", u, byPassword, false, standing); err != nil {
 				t.Fatal(err)
 			}
 			// Someone else signing in on the same browser does not clear it.
@@ -130,7 +165,13 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 				t.Fatal(err)
 			}
 			change(u)
-			ended := what != "nothing"
+			ended := what != "nothing" && what != "others ended"
+			spared := map[string]string{"sessions ended": "", "others ended": "session-1"}
+			if keep, ends := spared[what]; ends {
+				if err := h.authentications.SessionsEnding(u.ID.String(), keep); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			app := fiber.New()
 			app.Get("/login-flows/:flow", h.GetLoginFlow)
@@ -175,17 +216,26 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 // The offer made to one sign-in is not taken up once the account changed hands.
 func TestPasskeyOffer_EndsWhenTheCredentialsChange(t *testing.T) {
 	u := buildTestUser(t, "unused", false)
-	offers := NewPasskeyOfferStore(newTestRedisClient(t))
-	made := passkeyOffer{Flow: "flow-1", UserID: u.ID, TenantID: u.TenantID, Host: "login.example.com", Credentials: u.CredentialState()}
+	store := newTestRedisClient(t)
+	offers, authentications := NewPasskeyOfferStore(store), NewAuthenticationStore(store)
+	standing, err := authentications.Standing(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := func(standing string) bool {
+		gone, err := authentications.lapsed(standing, "", u)
+		return err != nil || gone
+	}
+	made := passkeyOffer{Flow: "flow-1", UserID: u.ID, TenantID: u.TenantID, Host: "login.example.com", Standing: standing}
 	if err := offers.put(t.Context(), "offer", made); err != nil {
 		t.Fatal(err)
 	}
 	kept, ok := offers.read(t.Context(), "offer", "flow-1", false)
-	if !ok || outdated(kept.Credentials, u) {
+	if !ok || ended(kept.Standing) {
 		t.Fatalf("kept %v, outdated before anything changed", ok)
 	}
 	u.PasswordHash = "replaced"
-	if !outdated(kept.Credentials, u) {
+	if !ended(kept.Standing) {
 		t.Error("the offer outlived the password it was made with")
 	}
 }

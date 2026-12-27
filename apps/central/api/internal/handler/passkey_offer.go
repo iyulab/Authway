@@ -40,8 +40,9 @@ type passkeyOffer struct {
 	TenantID   uuid.UUID
 	Host       string
 	RedirectTo string
-	// Credentials is the account's CredentialState when the sign-in was accepted.
-	Credentials string
+	// Standing is what the sign-in rested on when it was accepted
+	// (AuthenticationStore.Standing).
+	Standing string
 }
 
 // PasskeyOfferStore keeps offers under a hash of the value handed to the
@@ -61,7 +62,7 @@ func (s *PasskeyOfferStore) key(offer string) string {
 func (s *PasskeyOfferStore) put(ctx context.Context, offer string, o passkeyOffer) error {
 	return s.store.Put(ctx, s.key(offer), map[string]string{
 		"flow": o.Flow, "user_id": o.UserID.String(), "tenant_id": o.TenantID.String(),
-		"host": o.Host, "redirect_to": o.RedirectTo, "credentials": o.Credentials,
+		"host": o.Host, "redirect_to": o.RedirectTo, "credentials": o.Standing,
 	}, passkeyOfferTTL)
 }
 
@@ -87,7 +88,7 @@ func (s *PasskeyOfferStore) read(ctx context.Context, offer, flow string, take b
 	if err1 != nil || err2 != nil || fields["host"] == "" {
 		return nil, false
 	}
-	return &passkeyOffer{Flow: flow, UserID: userID, TenantID: tenantID, Host: fields["host"], RedirectTo: fields["redirect_to"], Credentials: fields["credentials"]}, true
+	return &passkeyOffer{Flow: flow, UserID: userID, TenantID: tenantID, Host: fields["host"], RedirectTo: fields["redirect_to"], Standing: fields["credentials"]}, true
 }
 
 // OffersHostPasskeys lets a sign-in at a login domain offer to make a passkey
@@ -105,7 +106,7 @@ func (h *AuthHandler) OffersHostPasskeys(offers *PasskeyOfferStore, list func(uu
 // anywhere else), the account is not a person's, the person came in by
 // a ticket or has no way in of their own, or already has a passkey for the
 // host.
-func (h *AuthHandler) hostPasskeyOffer(c *fiber.Ctx, flow string, u *user.User, method signInMethod, redirectTo string) string {
+func (h *AuthHandler) hostPasskeyOffer(c *fiber.Ctx, flow string, u *user.User, method signInMethod, redirectTo, standing string) string {
 	if h.offers == nil || h.passkeyList == nil || h.passkeys == nil || h.screenHosts == nil {
 		return ""
 	}
@@ -146,7 +147,7 @@ func (h *AuthHandler) hostPasskeyOffer(c *fiber.Ctx, flow string, u *user.User, 
 	if err != nil {
 		return ""
 	}
-	if err := h.offers.put(c.UserContext(), offer, passkeyOffer{Flow: flow, UserID: u.ID, TenantID: u.TenantID, Host: host, RedirectTo: redirectTo, Credentials: u.CredentialState()}); err != nil {
+	if err := h.offers.put(c.UserContext(), offer, passkeyOffer{Flow: flow, UserID: u.ID, TenantID: u.TenantID, Host: host, RedirectTo: redirectTo, Standing: standing}); err != nil {
 		h.logger.Warn("Could not keep a passkey offer", zap.Error(err))
 		return ""
 	}
@@ -170,7 +171,11 @@ func (h *AuthHandler) takeUpOffer(c *fiber.Ctx, offerValue string, take bool) (*
 		return nil, nil, nil
 	}
 	u, err := h.userService.GetByID(offer.UserID)
-	if err != nil || u.TenantID != offer.TenantID || !u.IsPerson() || !u.Active || outdated(offer.Credentials, u) {
+	if err != nil || u.TenantID != offer.TenantID || !u.IsPerson() || !u.Active {
+		refuse()
+		return nil, nil, nil
+	}
+	if ended, err := h.authentications.lapsed(offer.Standing, "", u); err != nil || ended {
 		refuse()
 		return nil, nil, nil
 	}

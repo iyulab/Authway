@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/tokenhash"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -137,20 +139,91 @@ func (s *AuthenticationStore) credentialsKey(sessionID, userID string) string {
 	return "session_credentials:" + sessionID + ":" + userID
 }
 
-// RecordCredentials notes the credentials u signed in to the session with (or
-// keeps it with, having just replaced them), for Outdated. a is the session's
+// RecordCredentials notes that u keeps the session with the credentials they
+// have now, having just replaced them, for Outdated. a is the session's
 // authentication, which says how long the session can last.
 func (s *AuthenticationStore) RecordCredentials(sessionID string, u *user.User, a Authentication) error {
 	if s == nil || s.store == nil || sessionID == "" {
 		return nil
 	}
-	return s.store.SetValue(context.Background(), s.credentialsKey(sessionID, u.ID.String()), u.CredentialState(), recordedFor(a))
+	standing, err := s.Standing(u)
+	if err != nil {
+		return err
+	}
+	return s.recordStanding(sessionID, u, standing, a)
 }
 
-// Outdated reports whether u's password was replaced, or their address first
-// proved, since they signed in to the session.
+// recordStanding is RecordCredentials for a sign-in that began with standing.
+func (s *AuthenticationStore) recordStanding(sessionID string, u *user.User, standing string, a Authentication) error {
+	if s == nil || s.store == nil || sessionID == "" {
+		return nil
+	}
+	return s.store.SetValue(context.Background(), s.credentialsKey(sessionID, u.ID.String()), standing, recordedFor(a))
+}
+
+func sessionsEndedKey(userID string) string { return "sessions_ended:" + userID }
+
+// SessionsEnding notes that the sessions of a user end now, all but keep: what
+// was begun before, and only becomes a session later, is Outdated from here on.
+// It is hydra.Client's hook of that name, so no way of ending them passes it by.
+func (s *AuthenticationStore) SessionsEnding(userID, keep string) error {
+	mark, err := tokenhash.Generate()
+	if err != nil {
+		return err
+	}
+	// As long as what is recorded of any session: later there is nothing left
+	// to compare it with.
+	return s.store.SetValue(context.Background(), sessionsEndedKey(userID), mark+" "+keep, longestSlidingSession)
+}
+
+// lastEnding returns the mark of the last SessionsEnding of a user, and the
+// session it spared; both "" when there was none.
+func (s *AuthenticationStore) lastEnding(userID string) (mark, spared string, err error) {
+	if s == nil || s.store == nil {
+		return "", "", nil
+	}
+	v, _, err := s.store.Value(context.Background(), sessionsEndedKey(userID))
+	if err != nil {
+		return "", "", fmt.Errorf("failed to read when the sessions ended: %w", err)
+	}
+	mark, spared, _ = strings.Cut(v, " ")
+	return mark, spared, nil
+}
+
+// Standing is what a sign-in of u begun now rests on, for lapsed: u's
+// credentials, and that their sessions have not been ended since.
+func (s *AuthenticationStore) Standing(u *user.User) (string, error) {
+	mark, _, err := s.lastEnding(u.ID.String())
+	if err != nil {
+		return "", err
+	}
+	return u.CredentialState() + " " + mark, nil
+}
+
+// lapsed reports whether a sign-in of u that rested on standing may no longer
+// go on: u's password was replaced or their address first proved since, or
+// their sessions were ended — unless it is of sessionID, the one spared.
+// Whoever began it may no longer have a way in. One recorded before standings
+// were kept has none.
+func (s *AuthenticationStore) lapsed(standing, sessionID string, u *user.User) (bool, error) {
+	if standing == "" {
+		return false, nil
+	}
+	credentials, begun, _ := strings.Cut(standing, " ")
+	if credentials != u.CredentialState() {
+		return true, nil
+	}
+	mark, spared, err := s.lastEnding(u.ID.String())
+	if err != nil {
+		return false, err
+	}
+	return mark != "" && mark != begun && (sessionID == "" || sessionID != spared), nil
+}
+
+// Outdated reports whether u's password was replaced, their address first
+// proved, or their sessions ended, since they signed in to the session.
 //
-// Both end the user's sessions. But the authorization server opens a session,
+// The first two end the user's sessions too. But the authorization server opens a session,
 // and issues a code, only when the browser follows the answer to the login or
 // the consent: an answer held back until after the sessions ended would open
 // one that nothing ends. So the steps after a sign-in ask again. A session
@@ -163,7 +236,10 @@ func (s *AuthenticationStore) Outdated(sessionID string, u *user.User) (bool, er
 	if err != nil {
 		return false, fmt.Errorf("failed to read what a session rests on: %w", err)
 	}
-	return ok && outdated(state, u), nil
+	if !ok {
+		return false, nil
+	}
+	return s.lapsed(state, sessionID, u)
 }
 
 // acceptAuthenticatedLogin accepts a login request for a user who has just
@@ -172,12 +248,14 @@ func (s *AuthenticationStore) Outdated(sessionID string, u *user.User) (bool, er
 // Accepting a request because the session is being reused must not come
 // through here.
 //
+// standing is what the sign-in rested on when it began (see Standing).
+//
 // slides is how long the session lasts from each use of it, zero for one that
 // ends when body says.
 //
 // clientID is the client the flow was for, "" when the request could not be
 // read first.
-func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, u *user.User, slides time.Duration, body *hydra.AcceptLoginRequest) (resp *hydra.LoginResponse, clientID string, err error) {
+func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, challenge string, u *user.User, standing string, slides time.Duration, body *hydra.AcceptLoginRequest) (resp *hydra.LoginResponse, clientID string, err error) {
 	// The request can no longer be read once it has been accepted.
 	sessionID := ""
 	if req, err := hc.GetLoginRequest(challenge); err == nil {
@@ -186,7 +264,7 @@ func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, chal
 			clientID = req.Client.ClientID
 		}
 	}
-	if err := store.RecordCredentials(sessionID, u, Authentication{Slides: slides}); err != nil {
+	if err := store.recordStanding(sessionID, u, standing, Authentication{Slides: slides}); err != nil {
 		return nil, clientID, fmt.Errorf("failed to record what a session rests on: %w", err)
 	}
 	resp, err = hc.AcceptLoginRequest(challenge, body)

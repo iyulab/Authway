@@ -148,6 +148,22 @@ describe.skipIf(!(await base.offers('terms_acceptance')))('terms at sign-in', ()
     expect(accept.status).toBe(400)
   })
 
+  // A lost device may be showing the documents, every factor passed. Ending the
+  // sessions ends that sign-in too.
+  it('does not finish a sign-in that waited while every session was ended', async () => {
+    const here = expectCode(await provider.login(app, user))
+    await publish('privacy_policy', 'c')
+    const waiting = expectTerms(await provider.login(app, user))
+    const out = await fetch(`${base.config.api}/api/v1/logout`, { method: 'POST', headers: { Authorization: `Bearer ${here.tokens.access_token}` } })
+    expect(out.status, await out.clone().text()).toBe(200)
+    const late = await provider.acceptTerms(waiting)
+    expect(late.kind).toBe('rejected')
+    expect(late.kind === 'rejected' && late.body).toContain('invalid_terms_challenge')
+
+    // One begun afterwards does.
+    expectCode(await provider.acceptTerms(expectTerms(await provider.login(app, user))))
+  })
+
   it('asks for the documents after the second factor, not before', async () => {
     const signedIn = expectCode(await provider.login(app, user))
     const mfa = async (path: string, body?: unknown) =>

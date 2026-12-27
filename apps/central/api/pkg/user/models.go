@@ -93,7 +93,7 @@ func (u *User) HasAWayIn(passkeys int) bool {
 // CredentialState changes when the account's password does and when its
 // address is first proved, and is no other account's: a sign-in that waited
 // meanwhile for another step was begun with what no longer signs in. It is a
-// digest, to be compared only.
+// digest in hexadecimal, to be compared only.
 func (u *User) CredentialState() string {
 	sum := sha256.Sum256([]byte(u.ID.String() + "\n" + strconv.FormatBool(u.EmailVerified) + "\n" + u.PasswordHash))
 	return hex.EncodeToString(sum[:])

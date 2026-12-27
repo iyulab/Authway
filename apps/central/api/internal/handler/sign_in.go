@@ -70,6 +70,8 @@ type signInStep struct {
 	Terms          []terms.Document
 	// RedirectTo is set once the flow has been accepted.
 	RedirectTo string
+	// Standing is what the finished sign-in rested on (AuthenticationStore.Standing).
+	Standing string
 	// Replayed is set when the flow had already been accepted for this user
 	// and RedirectTo is the answer given then: nothing new was signed in.
 	Replayed bool
@@ -115,6 +117,9 @@ func (s *signIn) admits(u *user.User, method signInMethod) error {
 // factor, as opposed to the authorization server refusing the flow.
 var errSecondFactorNotStarted = errors.New("could not start the second factor step")
 
+// errStandingUnknown is a failure to read what a sign-in rests on.
+var errStandingUnknown = errors.New("could not read what the sign-in rests on")
+
 // afterFirstFactor continues flow for a user who has just proved who they are
 // by first. A user with a second factor is parked until they give it; anyone
 // else is signed in. keepSignedIn is the user's choice to stay signed in on
@@ -123,8 +128,12 @@ func (s *signIn) afterFirstFactor(flow string, u *user.User, first signInMethod,
 	if err := s.admits(u, first); err != nil {
 		return signInStep{}, err
 	}
+	standing, err := s.authentications.Standing(u)
+	if err != nil {
+		return signInStep{}, fmt.Errorf("%w: %w", errStandingUnknown, err)
+	}
 	if !u.TOTPEnabled {
-		return s.proved(flow, u, first, keepSignedIn)
+		return s.proved(flow, u, first, keepSignedIn, standing)
 	}
 	challenge, err := tokenhash.Generate()
 	if err != nil {
@@ -136,17 +145,10 @@ func (s *signIn) afterFirstFactor(flow string, u *user.User, first signInMethod,
 		First:          first.audit,
 		Provider:       first.provider,
 		KeepSignedIn:   keepSignedIn,
-		Credentials:    u.CredentialState(),
+		Standing:       standing,
 		CreatedAt:      time.Now(),
 	})
 	return signInStep{MFAChallenge: challenge}, nil
-}
-
-// outdated reports whether u's password changed, or its address was first
-// proved, since a sign-in was parked in state: whoever began it may no longer
-// have a way in. A sign-in parked before states were kept has none.
-func outdated(state string, u *user.User) bool {
-	return state != "" && state != u.CredentialState()
 }
 
 // replay answers a submit of a flow that was already accepted, for owner and
@@ -174,7 +176,12 @@ func replay(owner uuid.UUID, to string, u *user.User) (string, bool, error) {
 // An account a program operates gets no session: its next authorization
 // request, from any client, asks for a sign-in again, so a ticket opens one
 // client once and never single sign-on to the tenant's others.
-func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSignedIn bool) (redirectTo string, replayed bool, err error) {
+//
+// standing is what the sign-in rested on when its first factor passed
+// (AuthenticationStore.Standing). It is carried from there and recorded with
+// the session, never read again on the way: sessions ended in between end this
+// one too.
+func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSignedIn bool, standing string) (redirectTo string, replayed bool, err error) {
 	if err := s.admits(u, method); err != nil {
 		return "", false, err
 	}
@@ -199,10 +206,15 @@ func (s *signIn) accept(flow string, u *user.User, method signInMethod, keepSign
 	if err := s.admits(now, method); err != nil {
 		return "", false, err
 	}
-	if outdated(u.CredentialState(), now) {
+	if u.CredentialState() != now.CredentialState() {
 		return "", false, fmt.Errorf("%w: the account's credentials changed during the sign-in", hydra.ErrFlowExpired)
 	}
-	resp, clientID, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, now, s.sessions.sliding(u.TenantID, keepSignedIn), &hydra.AcceptLoginRequest{
+	if ended, err := s.authentications.lapsed(standing, "", now); err != nil {
+		return "", false, fmt.Errorf("%w: %w", errStandingUnknown, err)
+	} else if ended {
+		return "", false, fmt.Errorf("%w: the account's sessions ended during the sign-in", hydra.ErrFlowExpired)
+	}
+	resp, clientID, err := acceptAuthenticatedLogin(s.hydra, s.authentications, flow, now, standing, s.sessions.sliding(u.TenantID, keepSignedIn), &hydra.AcceptLoginRequest{
 		Subject:     u.ID.String(),
 		Remember:    !u.IsAutomation(),
 		RememberFor: int(s.sessions.lifetime(u.TenantID, keepSignedIn).Seconds()),

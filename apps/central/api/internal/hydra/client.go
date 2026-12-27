@@ -74,6 +74,24 @@ func flowError(status int, body []byte) error {
 type Client struct {
 	AdminURL string
 	client   *http.Client
+
+	// SessionsEnding, when set, is told before the sessions of a subject end —
+	// all of them, or all but keep. A sign-in on its way then has no session
+	// yet, so ending those there are does not end it: this is where it is
+	// noted.
+	SessionsEnding func(subject, keep string) error
+}
+
+// noteSessionsEnding tells SessionsEnding. The sessions are ended whatever it
+// answers; the callers report its error once they have.
+func (c *Client) noteSessionsEnding(subject, keep string) error {
+	if c.SessionsEnding == nil {
+		return nil
+	}
+	if err := c.SessionsEnding(subject, keep); err != nil {
+		return fmt.Errorf("sessions ended, but a sign-in on its way may still finish: %w", err)
+	}
+	return nil
 }
 
 func NewClient(adminURL string) *Client {
@@ -690,6 +708,7 @@ var ErrApplicationsNotNotified = errors.New("sessions ended, but not every appli
 // is transmitted intact.
 func (c *Client) RevokeUserSessions(subject string) error {
 	escapedSubject := url.QueryEscape(subject)
+	noted := c.noteSessionsEnding(subject, "")
 
 	var notifyErr error
 	sessionIDs, err := c.loginSessionIDs(escapedSubject)
@@ -707,6 +726,9 @@ func (c *Client) RevokeUserSessions(subject string) error {
 	}
 	if err := c.deleteSessions("consent?subject=" + escapedSubject + "&all=true"); err != nil {
 		return fmt.Errorf("failed to revoke consent sessions: %w", err)
+	}
+	if noted != nil {
+		return noted
 	}
 	if notifyErr != nil {
 		return fmt.Errorf("%w: %v", ErrApplicationsNotNotified, notifyErr)
@@ -734,6 +756,7 @@ func (c *Client) RevokeOtherSessions(subject, keep string) error {
 	if keep == "" {
 		return c.RevokeUserSessions(subject)
 	}
+	noted := c.noteSessionsEnding(subject, keep)
 	consents, err := c.consentSessions(url.QueryEscape(subject))
 	if err != nil {
 		return err
@@ -753,6 +776,9 @@ func (c *Client) RevokeOtherSessions(subject, keep string) error {
 		if err := c.deleteSessions("consent?consent_request_id=" + url.QueryEscape(consent.RequestID)); err != nil {
 			return fmt.Errorf("failed to revoke a consent session: %w", err)
 		}
+	}
+	if noted != nil {
+		return noted
 	}
 	return firstErr
 }

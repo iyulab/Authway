@@ -105,7 +105,8 @@ was used.
    lost passkey is removed and a lost second factor turned off; nobody but the
    person sets the next one. The account's sessions end first, because whoever
    holds the lost device may be signed in on it, and nothing changes when they
-   cannot be ended. It takes the admin key or an administrator in the console:
+   cannot be ended. As wherever an account's sessions end, a sign-in on its way,
+   waiting for a step or not followed yet, ends with them. It takes the admin key or an administrator in the console:
    no service credential, and not the people page, since it removes
    what stands between a stolen first factor and the account.
 8. **A change in how an account signs in is told to its owner.** A password

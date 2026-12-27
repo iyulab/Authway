@@ -168,6 +168,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Initialize Hydra client
 	hydraClient := hydra.NewClient(cfg.Hydra.AdminURL)
+	hydraClient.SessionsEnding = handler.NewAuthenticationStore(signInState).SessionsEnding
 
 	// Initialize validator
 	validate := validator.New()

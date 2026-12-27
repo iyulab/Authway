@@ -49,7 +49,7 @@ With the change:
 |---|---|
 | Other sessions, and the applications' | End. The next sign-in gives each application the new `email` |
 | Links, codes and resets mailed to the old address | Stop working |
-| Sign-ins waiting for a second step | Start over: the account's credential state covers the address |
+| Sign-ins on their way | Start over, as wherever sessions end |
 | An open invitation or sign-up request for the new address | Closed: the person is in |
 | Linked provider accounts | Stay. They are matched by the provider's id; the address noted at linking is history |
 | The second factor and passkeys | Stay |
@@ -128,8 +128,7 @@ only the administrator's change of an automation account.
 
 ## Order of building
 
-1. Contract and scenarios; the held address, its refusals, and the address in the
-   credential state.
-2. The person's change and its undo, with the account screen and the undo page.
-3. The administrator's start, the console and the tenant setting.
-4. Authway.NET.
+1. The person's change and its undo, from the contract to the account screen and
+   the undo page, with the held address and the tenant setting.
+2. The administrator's start, in the console.
+3. Authway.NET.
