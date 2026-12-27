@@ -15,7 +15,7 @@ configure({ asyncUtilTimeout: 5000 })
 
 // Mock server setup
 // A call no test answers fails here, whatever happens to be listening on this machine.
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   cleanup()
