@@ -13,7 +13,6 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/mfa"
 	"authway/apps/central/api/pkg/middleware"
-	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -179,15 +178,8 @@ func (h *MFAHandler) DisableMFA(c *fiber.Ctx) error {
 // account's sessions end first — whoever holds the lost device may be signed in
 // with it — and nothing is turned off if they cannot be ended.
 func (h *MFAHandler) ResetForAccount(c *fiber.Ctx) error {
-	id, err := uuid.Parse(c.Params("id"))
-	if err != nil {
-		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
-	}
-	u, err := h.userService.GetByID(id)
-	if err != nil {
-		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
-	}
-	if err := tenantscope.Admit(c, u.TenantID, "User not found"); err != nil {
+	u, err := accountNamed(c, h.userService)
+	if u == nil {
 		return err
 	}
 	if !u.TOTPEnabled {

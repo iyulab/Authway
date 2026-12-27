@@ -10,23 +10,8 @@ import (
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
-	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/user"
 )
-
-// accountNamed returns the account the administrator's request names. It writes
-// the refusal itself, and then returns nil.
-func (h *EmailChangeHandler) accountNamed(c *fiber.Ctx) (*user.User, error) {
-	id, err := uuid.Parse(c.Params("id"))
-	if err != nil {
-		return nil, apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
-	}
-	u, err := h.Users.GetByID(id)
-	if err != nil {
-		return nil, apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
-	}
-	return u, tenantscope.Admit(c, u.TenantID, "User not found")
-}
 
 // addressOf answers what there is to know about the account's address.
 func (h *EmailChangeHandler) addressOf(c *fiber.Ctx, u *user.User) error {
@@ -48,8 +33,8 @@ func (h *EmailChangeHandler) addressOf(c *fiber.Ctx, u *user.User) error {
 // GetForAccount handles GET /api/v1/users/:id/email-change: the account's
 // address, the one proposed for it, and those held for it.
 func (h *EmailChangeHandler) GetForAccount(c *fiber.Ctx) error {
-	u, err := h.accountNamed(c)
-	if u == nil || err != nil {
+	u, err := accountNamed(c, h.Users)
+	if u == nil {
 		return err
 	}
 	return h.addressOf(c, u)
@@ -61,8 +46,8 @@ func (h *EmailChangeHandler) GetForAccount(c *fiber.Ctx) error {
 // alone could move any account to a mailbox of their own. An account a program
 // operates has nobody to ask and has the address at once.
 func (h *EmailChangeHandler) StartForAccount(c *fiber.Ctx) error {
-	u, err := h.accountNamed(c)
-	if u == nil || err != nil {
+	u, err := accountNamed(c, h.Users)
+	if u == nil {
 		return err
 	}
 	if u.IsTest() {
@@ -126,8 +111,8 @@ func (h *EmailChangeHandler) StartForAccount(c *fiber.Ctx) error {
 // WithdrawForAccount handles DELETE /api/v1/users/:id/email-change: the address
 // proposed for the account is withdrawn. None proposed is no error.
 func (h *EmailChangeHandler) WithdrawForAccount(c *fiber.Ctx) error {
-	u, err := h.accountNamed(c)
-	if u == nil || err != nil {
+	u, err := accountNamed(c, h.Users)
+	if u == nil {
 		return err
 	}
 	proposed, err := h.Addresses.Proposed(u)
@@ -148,8 +133,8 @@ func (h *EmailChangeHandler) WithdrawForAccount(c *fiber.Ctx) error {
 // address the account moved away from is free before its week is over, when its
 // mailbox has no undo to lose.
 func (h *EmailChangeHandler) ReleaseForAccount(c *fiber.Ctx) error {
-	u, err := h.accountNamed(c)
-	if u == nil || err != nil {
+	u, err := accountNamed(c, h.Users)
+	if u == nil {
 		return err
 	}
 	id, err := uuid.Parse(c.Params("held"))

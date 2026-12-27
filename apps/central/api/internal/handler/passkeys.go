@@ -15,7 +15,6 @@ import (
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/middleware"
 	"authway/apps/central/api/pkg/passkey"
-	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -189,27 +188,10 @@ func (h *PasskeyHandler) Remove(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"message": "Passkey removed"})
 }
 
-// accountFor reads the account an administrator names, within the caller's
-// tenant scope. The error is the refusal to return when it may not.
-func (h *PasskeyHandler) accountFor(c *fiber.Ctx) (*user.User, error) {
-	id, err := uuid.Parse(c.Params("id"))
-	if err != nil {
-		return nil, apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
-	}
-	u, err := h.users.GetByID(id)
-	if err != nil {
-		return nil, apierror.Refuse(c, fiber.StatusNotFound, "not_found", "User not found")
-	}
-	if err := tenantscope.Admit(c, u.TenantID, "User not found"); err != nil {
-		return nil, err
-	}
-	return u, nil
-}
-
 // ListForAccount handles GET /api/v1/users/:id/passkeys — an account's
 // passkeys as an administrator sees them, to tell which one a person lost.
 func (h *PasskeyHandler) ListForAccount(c *fiber.Ctx) error {
-	u, err := h.accountFor(c)
+	u, err := accountNamed(c, h.users)
 	if u == nil {
 		return err
 	}
@@ -231,7 +213,7 @@ func (h *PasskeyHandler) ListForAccount(c *fiber.Ctx) error {
 // The account's sessions end first — whoever holds the lost device may be
 // signed in with it — and nothing is removed if they cannot be ended.
 func (h *PasskeyHandler) RemoveForAccount(c *fiber.Ctx) error {
-	u, err := h.accountFor(c)
+	u, err := accountNamed(c, h.users)
 	if u == nil {
 		return err
 	}
