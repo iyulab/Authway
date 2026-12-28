@@ -3,7 +3,7 @@
 **Question:** how does an application leave "who is an editor here" to the
 tenant's administrators, and how does it learn that someone no longer is, on the
 very next request if it must?
-**Level:** L3 · **Status:** steps 1 to 3 below are built; the single-tenant edition is not. The console's screens are the mock-up `dev-docs/application-roles.html` (open it in a browser) · **Source:** this page
+**Level:** L3 · **Status:** built, in both editions. The console's screens are the mock-up `dev-docs/application-roles.html` (open it in a browser) · **Source:** this page
 
 An application that keeps its own table of who has which role is one more place
 to change when a person moves or leaves. The people and their groups are here
@@ -168,7 +168,7 @@ is issued then and the client tries again; an old role is never repeated.
 | Where | Says `roles` | As they were |
 |---|---|---|
 | ID token and access token, at sign-in, by device and at refresh | yes | when issued |
-| User info | yes | when the access token was issued |
+| User info | yes | when the access token was issued; the single-tenant edition: now |
 | Access token for a ticket (an account a program operates) | yes, by the same rule | when issued |
 | Introspection | those of **the application that asks**, when the token has the scope | now |
 | A token held for a person by a program (delegation) | no | |
@@ -245,9 +245,9 @@ the claim.
 
 The same contract. `capabilities.application_roles` and
 `capabilities.access_evaluation` say what a deployment has. The single-tenant
-edition has no events, no service credentials and no introspection. There the
-application declares its roles by its own client as here, and the administrator key
-assigns.
+edition has no events, no service credentials, no introspection and no console.
+There the application declares its roles by its own client as here, and the
+administrator key assigns.
 
 ## Built in this order
 

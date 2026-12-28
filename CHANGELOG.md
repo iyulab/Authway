@@ -48,7 +48,8 @@
   right to give roles. See `docs/api/application-roles.md`. Migration 079 adds five
   tables. The console's new page «Application roles» shows an application's roles,
   who has them and its clients; a group's page and the user dialog show the roles
-  they give or have. Authway.NET does not have any of it yet. The authorization
+  they give or have. Authway.NET has it too, but for the events, the service
+  credentials and the console, which it does not have. The authorization
   server's configuration has a new scope and new claims (`configs/hydra.shared.env`),
   so it is deployed as well.
 
