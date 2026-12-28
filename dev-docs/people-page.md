@@ -54,7 +54,7 @@ a parameter; an id of another tenant is not found.
 | Delete | As an administrator's deletion. Needs a recent sign-in |
 | Send a password reset | Mails the person. The manager never sees the link |
 | Name or remove a manager | Needs a recent sign-in |
-| Put a person in a group, take them out | Only where the tenant allows it, off by default; otherwise the page shows a person's [groups](groups.md) and changes none. Putting someone in needs a recent sign-in. Making and naming groups stays with an administrator |
+| Put a person in a group, take them out | Only where the tenant allows it, off by default; otherwise the page shows a person's [groups](groups.md) and changes none. Putting someone in needs a recent sign-in, and is refused for a group that carries a role of an application ([application-roles.md](application-roles.md)). Making and naming groups stays with an administrator |
 
 Clients, webhooks, tenant settings and audit logs have no route here, so there is
 nothing to hide in the screen. Every act is recorded with the manager as the

@@ -67,6 +67,9 @@ flowchart LR
   that each send a list would undo each other.
 - `admin.users:write` does not reach groups, nor the reverse: a credential that
   invites people cannot put them where an application gives them more.
+- Adding somebody to a group that carries a role of an application gives them the
+  role, so it takes the right to give roles
+  ([application-roles.md](application-roles.md)).
 - Every change is in the audit log with its actor.
 - A service credential is answered the members' ids. Who they are it reads with
   `admin.users:read`.

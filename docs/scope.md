@@ -13,8 +13,11 @@
   they sign in (second factor, password, connected provider accounts, passkeys),
   and deletes their own account; suspension by an administrator; a page where a
   person the tenant names invites, suspends and removes its other people.
-- **Groups of a tenant's people**, told to the applications that ask. What a
-  group may do in an application is the application's.
+- **Groups of a tenant's people**, told to the applications that ask.
+- **Roles of an application**, for the applications that want them here: the
+  application declares its roles, the tenant assigns them to people and groups,
+  and the application reads them in the token or asks whether a person may do
+  something, answered from the account, its groups, its roles and the sign-in.
 - **Tenants and clients**: tenants, the clients of each, their sign-in methods,
   logout and back-channel logout, per-tenant sign-up and session policy.
 - **Operating it**: an administration API and console, audit logs, signed
@@ -26,9 +29,9 @@
 
 ## Out
 
-- **Authorization of what a user may do in an application.** Authway says who
-  the user is and what the tenant asserted about them (claims); roles,
-  permissions and business rules belong to the application.
+- **Authorization that needs an application's own data.** Whose record it is,
+  which department it belongs to, what state it is in: those rules, and refusing
+  the request, belong to the application. Authway runs no general policy engine.
 - **A user directory for other systems.** It is not an LDAP/SCIM server, and it
   does not synchronize accounts from or to other directories.
 - **Acting as another user.** There is no impersonation. An administrator's
