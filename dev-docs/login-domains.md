@@ -226,12 +226,18 @@ flowchart LR
 - Only a host Authway added is taken off. One found at the site already is an
   operator's; it is shown and left alone.
 - The tenant sees the target for its `CNAME` and how the host stands (`hosting`:
-  `pending`, `active`, `failed`). A site that does not answer changes neither.
+  `pending`, `active`, `elsewhere`, `failed`). A site that does not answer changes neither.
 - The site has room for a limited number of hosts. Proving one more is refused
   (`login_domains_full`) when the deployment's room, or one tenant's part of it,
   is used up, so no tenant can take the others' places.
 - A host still opens the login screen of its clients as soon as it is proved,
-  served or not: the tenant may serve its own copy, which Authway cannot see.
+  served or not: the tenant may serve its own copy.
+- A host the site does not serve is looked at over HTTPS. When the login screen
+  is there (its page title says so), the host is served from `elsewhere`:
+  nothing is left to do, and it keeps its place, so that changing the `CNAME`
+  moves it without a gap. The look goes only where the deployment may call
+  (no private addresses) and follows no redirect. A tenant that built a screen
+  of its own is not recognised, and stays `pending`.
 
 Without a site to manage, an operator adds the hosts by hand. Authway issues no
 certificates itself.

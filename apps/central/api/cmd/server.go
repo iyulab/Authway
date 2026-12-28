@@ -206,7 +206,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		if target == "" {
 			target = lh.Project + ".pages.dev"
 		}
-		loginHosting = loginDomains.NewHosting(logindomain.NewPagesSite("", lh.AccountID, lh.Project, lh.APIToken), target, lh.MaxHosts, lh.MaxHostsPerTenant, zapLogger)
+		loginHosting = loginDomains.NewHosting(logindomain.NewPagesSite("", lh.AccountID, lh.Project, lh.APIToken),
+			logindomain.NewWebScreen(outbound.Policy{AllowPrivate: cfg.Security.AllowPrivateTargets}), target, lh.MaxHosts, lh.MaxHostsPerTenant, zapLogger)
 	}
 	clientService := client.NewService(db, zapLogger, hydraClient,
 		client.LoginDomainsOf(func(tenantID uuid.UUID, host string) bool {

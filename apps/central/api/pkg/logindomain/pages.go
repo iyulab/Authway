@@ -38,6 +38,9 @@ const (
 	hostPending = "pending"
 	hostActive  = "active"
 	hostFailed  = "failed"
+	// hostElsewhere is Hosting's, never the site's: the site does not serve
+	// the host, and the login screen is there all the same.
+	hostElsewhere = "elsewhere"
 )
 
 // errNoSuchHost: the site does not serve the host.

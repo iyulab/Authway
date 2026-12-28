@@ -4592,10 +4592,12 @@ export interface components {
                 /**
                  * @description `pending` until the host points at `target` and has its
                  *     certificate, then `active`; `failed` when the hosting gave up,
-                 *     which is tried again.
+                 *     which is tried again. `elsewhere` when the host shows the login
+                 *     screen without pointing at `target`: nothing is left to do,
+                 *     and pointing it there moves the screen to this hosting.
                  * @enum {string}
                  */
-                status: "pending" | "active" | "failed";
+                status: "pending" | "active" | "elsewhere" | "failed";
                 /** @description The name the host's CNAME record must point at. */
                 target: string;
                 /** @description Why the host is not active, in the hosting's words (English). */

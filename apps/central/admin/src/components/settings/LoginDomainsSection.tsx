@@ -6,6 +6,9 @@ import { GlobeAltIcon } from '@heroicons/react/24/outline'
 import { apiErrorMessage, loginDomainsApi, refusalAt, type LoginDomain } from '@/lib/api'
 import { Button, ConfirmDialog, Input } from '@/components/ui'
 
+// Whether something is still to happen before the host shows the screen.
+const settling = ({ hosting }: LoginDomain) => hosting?.status === 'pending' || hosting?.status === 'failed'
+
 /**
  * The hosts the tenant shows its login screen at (dev-docs/login-domains.md):
  * a host is registered, proved with the TXT record it is given, and then named
@@ -24,7 +27,7 @@ const LoginDomainsSection: React.FC<{ tenantId: string }> = ({ tenantId }) => {
     queryFn: async () => (await loginDomainsApi.list(tenantId)).data.login_domains,
     // A host becomes ready by itself once its CNAME is there.
     refetchInterval: ({ state }) =>
-      state.data?.some((domain) => domain.hosting && domain.hosting.status !== 'active') ? 30_000 : false,
+      state.data?.some((domain) => settling(domain)) ? 30_000 : false,
   })
   const refresh = () => queryClient.invalidateQueries({ queryKey: key })
 
@@ -170,8 +173,8 @@ const DomainRow: React.FC<{ domain: LoginDomain; verifying: boolean; onVerify: (
       )}
       {domain.hosting && (
         <div className="text-sm text-gray-600">
-          <p>{t(`loginDomains.hosting.${domain.hosting.status}`)}</p>
-          {domain.hosting.status !== 'active' && (
+          <p>{t(`loginDomains.hosting.${domain.hosting.status}`, { target: domain.hosting.target })}</p>
+          {settling(domain) && (
             <>
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-xs bg-gray-50 rounded p-2">
                 <dt className="text-gray-500">{t('loginDomains.recordName')}</dt>

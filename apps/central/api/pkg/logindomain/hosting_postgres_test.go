@@ -55,10 +55,16 @@ func (f *fakeSite) Remove(_ context.Context, host string) error {
 	return nil
 }
 
+// shownAt shows the login screen at the hosts it holds.
+type shownAt map[string]bool
+
+func (s shownAt) Shows(_ context.Context, host string) bool { return s[host] }
+
 type hostedFixture struct {
 	db      *gorm.DB
 	dns     *fakeDNS
 	site    *fakeSite
+	shown   shownAt
 	store   *Store
 	hosting *Hosting
 	tenant  uuid.UUID
@@ -67,9 +73,9 @@ type hostedFixture struct {
 func newHosted(t *testing.T, room, perTenant int) *hostedFixture {
 	t.Helper()
 	db := setupPostgres(t)
-	f := &hostedFixture{db: db, dns: &fakeDNS{records: map[string][]string{}}, site: &fakeSite{hosts: map[string]SiteHost{}}}
+	f := &hostedFixture{db: db, dns: &fakeDNS{records: map[string][]string{}}, site: &fakeSite{hosts: map[string]SiteHost{}}, shown: shownAt{}}
 	f.store = NewStore(db, f.dns)
-	f.hosting = f.store.NewHosting(f.site, "site.example.net", room, perTenant, zap.NewNop())
+	f.hosting = f.store.NewHosting(f.site, f.shown, "site.example.net", room, perTenant, zap.NewNop())
 	f.tenant = fixtureTenant(t, db)
 	return f
 }
@@ -128,6 +134,57 @@ func TestHosting_FollowsTheProof(t *testing.T) {
 	}
 }
 
+// A host that shows the login screen from elsewhere waits for nothing, keeps
+// its place at the site, and is the site's once it points there.
+func TestHosting_AScreenServedFromElsewhere(t *testing.T) {
+	f := newHosted(t, 1<<30, 10)
+	ctx := context.Background()
+	host := f.prove(t)
+	f.shown[host] = true
+	f.site.hosts[host] = SiteHost{Status: hostFailed, Message: "CNAME record not set"}
+	f.hosting.Reconcile(ctx)
+	if v, _ := f.view(t, host); v.Status != hostElsewhere || v.Message != "" || v.Target != "site.example.net" {
+		t.Errorf("shown from elsewhere: %+v", v)
+	}
+	if !f.serves(host) {
+		t.Error("the host lost its place at the site")
+	}
+	f.site.hosts[host] = SiteHost{Status: hostActive}
+	f.hosting.Reconcile(ctx)
+	if v, _ := f.view(t, host); v.Status != hostActive {
+		t.Errorf("once it points at the site: %+v", v)
+	}
+	f.site.hosts[host] = SiteHost{Status: hostPending}
+	delete(f.shown, host)
+	f.hosting.Reconcile(ctx)
+	if v, _ := f.view(t, host); v.Status != hostPending {
+		t.Errorf("once it shows nothing: %+v", v)
+	}
+}
+
+// Looks that use up the request's time neither lose what is known nor change it.
+func TestHosting_ALookCutShort(t *testing.T) {
+	f := newHosted(t, 1<<30, 10)
+	host := f.prove(t)
+	f.shown[host] = true
+	f.hosting.Reconcile(context.Background())
+	f.db.Exec(`UPDATE login_domain_hosting SET checked_at = ? WHERE host = ?`, time.Now().Add(-time.Hour), host)
+	domains, err := f.store.List(context.Background(), f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	f.hosting.screen = cutShort{cancel}
+	if v := f.hosting.Views(ctx, domains)[host]; v.Status != hostElsewhere {
+		t.Errorf("hosting = %+v, want what was known", v)
+	}
+}
+
+// cutShort ends the request while it looks.
+type cutShort struct{ end context.CancelFunc }
+
+func (c cutShort) Shows(context.Context, string) bool { c.end(); return false }
+
 // A host no flow uses loses its place too once its record is gone.
 func TestHosting_ReconcileEndsALapsedProof(t *testing.T) {
 	f := newHosted(t, 1<<30, 10)
@@ -170,6 +227,13 @@ func TestHosting_ReconcileMakesGoodWhatFailed(t *testing.T) {
 	if v, _ := f.view(t, host); v.Status != hostFailed || v.Message == "" || v.Message == errSite.Error() {
 		t.Errorf("a refused host: %+v", v)
 	}
+	// Shown from elsewhere, it still has no place to move to.
+	f.shown[host] = true
+	f.hosting.Reconcile(ctx)
+	if v, _ := f.view(t, host); v.Status != hostFailed {
+		t.Errorf("a refused host that shows the screen: %+v", v)
+	}
+	delete(f.shown, host)
 	f.site.refuses = false
 	f.hosting.Reconcile(ctx)
 	if v, _ := f.view(t, host); !f.serves(host) || v.Status != hostPending {

@@ -39,6 +39,7 @@ describe('login domains', () => {
         login_domains: [
           { ...proved, hosting: { status: 'pending', target: 'screens.example.net', message: 'CNAME record not set' } },
           { ...proved, host: 'ready.example.com', hosting: { status: 'active', target: 'screens.example.net' } },
+          { ...proved, host: 'own.example.com', hosting: { status: 'elsewhere', target: 'screens.example.net' } },
         ],
       })
     )
@@ -47,6 +48,7 @@ describe('login domains', () => {
     expect(await screen.findAllByText('screens.example.net')).toHaveLength(1)
     expect(screen.getByText('호스팅의 답: CNAME record not set')).toBeInTheDocument()
     expect(screen.getByText('이 호스트에서 로그인 화면이 열립니다.')).toBeInTheDocument()
+    expect(screen.getByText(/이미 로그인 화면이 열립니다.*더 할 일은 없습니다/)).toBeInTheDocument()
   })
 
   it('registers a host and shows the TXT record that proves it', async () => {

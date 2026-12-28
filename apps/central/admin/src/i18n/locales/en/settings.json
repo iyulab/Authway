@@ -178,6 +178,7 @@
     "hosting": {
       "pending": "The sign-in screen is not at the host yet. Publish this CNAME record in the host's DNS; the certificate follows within minutes. Not needed if you serve your own copy of the screen there.",
       "active": "The host serves the sign-in screen.",
+      "elsewhere": "The host already shows the sign-in screen, served from somewhere else. There is nothing to do. Pointing it at {{target}} with a CNAME record moves the screen to this deployment's hosting.",
       "failed": "The host could not be made to serve the sign-in screen. Check this CNAME record; it is tried again by itself. Not needed if you serve your own copy of the screen there.",
       "reason": "The hosting says: {{reason}}"
     },

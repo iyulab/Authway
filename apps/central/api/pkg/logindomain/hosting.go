@@ -3,6 +3,7 @@ package logindomain
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,7 +29,8 @@ func (Hosted) TableName() string { return "login_domain_hosting" }
 
 // HostingView is how the login screen's hosting stands for a proved host.
 type HostingView struct {
-	// Status is pending until the host points at Target and has a certificate.
+	// Status is pending until the host points at Target and has a certificate,
+	// unless it shows the login screen from elsewhere already.
 	Status string `json:"status"`
 	// Target is what the host's CNAME record names.
 	Target string `json:"target"`
@@ -47,6 +49,7 @@ type Hosting struct {
 	db     *gorm.DB
 	proofs *Store
 	site   Site
+	screen Screen
 	target string
 	logger *zap.Logger
 	// room and perTenant are how many proved hosts there may be, in all and of
@@ -55,9 +58,9 @@ type Hosting struct {
 }
 
 // NewHosting returns the Hosting of site, which hosts reach by a CNAME to
-// target, and has s keep to the room there is.
-func (s *Store) NewHosting(site Site, target string, room, perTenant int, logger *zap.Logger) *Hosting {
-	s.hosting = &Hosting{db: s.db, proofs: s, site: site, target: target, room: room, perTenant: perTenant, logger: logger}
+// target, and has s keep to the room there is. screen looks at a host the site does not serve.
+func (s *Store) NewHosting(site Site, screen Screen, target string, room, perTenant int, logger *zap.Logger) *Hosting {
+	s.hosting = &Hosting{db: s.db, proofs: s, site: site, screen: screen, target: target, room: room, perTenant: perTenant, logger: logger}
 	return s.hosting
 }
 
@@ -138,6 +141,7 @@ func (h *Hosting) serve(ctx context.Context, host string) {
 	}
 
 	stands, err := h.site.Find(ctx, host)
+	held := true
 	switch {
 	case errors.Is(err, errNoSuchHost):
 		// Kept as Authway's before it is added: one added and not kept would
@@ -149,6 +153,7 @@ func (h *Hosting) serve(ctx context.Context, host string) {
 		if stands, err = h.site.Add(ctx, host); err != nil {
 			h.logger.Warn("The login screen's hosting did not take a login domain; it is tried again",
 				zap.String("host", host), zap.Error(err))
+			held = false
 			// Its reason may name what is the deployment's own; it is for the log.
 			stands = SiteHost{Status: hostFailed, Message: "The hosting did not take the host. It is tried again."}
 		}
@@ -162,6 +167,16 @@ func (h *Hosting) serve(ctx context.Context, host string) {
 	case stands.Status == hostFailed && row.Managed:
 		if again, err := h.site.Retry(ctx, host); err == nil {
 			stands = again
+		}
+	}
+	// Only of a host that has its place at the site: pointing it there later is
+	// then all that a move takes.
+	if held && stands.Status != hostActive {
+		if h.screen.Shows(ctx, host) {
+			stands = SiteHost{Status: hostElsewhere}
+		} else if ctx.Err() != nil {
+			// The look was cut short and says nothing.
+			return
 		}
 	}
 	row.Status, row.Message = stands.Status, stands.Message
@@ -204,6 +219,20 @@ func (h *Hosting) drop(ctx context.Context, row Hosted) {
 // administrator looks at it.
 const staleAfter = 20 * time.Second
 
+// settledAfter is staleAfter for a host that shows the screen from elsewhere:
+// nobody waits for it.
+const settledAfter = 5 * time.Minute
+
+func (r Hosted) stale() bool {
+	switch r.Status {
+	case hostActive:
+		return false
+	case hostElsewhere:
+		return time.Since(r.CheckedAt) > settledAfter
+	}
+	return time.Since(r.CheckedAt) > staleAfter
+}
+
 // Views returns how the proved hosts among domains stand, by host. Those not
 // served yet are asked after again: whoever looks is waiting for them.
 func (h *Hosting) Views(ctx context.Context, domains []Domain) map[string]HostingView {
@@ -231,15 +260,18 @@ func (h *Hosting) Views(ctx context.Context, domains []Domain) map[string]Hostin
 	if !read() {
 		return nil
 	}
-	asked := false
+	before := rows
+	var asked sync.WaitGroup
 	for _, r := range rows {
-		if r.Status != hostActive && time.Since(r.CheckedAt) > staleAfter {
-			h.serve(ctx, r.Host)
-			asked = true
+		if r.stale() {
+			asked.Go(func() { h.serve(ctx, r.Host) })
 		}
 	}
-	if asked && !read() {
-		return nil
+	asked.Wait()
+	// Hosts that do not answer may have used ctx up; how they stand is still shown.
+	ctx = context.WithoutCancel(ctx)
+	if !read() {
+		rows = before
 	}
 	views := make(map[string]HostingView, len(proved))
 	for _, host := range proved {

@@ -349,6 +349,12 @@
   open; otherwise the answer is `409`.
 
 - **A new development copy starts from the documents alone** — the Quick Start
+- **A login domain served from elsewhere looked unfinished** — a host that shows the
+  login screen without pointing at the deployment's own hosting stayed `pending`
+  for ever, and the console asked for a `CNAME` record nobody needed. It is
+  `elsewhere` now: Authway looks at the host and finds the login screen there.
+  Migration 081 allows the status.
+
   left both UIs without their dependencies, and the setup guide read an
   invitation's token from a column that does not exist and called the
   administrator API without its key. It now installs everything, says where the key
