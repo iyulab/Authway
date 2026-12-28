@@ -276,8 +276,8 @@ export class Provider {
     await conform('POST', '/api/v1/clients', res)
     const text = await res.text()
     if (!res.ok) throw new Error(`Creating client failed: ${res.status} ${text}`)
-    const { client } = JSON.parse(text) as { client: { id: string; client_id: string } }
-    return { id: client.id, clientId: client.client_id }
+    const { client, credentials } = JSON.parse(text) as { client: { id: string; client_id: string }; credentials?: { client_secret?: string } }
+    return { id: client.id, clientId: client.client_id, secret: credentials?.client_secret }
   }
 
   /**

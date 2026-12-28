@@ -13,6 +13,9 @@ const hasWebhooks = await provider.offers('webhooks')
 const introspects = await provider.offers('token_introspection')
 const delegates = await provider.offers('token_exchange')
 const evaluates = await provider.offers('access_evaluation')
+/** A backend with a secret; one that may act for users where the provider has that. */
+const confidential = (options: { jwtAccessTokens?: boolean } = {}) =>
+  delegates ? provider.createDelegatingClient(options) : provider.createConfidentialClient()
 
 const SCOPES = ['openid', 'email', 'roles', 'offline_access']
 const NOBODY = '00000000-0000-4000-8000-000000000000'
@@ -112,8 +115,8 @@ describe.skipIf(!(await provider.offers('application_roles')))('roles of an appl
     tenant = await provider.tenantId()
     web = await provider.createPublicClient({ scopes: SCOPES, jwtAccessTokens: true, audience: [SHOP_API] })
     wide = await provider.createPublicClient({ scopes: SCOPES, jwtAccessTokens: true, audience: [SHOP_API, PAYROLL_API] })
-    backend = await provider.createDelegatingClient({ jwtAccessTokens: true })
-    payrollBackend = await provider.createDelegatingClient()
+    backend = await confidential({ jwtAccessTokens: true })
+    payrollBackend = await confidential()
     loose = await provider.createPublicClient({ scopes: SCOPES, jwtAccessTokens: true })
     mina = await provider.inviteAndAccept()
     shop = await create(`Shop ${run}`, [SHOP_API])
@@ -380,7 +383,7 @@ describe.skipIf(!(await provider.offers('application_roles')))('roles of an appl
       expect(more.headers.get('x-request-id')).toBe('asked-1')
 
       expect((await ask(question, { clientId: backend.clientId, secret: 'wrong' })).status).toBe(401)
-      const outside = await provider.createDelegatingClient()
+      const outside = await confidential()
       try {
         const res = await ask(question, outside)
         await conform('POST', E, res.clone())
