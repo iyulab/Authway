@@ -38,7 +38,7 @@ func TestPeople_WhoMayCall(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := &user.User{ID: uuid.New(), TenantID: tenantID, Email: "mina@example.com", Active: !tc.inactive, PeopleManager: tc.manager}
-			h := &PeopleHandler{users: newFakeUserService(u), clients: newFakeClientService(account, foreign, console, app), logger: zap.NewNop()}
+			h := &PeopleHandler{users: newFakeUserService(u), clients: newFakeClientService(account, foreign, console, app), manages: func(u *user.User) (bool, error) { return u.PeopleManager, nil }, logger: zap.NewNop()}
 			server := fiber.New()
 			server.Get("/", func(c *fiber.Ctx) error {
 				c.Locals("user_id", u.ID)

@@ -23,7 +23,9 @@ import (
 // the only one it takes: an application that holds a manager's token cannot
 // manage people with it.
 type PeopleHandler struct {
-	people       *user.People
+	people *user.People
+	// manages is People.Manages.
+	manages      func(*user.User) (bool, error)
 	users        user.Service
 	clients      client.Service
 	invitations  *invitation.Handler
@@ -44,7 +46,7 @@ type PeopleGroups struct {
 }
 
 func NewPeopleHandler(people *user.People, users user.Service, clients client.Service, invitations *invitation.Handler, mail *EmailHandler, hc *hydra.Client, organization func(uuid.UUID) string, groups PeopleGroups, audits audit.Service, logger *zap.Logger) *PeopleHandler {
-	return &PeopleHandler{people: people, users: users, clients: clients, invitations: invitations, mail: mail, hydra: hc, organization: organization, groups: groups, audits: audits, logger: logger}
+	return &PeopleHandler{people: people, manages: people.Manages, users: users, clients: clients, invitations: invitations, mail: mail, hydra: hc, organization: organization, groups: groups, audits: audits, logger: logger}
 }
 
 // RegisterRoutes puts the page's calls under /people. signedIn authenticates
@@ -91,7 +93,12 @@ func (h *PeopleHandler) manager(c *fiber.Ctx) error {
 	if err != nil || !u.Active || u.TenantID != cl.TenantID {
 		return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Sign in to manage people.")
 	}
-	if !u.PeopleManager {
+	manages, err := h.manages(u)
+	if err != nil {
+		h.logger.Error("Failed to read whether a person manages people", zap.Error(err))
+		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "The people could not be read. Try again shortly.")
+	}
+	if !manages {
 		return apierror.Refuse(c, fiber.StatusForbidden, "people_manager_required", "Only a people manager of the organization can do this.")
 	}
 	c.Locals(managerLocal, u)

@@ -243,15 +243,35 @@ func (p *People) Delete(tenantID, id uuid.UUID) error {
 	return err
 }
 
+// Manages says whether the account manages its tenant's people now. Nobody
+// does the console's own: who may suspend or delete those is the console's to
+// say, whatever mark an account has from before its tenant became the console's.
+func (p *People) Manages(u *User) (bool, error) {
+	if !u.PeopleManager {
+		return false, nil
+	}
+	console, err := p.ofConsole(u)
+	return err == nil && !console, err
+}
+
+// ofConsole says whether the account is one of the console's own tenant.
+func (p *People) ofConsole(u *User) (bool, error) {
+	var n int64
+	if err := p.db.Table("tenants").Where("id = ? AND is_system", u.TenantID).Count(&n).Error; err != nil {
+		return false, fmt.Errorf("failed to read the tenant: %w", err)
+	}
+	return n > 0, nil
+}
+
 // Name is SetManager for an administrator, who may leave a tenant without a
 // people manager: they can always name another.
 func (p *People) Name(u *User, manager bool) error {
 	if manager {
-		var console int64
-		if err := p.db.Table("tenants").Where("id = ? AND is_system", u.TenantID).Count(&console).Error; err != nil {
-			return fmt.Errorf("failed to read the tenant: %w", err)
+		console, err := p.ofConsole(u)
+		if err != nil {
+			return err
 		}
-		if !u.IsPerson() || console > 0 {
+		if !u.IsPerson() || console {
 			return ErrCannotManagePeople
 		}
 	}

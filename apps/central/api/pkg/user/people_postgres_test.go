@@ -184,3 +184,24 @@ func TestPeople_AnUpdateOfTheAccountKeepsTheMark(t *testing.T) {
 		t.Errorf("err %v; the mark is gone", err)
 	}
 }
+
+// A mark from before the tenant became the console's gives nothing there.
+func TestPeople_NobodyManagesTheConsolesAccounts(t *testing.T) {
+	db := setupPostgres(t)
+	_, tenantID, manager, other, _, _ := peopleOf(t, db)
+	tx := db.Begin()
+	t.Cleanup(func() { tx.Rollback() })
+	people := NewPeople(tx)
+	for account, want := range map[*User]bool{manager: true, other: false} {
+		if manages, err := people.Manages(account); err != nil || manages != want {
+			t.Errorf("manages = %v, %v; want %v", manages, err, want)
+		}
+	}
+	tx.Exec(`UPDATE tenants SET is_system = false WHERE is_system`)
+	if err := tx.Exec(`UPDATE tenants SET is_system = true WHERE id = ?`, tenantID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if manages, err := people.Manages(manager); err != nil || manages {
+		t.Errorf("in the console's tenant: manages = %v, %v", manages, err)
+	}
+}
