@@ -30,7 +30,7 @@ type ConsoleAccounts interface {
 }
 
 // UseConsoleAccounts lets the administration API take a console account's
-// access token besides the admin key and the console session.
+// access token besides the admin key.
 func (h *Handler) UseConsoleAccounts(introspector Introspector, accounts ConsoleAccounts) {
 	h.introspector = introspector
 	h.accounts = accounts

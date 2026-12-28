@@ -41,7 +41,7 @@ type EmailSender interface {
 }
 
 // Inviter is who sends an invitation. The zero value is the system actor (the
-// admin API key, a console session): there is no user behind it.
+// admin API key): there is no user behind it.
 type Inviter struct {
 	// UserID is the user who invites.
 	UserID *uuid.UUID
@@ -55,6 +55,11 @@ type Inviter struct {
 type Service interface {
 	// Create issues an invitation from inviter.
 	Create(tenantID uuid.UUID, inviter Inviter, req *CreateInvitationRequest) (*Invitation, error)
+	// CreateForConsole issues an invitation into the system tenant whose
+	// acceptance also gives a console role. The caller has checked that the
+	// inviter may give it. The role is no field of a request: the body of an
+	// ordinary invitation cannot carry one.
+	CreateForConsole(systemTenant uuid.UUID, inviter Inviter, req *CreateInvitationRequest, role ConsoleRole) (*Invitation, error)
 	// Approve answers a sign-up request of the tenant yes: it issues the
 	// invitation that lets the person in.
 	Approve(tenantID, requestID uuid.UUID, inviter Inviter, req *ApproveSignupRequest) (*Invitation, error)
@@ -165,7 +170,11 @@ func generateToken() (string, error) {
 }
 
 func (s *service) Create(tenantID uuid.UUID, by Inviter, req *CreateInvitationRequest) (*Invitation, error) {
-	return s.issue(tenantID, by, req, nil)
+	return s.issue(tenantID, by, req, nil, nil)
+}
+
+func (s *service) CreateForConsole(systemTenant uuid.UUID, by Inviter, req *CreateInvitationRequest, role ConsoleRole) (*Invitation, error) {
+	return s.issue(systemTenant, by, req, nil, &role)
 }
 
 func (s *service) Approve(tenantID, requestID uuid.UUID, by Inviter, req *ApproveSignupRequest) (*Invitation, error) {
@@ -180,12 +189,12 @@ func (s *service) Approve(tenantID, requestID uuid.UUID, by Inviter, req *Approv
 	if locale == "" {
 		locale = asked.Locale
 	}
-	return s.issue(tenantID, by, &CreateInvitationRequest{Email: asked.Email, Message: req.Message, Locale: locale}, asked)
+	return s.issue(tenantID, by, &CreateInvitationRequest{Email: asked.Email, Message: req.Message, Locale: locale}, asked, nil)
 }
 
 // issue makes an invitation and mails it: the inviter's own, or the answer to
-// the sign-up request asked.
-func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationRequest, asked *SignupRequest) (*Invitation, error) {
+// the sign-up request asked. role, when set, is given with its acceptance.
+func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationRequest, asked *SignupRequest, role *ConsoleRole) (*Invitation, error) {
 	email := emailaddr.Normalize(req.Email)
 	inviterID := by.UserID
 	t, err := s.tenantService.GetTenantByID(tenantID)
@@ -232,7 +241,9 @@ func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationReq
 			return nil, ErrAddressNotAllowed
 		}
 		var existing Invitation
-		if err := s.db.Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, StatusPending).First(&existing).Error; err == nil {
+		// One that gives a console role replaces an open one: whoever sets a
+		// deployment up sends it again once the mail works.
+		if err := s.db.Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, StatusPending).First(&existing).Error; err == nil && role == nil {
 			return nil, ErrAlreadyInvited
 		}
 	}
@@ -264,20 +275,33 @@ func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationReq
 	if asked != nil {
 		invitation.SignupRequestID = &asked.ID
 	}
+	if role != nil {
+		invitation.ConsoleRole, invitation.ConsoleTenantID = &role.Role, role.TenantID
+		invitation.ConsoleByKey = inviterID == nil
+	}
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
 		if asked != nil {
 			if err := answer(tx, asked, RequestApproved); err != nil {
 				return err
 			}
-			// One that is open lets the person in no more, or they would not have asked.
-			if err := tx.Model(&Invitation{}).Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, StatusPending).
-				Update("status", StatusRevoked).Error; err != nil {
-				return fmt.Errorf("failed to replace an invitation: %w", err)
-			}
 		} else if err := tx.Model(&SignupRequest{}).Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, RequestWaiting).
 			// Inviting someone who waits answers them too.
 			Updates(map[string]any{"status": RequestApproved, "answered_at": time.Now()}).Error; err != nil {
 			return fmt.Errorf("failed to answer a sign-up request: %w", err)
+		}
+		// One that is open lets a person who asked in no more, or they would not
+		// have asked.
+		if role != nil {
+			// Two sent at once take turns, so that the later replaces the earlier.
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "console_invitation:"+tenantID.String()+":"+email).Error; err != nil {
+				return fmt.Errorf("failed to wait for another invitation: %w", err)
+			}
+		}
+		if asked != nil || role != nil {
+			if err := tx.Model(&Invitation{}).Where("tenant_id = ? AND email = ? AND status = ?", tenantID, email, StatusPending).
+				Update("status", StatusRevoked).Error; err != nil {
+				return fmt.Errorf("failed to replace an invitation: %w", err)
+			}
 		}
 		if err := tx.Create(invitation).Error; err != nil {
 			return fmt.Errorf("failed to create invitation: %w", err)
@@ -558,19 +582,11 @@ func (s *service) Accept(token string, userID *uuid.UUID, name, password string)
 	return u, nil
 }
 
-// closeAccepted marks a pending invitation accepted by userID in one
-// conditional step: an invitation revoked, expired or accepted since it was
-// read is not closed, so it is accepted at most once.
+// closeAccepted closes a pending invitation for userID (closeFor).
 func (s *service) closeAccepted(inv *Invitation, userID uuid.UUID) error {
 	now := time.Now()
-	res := s.db.Model(&Invitation{}).
-		Where("id = ? AND status = ? AND expires_at > ?", inv.ID, StatusPending, now).
-		Updates(map[string]any{"status": StatusAccepted, "accepted_at": now, "accepted_user_id": userID})
-	if res.Error != nil {
-		return fmt.Errorf("failed to update invitation: %w", res.Error)
-	}
-	if res.RowsAffected != 1 {
-		return apierror.NewPublic("invitation cannot be accepted")
+	if err := closeFor(s.db, inv.ID, userID, now); err != nil {
+		return err
 	}
 	inv.Status, inv.AcceptedAt, inv.AcceptedBy = StatusAccepted, &now, &userID
 	return nil
@@ -598,6 +614,20 @@ func (s *service) AcceptInvitedUser(id, userID uuid.UUID) error {
 	return nil
 }
 
+// changePending changes an invitation that is still pending. One accepted since
+// it was read is left as it is (ErrNotPending): it has let its person in, and
+// maybe given them a role.
+func (s *service) changePending(id uuid.UUID, change map[string]any) error {
+	res := s.db.Model(&Invitation{}).Where("id = ? AND status = ?", id, StatusPending).Updates(change)
+	if res.Error != nil {
+		return fmt.Errorf("failed to update invitation: %w", res.Error)
+	}
+	if res.RowsAffected != 1 {
+		return ErrNotPending
+	}
+	return nil
+}
+
 func (s *service) Revoke(id uuid.UUID) error {
 	inv, err := s.GetByID(id)
 	if err != nil {
@@ -606,9 +636,8 @@ func (s *service) Revoke(id uuid.UUID) error {
 	if inv.Status != StatusPending {
 		return ErrNotPending
 	}
-	inv.Status = StatusRevoked
-	if err := s.db.Save(inv).Error; err != nil {
-		return fmt.Errorf("failed to revoke invitation: %w", err)
+	if err := s.changePending(id, map[string]any{"status": StatusRevoked}); err != nil {
+		return err
 	}
 	s.logger.Info("Invitation revoked", zap.String("invitation_id", inv.ID.String()))
 	return nil
@@ -629,8 +658,8 @@ func (s *service) Resend(id uuid.UUID, locale string) error {
 	inv.TokenHash = tokenhash.Hash(token)
 	inv.ExpiresAt = time.Now().Add(s.expiry)
 	inv.LinkHost = s.linkHost(inv.TenantID, inv.ClientID)
-	if err := s.db.Save(inv).Error; err != nil {
-		return fmt.Errorf("failed to update invitation: %w", err)
+	if err := s.changePending(id, map[string]any{"token_hash": inv.TokenHash, "expires_at": inv.ExpiresAt, "link_host": inv.LinkHost}); err != nil {
+		return err
 	}
 	if s.emailSender != nil {
 		inviteURL := s.acceptLink(inv.LinkHost, token)

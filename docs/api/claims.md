@@ -10,7 +10,7 @@ describes the endpoints (`getUserClaims`, `patchUserClaims`);
 the user is allowed to do from them, so the user — and anything holding the
 user's access token, such as a browser app — cannot. The callers are:
 
-- the admin API key or an admin console session, for any user;
+- the admin API key or a console account, for any user of a tenant it reaches;
 - a tenant's service credential granted the `admin.claims:write` scope, for
   that tenant's users only (a user of another tenant answers `404`).
 

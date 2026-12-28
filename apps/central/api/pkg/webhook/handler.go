@@ -279,7 +279,7 @@ func (h *Handler) GetAvailableEvents(c *fiber.Ctx) error {
 }
 
 // RegisterRoutes registers webhook management routes
-// Admin Console uses adminMiddleware which validates admin session and extracts tenant_id
+// adminMiddleware checks the admin credential and settles the tenant.
 func (h *Handler) RegisterRoutes(app fiber.Router, authMiddleware fiber.Handler, adminMiddleware fiber.Handler) {
 	webhooks := app.Group("/webhooks", adminMiddleware)
 	webhooks.Get("/events", h.GetAvailableEvents)

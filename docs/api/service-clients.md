@@ -3,7 +3,7 @@
 A **service client** is a tenant-scoped, revocable machine-to-machine (M2M)
 credential that lets a consumer application's backend call a limited part of
 the admin API for its own tenant — without holding the long-lived
-`AUTHWAY_ADMIN_API_KEY` or an admin session.
+`AUTHWAY_ADMIN_API_KEY` or a console account.
 
 Under the hood a service client is a Hydra `client_credentials` OAuth2Client
 paired with an Authway-side row that records which tenant it belongs to and
@@ -46,7 +46,7 @@ it was not granted is answered `403` with code `insufficient_scope`.
 
 ```http
 POST /api/v1/tenants/{tenant_id}/service-clients
-Authorization: Bearer <AUTHWAY_ADMIN_API_KEY or admin session token>
+Authorization: Bearer <AUTHWAY_ADMIN_API_KEY or a console account's token>
 Content-Type: application/json
 
 {
@@ -57,7 +57,7 @@ Content-Type: application/json
 
 This endpoint is **admin-only** — it mints a new M2M credential, so it
 requires the same authentication as other tenant management routes (the
-admin API key or an admin session token), never a service client's own
+admin API key or a console account's token), never a service client's own
 credential.
 
 Response (`201 Created`):
@@ -156,7 +156,7 @@ The response shape matches a normal client-creation response (`client` +
 `credentials`, with the new client's own one-time secret).
 
 Authentication for this route is layered cheap-to-expensive: it first tries
-the admin API key, then an admin session token, and only if both miss does
+the admin API key, then a console account's token, and only if both miss does
 it fall back to Hydra token introspection for a service client credential —
 so admin callers pay no extra cost. A token that fails all three, or whose
 service client has been revoked, or whose granted scopes don't include
@@ -169,7 +169,7 @@ service client has been revoked, or whose granted scopes don't include
 
 ```http
 DELETE /api/v1/tenants/{tenant_id}/service-clients/{service_client_id}
-Authorization: Bearer <AUTHWAY_ADMIN_API_KEY or admin session token>
+Authorization: Bearer <AUTHWAY_ADMIN_API_KEY or a console account's token>
 ```
 
 Admin-only, for the same reason as provisioning. Revocation is immediate:

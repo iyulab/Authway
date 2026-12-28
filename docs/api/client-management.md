@@ -2,8 +2,8 @@
 
 The `/api/v1/clients/*` endpoints manage OAuth2/OIDC clients. Most of them
 require admin authentication — either the long-lived `AUTHWAY_ADMIN_API_KEY`
-(via `Authorization: Bearer …`) or an admin session token issued by
-`/admin/login`.
+(via `Authorization: Bearer …`) or the access token of a
+[console account](./console-accounts.md).
 
 `POST /api/v1/clients` (client creation) additionally accepts a third method:
 a scoped **service client** credential — a tenant-scoped `client_credentials`

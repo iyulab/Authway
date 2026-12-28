@@ -18,12 +18,12 @@ Offered when `capabilities.m2m_clients` is `true`.
 ## What the tenant allows
 
 A tenant issues nothing until an administrator registers what it may issue. The
-registration is one document, set with the admin API key (or an admin session)
+registration is one document, set with the admin API key (or a console account)
 and never with a service client:
 
 ```http
 PUT /api/v1/tenants/{tenant_id}/m2m-policy
-Authorization: Bearer <AUTHWAY_ADMIN_API_KEY or admin session token>
+Authorization: Bearer <AUTHWAY_ADMIN_API_KEY or a console account's token>
 Content-Type: application/json
 
 {

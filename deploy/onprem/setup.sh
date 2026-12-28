@@ -24,11 +24,10 @@ fill AUTHWAY_DATABASE_PASSWORD "$(hex 24)"
 fill AUTHWAY_HYDRA_SECRETS_SYSTEM "$(hex 32)"
 fill AUTHWAY_HYDRA_TOKEN_HOOK_KEY "$(hex 32)"
 fill AUTHWAY_ADMIN_API_KEY "$(hex 32)"
-fill AUTHWAY_ADMIN_PASSWORD "$(hex 16)"
 fill AUTHWAY_TOTP_ENCRYPTION_KEY "$(b64 32)"
 fill AUTHWAY_JWT_ACCESS_TOKEN_SECRET "$(hex 32)"
 fill AUTHWAY_JWT_REFRESH_TOKEN_SECRET "$(hex 32)"
 
 chmod 600 .env
 mkdir -p certs
-echo "next: set AUTHWAY_DOMAIN and the mail settings in .env, then: docker compose up -d"
+echo "next: set AUTHWAY_DOMAIN and the mail settings in .env, then: docker compose up -d, and sh first-operator.sh <your address>"

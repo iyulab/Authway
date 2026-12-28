@@ -12,12 +12,11 @@
   },
   "session": {
     "title": "Administrator session",
-    "help": "When you sign in with a console account, its memberships decide which tenants you can manage. The shared administrator password manages every tenant.",
+    "help": "The memberships of your console account decide which tenants you administer.",
     "signedInAs": "Signed in with",
     "scope": "Scope",
     "checking": "Checking",
     "consoleAccount": "Console account",
-    "adminPassword": "Administrator password",
     "adminKey": "Admin key",
     "scopeOperatorSupport": "All tenants (operator — inside a tenant through support access)",
     "scopeOperator": "All tenants (operator)",

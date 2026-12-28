@@ -137,7 +137,7 @@ func TestConsoleAccount(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newTestHandler("api-key-xyz", nil)
+			h := newTestHandler("api-key-xyz")
 			h.UseConsoleAccounts(fakeIntrospector{tc.token}, accounts)
 			status, body := call(t, consoleApp(h, h.GetAdminConsoleAuth()), tc.header)
 			if status != tc.status || tc.body != "" && body != tc.body {
@@ -149,7 +149,7 @@ func TestConsoleAccount(t *testing.T) {
 
 // Without console accounts wired, a console token is a token like any other.
 func TestConsoleAccount_NotWired(t *testing.T) {
-	h := newTestHandler("api-key-xyz", nil)
+	h := newTestHandler("api-key-xyz")
 	status, _ := call(t, consoleApp(h, h.GetAdminConsoleAuth()), "")
 	if status != fiber.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", status)
@@ -165,10 +165,10 @@ func TestEveryLegSetsAScope(t *testing.T) {
 		owner: {{UserID: owner, TenantID: &tenantA, Role: "admin"}},
 	}}
 
-	h := newTestHandler("api-key-xyz", &stubService{validTokens: map[string]bool{"session-token": true}})
+	h := newTestHandler("api-key-xyz")
 	h.UseConsoleAccounts(fakeIntrospector{userToken(owner, system, console.Audience)}, accounts)
 	app := consoleApp(h, h.GetAdminConsoleAuth())
-	for _, token := range []string{"api-key-xyz", "session-token", "console-token"} {
+	for _, token := range []string{"api-key-xyz", "console-token"} {
 		req := httptest.NewRequest("GET", "/protected", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		res, err := app.Test(req, -1)

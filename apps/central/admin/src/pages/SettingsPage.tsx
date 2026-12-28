@@ -63,9 +63,7 @@ const SettingsPage: React.FC = () => {
     }
   }
 
-  // Who is signed in, whichever way: a console account, the shared admin
-  // password, or the admin key. /admin/validate answers the password's
-  // session only, and a console account's token there is refused.
+  // Who is signed in: a console account, or the admin key.
   const { data: me } = useQuery({
     queryKey: ['console-me'],
     queryFn: () => consoleApi.me().then((res) => res.data),
@@ -74,9 +72,7 @@ const SettingsPage: React.FC = () => {
     ? t('session.checking')
     : me.actor_type === 'console_user'
       ? t('session.consoleAccount')
-      : me.actor_type === 'admin_session'
-        ? t('session.adminPassword')
-        : t('session.adminKey')
+      : t('session.adminKey')
 
   // Everything below is read from the deployment itself — the console's own
   // configuration, the API's /health, and what it says it offers. Nothing is

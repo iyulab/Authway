@@ -7,6 +7,7 @@ import (
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
+	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/tenantscope"
 
 	"github.com/gofiber/fiber/v2"
@@ -106,8 +107,13 @@ func (h *Handler) PutSystemTenant(c *fiber.Ctx) error {
 		h.logger.Error("Failed to set the system tenant", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to set the system tenant")
 	}
-	h.log(c, t.ID, audit.ActionConsoleSystemTenant, "tenant", t.ID.String(), map[string]any{"slug": t.Slug})
+	h.RecordSystemTenant(c, t)
 	return c.JSON(fiber.Map{"tenant": t.ToPublic()})
+}
+
+// RecordSystemTenant records which tenant became the system tenant.
+func (h *Handler) RecordSystemTenant(c *fiber.Ctx, t *tenant.Tenant) {
+	h.log(c, t.ID, audit.ActionConsoleSystemTenant, "tenant", t.ID.String(), map[string]any{"slug": t.Slug})
 }
 
 // ListMemberships handles GET /api/v1/console/memberships: the memberships
@@ -164,7 +170,32 @@ func (h *Handler) PutMembership(c *fiber.Ctx) error {
 	if refusal := mayManage(c, tenantID); refusal != nil {
 		return apierror.Write(c, refusal)
 	}
-	m, created, err := h.service.Put(c.Context(), userID, tenantID, req.Role)
+	m, created, err := h.Give(c, userID, tenantID, req.Role)
+	if err != nil {
+		return h.RefuseGrant(c, err)
+	}
+	status := fiber.StatusOK
+	if created {
+		status = fiber.StatusCreated
+	}
+	return c.Status(status).JSON(fiber.Map{"membership": m})
+}
+
+// Give gives an account of the system tenant a role and records it. The caller
+// has checked that whoever asks may give it.
+func (h *Handler) Give(c *fiber.Ctx, userID uuid.UUID, tenantID *uuid.UUID, role string) (*Membership, bool, error) {
+	m, created, err := h.service.Put(c.Context(), userID, tenantID, role)
+	if err != nil {
+		return nil, false, err
+	}
+	h.log(c, auditTenant(m), audit.ActionConsoleMemberPut, "console_membership", m.ID.String(), map[string]any{
+		"user_id": m.UserID.String(), "role": m.Role,
+	})
+	return m, created, nil
+}
+
+// RefuseGrant answers why a role was not given.
+func (h *Handler) RefuseGrant(c *fiber.Ctx, err error) error {
 	switch {
 	case errors.Is(err, ErrInvalidRole):
 		return apierror.Write(c, apierror.RejectField("role", "role is operator without a tenant, or owner or admin with one"))
@@ -178,18 +209,9 @@ func (h *Handler) PutMembership(c *fiber.Ctx) error {
 		return apierror.Write(c, apierror.RejectField("tenant_id", "no tenant has this id"))
 	case errors.Is(err, ErrSystemTenantMembership):
 		return apierror.Write(c, apierror.RejectField("tenant_id", "the system tenant is administered by operators only; give the operator role instead"))
-	case err != nil:
-		h.logger.Error("Failed to set a console membership", zap.Error(err))
-		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to set the membership")
 	}
-	h.log(c, auditTenant(m), audit.ActionConsoleMemberPut, "console_membership", m.ID.String(), map[string]any{
-		"user_id": m.UserID.String(), "role": m.Role,
-	})
-	status := fiber.StatusOK
-	if created {
-		status = fiber.StatusCreated
-	}
-	return c.Status(status).JSON(fiber.Map{"membership": m})
+	h.logger.Error("Failed to set a console membership", zap.Error(err))
+	return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to set the membership")
 }
 
 // RemoveMembership handles DELETE /api/v1/console/memberships/:id.

@@ -252,7 +252,7 @@ with its first factor alone until they set up another authenticator.
 | `409` | `mfa_not_enabled` | The account has no second factor |
 | `502` | `upstream_unavailable` | The sessions could not be ended, so nothing was turned off; try again |
 
-It takes the admin key or an administrator's console session; a service
+It takes the admin key or a console account; a service
 credential cannot make this call.
 
 ### Other answers
@@ -523,7 +523,7 @@ enters the code as above. The console has it in the dialog that edits a user.
 | `DELETE /api/v1/users/{id}/email-change` | Withdraws what is proposed: `204` |
 | `DELETE /api/v1/users/{id}/held-addresses/{held}` | Frees a held address before its seven days are over: `204` |
 
-They take the admin key or an administrator's console session, no service
+They take the admin key or a console account, no service
 credential. As both agreed, the mail to the old address has no link to undo the
 change, and only such an address can be freed (`undoable: false`); one a person
 left by themselves is `409 address_undoable`.

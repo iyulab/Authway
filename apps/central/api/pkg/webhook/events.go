@@ -40,7 +40,7 @@ type EventGroup struct {
 
 // EventRef points at a resource or an actor. A resource's Type is "user",
 // "client", "group", "application" or "signup_request". An actor's Type is what the audit log records as actor_type —
-// "user", "api_key", "admin_session", "service_client" or "system" — and its
+// "user", "api_key", "console_user", "service_client" or "system" — and its
 // ID is empty when the actor has none (the system, or the deployment's key).
 type EventRef struct {
 	Type string `json:"type"`

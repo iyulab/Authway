@@ -17,7 +17,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 mkdir -p "$out"
 
-cp "$here/docker-compose.yml" "$here/.env.example" "$here/setup.sh" "$here/README.md" "$out/"
+cp "$here/docker-compose.yml" "$here/.env.example" "$here/setup.sh" "$here/first-operator.sh" "$here/README.md" "$out/"
 # One source for the shared settings: the file every other deployment reads.
 cp "$root/configs/hydra.shared.env" "$out/hydra.shared.env"
 

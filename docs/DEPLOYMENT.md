@@ -167,7 +167,6 @@ az containerapp create \
   --ingress external \
   --secrets \
     database-password="<database-password>" \
-    admin-password="<admin-password>" \
     admin-api-key="<admin-api-key>" \
     totp-encryption-key="<base64 of 32 random bytes>" \
   --env-vars \
@@ -177,7 +176,7 @@ az containerapp create \
     AUTHWAY_DATABASE_NAME=authway \
     AUTHWAY_DATABASE_PASSWORD=secretref:database-password \
     AUTHWAY_DATABASE_SSL_MODE=require \
-    AUTHWAY_ADMIN_PASSWORD=secretref:admin-password \
+    AUTHWAY_APP_CONSOLE_URL="https://<console address>" \
     AUTHWAY_ADMIN_API_KEY=secretref:admin-api-key \
     AUTHWAY_TOTP_ENCRYPTION_KEY=secretref:totp-encryption-key \
     AUTHWAY_HYDRA_ADMIN_URL="http://authway-hydra:4445" \
@@ -591,7 +590,6 @@ Each secret can be changed on its own. What a change costs differs:
 | Secret | Who else holds it | How |
 |--------|-------------------|-----|
 | `AUTHWAY_ADMIN_API_KEY` | Every script or service that calls the management API with it | Set the new value and redeploy; give the callers the new value. Calls with the old one get 401 from then on. |
-| `AUTHWAY_ADMIN_PASSWORD` | The people who sign in to the admin console | Set and redeploy. |
 | `AUTHWAY_TOTP_ENCRYPTION_KEY` | Nobody — it seals values at rest | Change it with the previous key listed, then remove that ([CONFIGURATION.md](../CONFIGURATION.md)). Nothing sealed is lost. |
 | Database password | The API and both authorization server processes (their `DSN`) | Below. |
 | Token hook key (`AUTHWAY_HYDRA_TOKEN_HOOK_KEY`) | The authorization server's public process (`OAUTH2_TOKEN_HOOK_AUTH_CONFIG_VALUE`) | The API accepts every key in a comma-separated list: deploy the API with `<new>,<old>`, then the authorization server with `<new>`, then the API with `<new>`. No token request fails on the way. |

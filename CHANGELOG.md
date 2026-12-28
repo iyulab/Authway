@@ -1,6 +1,25 @@
 ## [Unreleased]
 
+### Removed
+
+- **The console's shared password** — whoever knew it administered every tenant,
+  and no record said who that was. People sign in to the console with an account
+  of their own; `POST /admin/login`, `/admin/logout`, `/admin/validate`,
+  `/admin/info` and the setting `AUTHWAY_ADMIN_PASSWORD` are gone, and the actor
+  type `admin_session` and the actions `admin.login_success` and `admin.logout`
+  appear in earlier records only. **Before upgrading** a
+  deployment that signs in with the password, set `AUTHWAY_APP_CONSOLE_URL`;
+  after it, invite the first operator with the admin key (below; on premises
+  `sh first-operator.sh you@example.com`). Take the setting out of your
+  configuration. The table `admin_sessions` is dropped in a later migration.
+
 ### Added
+
+- **Invite somebody to administer in one call** — making a person an operator took
+  four, the last of them after they had accepted. `POST /api/v1/console/invitations`
+  takes an address and a role, and accepting the invitation gives the role; the
+  first call also makes the tenant that holds console accounts. Migration 080 adds
+  three columns to `invitations`. Authway.NET has no console accounts.
 
 - **An application may leave its roles to Authway** — each application that asks
   "who is an editor here" kept a table of its own, one more place to change when
@@ -316,6 +335,18 @@
   `/magic-link` page, which the login UI has.
 
 ### Fixed
+
+- **Signing out of the console left support access open** — the tenants an operator
+  had entered stayed open to the account until the hour was over. Signing out now
+  ends them, and the tenant's audit log says so.
+
+- **An operator who made a tenant was sent back by it** — the console opened the new
+  tenant without support access and got `403`. It now asks for the reason, as for
+  any other tenant.
+
+- **An invitation accepted at the same moment as it was revoked or sent again** was
+  marked revoked or open afterwards. The change is made only while the invitation is
+  open; otherwise the answer is `409`.
 
 - **A new development copy starts from the documents alone** — the Quick Start
   left both UIs without their dependencies, and the setup guide read an

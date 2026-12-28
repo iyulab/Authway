@@ -17,7 +17,7 @@ cp apps/central/api/.env.example apps/central/api/.env
 
 Elsewhere, start each part as the [README](./README.md#quick-start) shows. Then:
 
-- Console: http://localhost:3000 (the password is `AUTHWAY_ADMIN_PASSWORD` of that `.env`)
+- Console: http://localhost:3000 (invite yourself first, as the README shows)
 - API: http://localhost:8080
 - Mail sent by the API: http://localhost:8025 (MailHog)
 
@@ -51,7 +51,6 @@ These have development defaults but **MUST** be changed for production:
 
 | Variable | Description | Default | Production Requirement |
 |----------|-------------|---------|----------------------|
-| `AUTHWAY_ADMIN_PASSWORD` | Admin console password | `admin123` (the example `.env` sets another) | **At least 16 characters, not an example value** — the API refuses to start otherwise |
 | `AUTHWAY_ADMIN_API_KEY` | Key for the management API | Generated in development | **Random key** — the API refuses to start without it |
 | `AUTHWAY_TOTP_ENCRYPTION_KEY` | Encrypts stored two-factor secrets and provider credentials (AES-256-GCM) | None (plaintext, development only) | **Base64 of exactly 32 random bytes** — the API refuses to start without it |
 | `AUTHWAY_HYDRA_TOKEN_HOOK_KEY` | The key the authorization server presents when it calls the token hook (comma-separated: every one is accepted, while it is being changed) | `local-development-token-hook-key` in development | **Random key**, the same as the authorization server's `OAUTH2_TOKEN_HOOK_AUTH_CONFIG_VALUE` — the API refuses to start without it: the authorization server would issue no token ([DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
@@ -103,8 +102,8 @@ the mail does. `BASE_URL` and `FRONTEND_URL` are the same only where one origin
 serves both the API and the login UI (the on-premises bundle).
 
 `CONSOLE_URL` is where the console is served; console accounts sign in to it
-(see [Console accounts](docs/api/console-accounts.md)). Left empty, the console
-signs in with the admin password only. A console served at more than one address
+(see [Console accounts](docs/api/console-accounts.md)). Left empty, nobody
+signs in to a console (development has `http://localhost:3000`). A console served at more than one address
 lists them all, separated by commas; each one's origin is admitted to the API
 without being named in `AUTHWAY_CORS_ALLOWED_ORIGINS`.
 
@@ -218,7 +217,6 @@ idempotent, asynchronous acceptance on top of what SMTP gives.
 
 ```bash
 # Admin access credentials
-AUTHWAY_ADMIN_PASSWORD=admin123             # Admin console password
 AUTHWAY_ADMIN_API_KEY=                      # Management API key (required outside development)
 AUTHWAY_TOTP_ENCRYPTION_KEY=                # At-rest encryption key (required outside development)
 AUTHWAY_TOTP_ENCRYPTION_PREVIOUS_KEYS=      # Keys it replaced, only while changing it (see below)
@@ -288,7 +286,7 @@ docker compose up -d
 
 # Override for a single run
 cd apps/central/api
-AUTHWAY_ADMIN_PASSWORD=mypassword go run ./cmd/
+AUTHWAY_APP_PORT=8090 go run ./cmd/
 ```
 
 ## Production Deployment
@@ -335,12 +333,15 @@ AUTHWAY_ADMIN_PASSWORD=mypassword go run ./cmd/
 
 ### Admin Console Login Failed
 
-**Problem**: Admin password not working
+**Problem**: the console says no one can sign in yet, or that an account
+administers nothing
 
 **Solution**:
-1. Check `AUTHWAY_ADMIN_PASSWORD` is set in `.env`
-2. Restart backend after changing password
-3. Without that setting the development password is `admin123`; outside development it must be set
+1. Check that `AUTHWAY_APP_CONSOLE_URL` is the console's address (development
+   has `http://localhost:3000` without it)
+2. Invite the person, or give an existing account a role, with
+   `POST /api/v1/console/invitations` and the admin key
+   ([console accounts](docs/api/console-accounts.md#setting-it-up))
 
 ## Support
 

@@ -6,7 +6,6 @@ import "testing"
 // conformance suite onboards a user per scenario from one address and raises it.
 func TestLoadReadsTheRedemptionCeilingFromTheEnvironment(t *testing.T) {
 	t.Setenv("AUTHWAY_APP_ENVIRONMENT", "development")
-	t.Setenv("AUTHWAY_ADMIN_PASSWORD", "x")
 
 	c, err := Load()
 	if err != nil {
@@ -30,7 +29,6 @@ func TestLoadReadsTheRedemptionCeilingFromTheEnvironment(t *testing.T) {
 // given, and one on a server of its own keeps the default.
 func TestLoadReadsTheConnectionCeilingFromTheEnvironment(t *testing.T) {
 	t.Setenv("AUTHWAY_APP_ENVIRONMENT", "development")
-	t.Setenv("AUTHWAY_ADMIN_PASSWORD", "x")
 
 	c, err := Load()
 	if err != nil {

@@ -92,9 +92,18 @@ cd apps/central/admin && npm run dev
 pnpm --dir samples/react-sdk-sample dev
 ```
 
-Open the console at http://localhost:3000 — its password is
-`AUTHWAY_ADMIN_PASSWORD` in `apps/central/api/.env`. Mail the API sends is at
-http://localhost:8025 (MailHog). Next, create the first user and register an
+People sign in to the console with an account of their own. Invite yourself with
+the admin key — the API prints one at each start in development, or set
+`AUTHWAY_ADMIN_API_KEY` in `apps/central/api/.env`:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/console/invitations \
+  -H "Authorization: Bearer $AUTHWAY_ADMIN_API_KEY" -H "Content-Type: application/json" \
+  -d '{"email":"you@example.com","role":"operator"}'
+```
+
+The link is in the mail at http://localhost:8025 (MailHog). Choose a password
+there, then open the console at http://localhost:3000. Next, create the first user and register an
 application: [docs/SETUP.md](./docs/SETUP.md#creating-the-first-user).
 
 The API and UIs deliberately run natively rather than in containers — see the

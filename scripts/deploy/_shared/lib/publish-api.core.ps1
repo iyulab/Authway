@@ -42,9 +42,9 @@ try {
     # (AUTHWAY_TOTP_ENCRYPTION_KEY 는 TOTP secret at-rest 암호화용 — 필수)
     # Google 자격증명은 기동을 막지 않지만, 비어 있으면 Google 로그인만 조용히
     # 실패하므로 여기서 함께 막는다.
-    # 아래 비밀로 넣는 값(데이터베이스·Redis 비밀번호, 관리자 비밀번호)도 비어 있으면
+    # 아래 비밀로 넣는 값(데이터베이스·Redis 비밀번호)도 비어 있으면
     # 비밀을 쓸 수 없으므로 함께 막는다.
-    Test-DeploySecrets -EnvVars $envVars -RequiredKeys @('ADMIN_API_KEY', 'AUTHWAY_TOTP_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AUTHWAY_ADMIN_PASSWORD', 'AUTHWAY_DATABASE_PASSWORD', 'AUTHWAY_REDIS_PASSWORD', 'AUTHWAY_HYDRA_TOKEN_HOOK_KEY', 'HYDRA_PUBLIC_INTERNAL_URL')
+    Test-DeploySecrets -EnvVars $envVars -RequiredKeys @('ADMIN_API_KEY', 'AUTHWAY_TOTP_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AUTHWAY_DATABASE_PASSWORD', 'AUTHWAY_REDIS_PASSWORD', 'AUTHWAY_HYDRA_TOKEN_HOOK_KEY', 'HYDRA_PUBLIC_INTERNAL_URL')
 
     Set-AzureSubscription -EnvVars $envVars
     $ReplicaArgs = @(Get-ReplicaCeilingArgs -EnvVars $envVars)
@@ -128,7 +128,6 @@ try {
     # only referenced here.
     $appSecrets = [ordered]@{
         'admin-api-key'         = $envVars['ADMIN_API_KEY']
-        'admin-password'        = $envVars['AUTHWAY_ADMIN_PASSWORD']
         'totp-encryption-key'   = $envVars['AUTHWAY_TOTP_ENCRYPTION_KEY']
         'database-password'     = $envVars['AUTHWAY_DATABASE_PASSWORD']
         'redis-password'        = $envVars['AUTHWAY_REDIS_PASSWORD']
@@ -218,7 +217,6 @@ try {
             "AUTHWAY_APP_BASE_URL=$($envVars['API_URL'])" `
             "AUTHWAY_APP_FRONTEND_URL=$($envVars['AUTH_UI_URL'])" `
             "AUTHWAY_APP_CONSOLE_URL=$ConsoleUrls" `
-            "AUTHWAY_ADMIN_PASSWORD=secretref:admin-password" `
             "AUTHWAY_DATABASE_HOST=$($envVars['AUTHWAY_DATABASE_HOST'])" `
             "AUTHWAY_DATABASE_PORT=$($envVars['AUTHWAY_DATABASE_PORT'])" `
             "AUTHWAY_DATABASE_NAME=$($envVars['AUTHWAY_DATABASE_NAME'])" `
@@ -259,6 +257,10 @@ try {
     # is in place: older images refuse to start without it. The rest are
     # settings the API no longer reads at all: JWT secrets from before tokens
     # came from the authorization server, and the retired Azure mail path.
+    #
+    # TODO: with the migration that drops admin_sessions, add
+    # AUTHWAY_ADMIN_PASSWORD here and admin-password to $staleSecrets. Until then
+    # the previous image can be put back, and it does not start without them.
     $staleEnv = @(
         'AUTHWAY_ADMIN_INTERNAL_API_KEY',
         'AUTHWAY_JWT_ACCESS_TOKEN_SECRET',

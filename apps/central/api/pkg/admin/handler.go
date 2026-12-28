@@ -24,10 +24,8 @@ func apiKeyHint(key string) string {
 }
 
 type Handler struct {
-	service      Service
 	logger       *zap.Logger
-	version      string
-	apiKey       string // Empty = dev mode (skip auth for admin console)
+	apiKey       string // Empty refuses every request
 	auditService audit.Service
 	// introspector and accounts admit console accounts' access tokens;
 	// nil until UseConsoleAccounts.
@@ -39,11 +37,9 @@ type Handler struct {
 // tolerates missing audit wiring so tests without the full DI graph still
 // compile. In prod, main.go passes the live audit.Service so every
 // authentication failure is captured.
-func NewHandler(service Service, logger *zap.Logger, version string, apiKey string, auditService audit.Service) *Handler {
+func NewHandler(logger *zap.Logger, apiKey string, auditService audit.Service) *Handler {
 	return &Handler{
-		service:      service,
 		logger:       logger,
-		version:      version,
 		apiKey:       apiKey,
 		auditService: auditService,
 	}
@@ -89,140 +85,11 @@ func (h *Handler) logAuthFailure(c *fiber.Ctx, reason string, errMsg string) {
 	}
 }
 
-// RegisterRoutes registers admin console routes
-func (h *Handler) RegisterRoutes(app *fiber.App) {
-	// Public routes (no auth required)
-	admin := app.Group("/admin")
-	admin.Post("/login", h.Login)
-	admin.Get("/info", h.Info)
-
-	// Protected routes (admin session required)
-	admin.Post("/logout", h.AdminAuthMiddleware(), h.Logout)
-	admin.Get("/validate", h.AdminAuthMiddleware(), h.Validate)
-}
-
-// Login authenticates admin and returns session token
-func (h *Handler) Login(c *fiber.Ctx) error {
-	var req LoginRequest
-	if err := c.BodyParser(&req); err != nil {
-		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "Invalid request body")
-	}
-
-	if req.Password == "" {
-		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "Password is required")
-	}
-
-	session, err := h.service.Authenticate(req.Password)
-	if err != nil {
-		return apierror.Refuse(c, fiber.StatusUnauthorized, "invalid_credentials", "Invalid password")
-	}
-
-	if h.auditService != nil {
-		h.auditService.LogAsync(&audit.AuditEntry{
-			TenantID:     uuid.Nil,
-			Action:       audit.ActionAdminLoginSuccess,
-			Severity:     audit.SeverityInfo,
-			ResourceType: "admin_session",
-			ResourceID:   session.ID.String(),
-			IPAddress:    c.IP(),
-			UserAgent:    c.Get("User-Agent"),
-			Success:      true,
-		})
-	}
-
-	return c.JSON(LoginResponse{
-		Token:     session.Token,
-		ExpiresAt: session.ExpiresAt,
-	})
-}
-
-// Logout terminates admin session
-func (h *Handler) Logout(c *fiber.Ctx) error {
-	token := h.extractToken(c)
-	if token == "" {
-		return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "No token provided")
-	}
-
-	if err := h.service.Logout(token); err != nil {
-		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to logout")
-	}
-
-	if h.auditService != nil {
-		h.auditService.LogAsync(&audit.AuditEntry{
-			TenantID:     uuid.Nil,
-			Action:       audit.ActionAdminLogout,
-			Severity:     audit.SeverityInfo,
-			ResourceType: "admin_session",
-			ResourceID:   apiKeyHint(token),
-			IPAddress:    c.IP(),
-			UserAgent:    c.Get("User-Agent"),
-			Success:      true,
-		})
-	}
-
-	return c.JSON(fiber.Map{
-		"message": "Logged out successfully",
-	})
-}
-
-// Validate checks if current session is valid
-func (h *Handler) Validate(c *fiber.Ctx) error {
-	return c.JSON(fiber.Map{
-		"valid": true,
-		"info": AdminInfo{
-			Authenticated: true,
-			Version:       h.version,
-		},
-	})
-}
-
-// Info returns admin console information (public)
-func (h *Handler) Info(c *fiber.Ctx) error {
-	return c.JSON(AdminInfo{
-		Authenticated: false,
-		Version:       h.version,
-	})
-}
-
-// AdminAuthMiddleware validates admin session token
-func (h *Handler) AdminAuthMiddleware() fiber.Handler {
-	return h.createAdminAuthHandler()
-}
-
-// GetAdminSessionAuth returns the admin session authentication middleware
-// for use by other route handlers that need admin session validation
-func (h *Handler) GetAdminSessionAuth() fiber.Handler {
-	return h.createAdminAuthHandler()
-}
-
-// createAdminAuthHandler creates the admin session validation handler
-func (h *Handler) createAdminAuthHandler() fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		token := h.extractToken(c)
-		if token == "" {
-			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "No authorization token provided")
-		}
-
-		valid, err := h.service.ValidateToken(token)
-		if err != nil {
-			h.logger.Error("Failed to validate admin token", zap.Error(err))
-			return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to validate session")
-		}
-
-		if !valid {
-			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid or expired session")
-		}
-
-		c.Locals("admin_authenticated", true)
-		return c.Next()
-	}
-}
-
 // GetAdminConsoleAuth returns a middleware for Admin Console API endpoints.
 //
 // Accepts EITHER:
-//   - an admin session token (issued by /admin/login) — used by the Admin
-//     Console UI, or
+//   - a console account's access token (consoleAccount) — a person at the
+//     console, or
 //   - the long-lived AUTHWAY_ADMIN_API_KEY — used by programmatic admin
 //     scripts (curl, CI, integrations).
 //
@@ -245,12 +112,10 @@ func (h *Handler) GetAdminConsoleAuth() fiber.Handler {
 			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "No authorization token provided")
 		}
 
-		ok, sessionErr := h.checkAdminAuth(c, token)
-		if sessionErr != nil {
-			h.logger.Error("Failed to validate admin token", zap.Error(sessionErr))
-			return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to validate session")
+		if h.isAdminKey(c, token) {
+			return c.Next()
 		}
-		if !ok && h.accounts != nil && h.introspector != nil {
+		if h.accounts != nil && h.introspector != nil {
 			resp, err := h.introspector.IntrospectToken(token)
 			if err != nil {
 				return h.refuseUnchecked(c, err)
@@ -262,50 +127,28 @@ func (h *Handler) GetAdminConsoleAuth() fiber.Handler {
 				return c.Next()
 			}
 		}
-		if !ok {
-			h.logger.Warn("AdminConsoleAuth: Token invalid or expired", zap.String("path", c.Path()))
-			h.logAuthFailure(c, "invalid_or_expired_session", "token rejected by session validator (also covers api_key mismatch)")
-			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid or expired session")
-		}
-		return c.Next()
+		h.logger.Warn("AdminConsoleAuth: Token invalid or expired", zap.String("path", c.Path()))
+		h.logAuthFailure(c, "invalid_or_expired_session", "token is neither the admin key nor a console account's")
+		return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid or expired session")
 	}
 }
 
-// checkAdminAuth attempts admin API-key or session-token auth for token,
-// WITHOUT writing any response — callers own the response for both the
-// failure and success case, so this can be composed into GetClientAuth's
-// three-way fallback as well as GetAdminConsoleAuth's two-way check. ok=true
-// means c.Locals was already populated (admin_authenticated, is_admin_console,
-// auth_method, actor_type, and tenant_id if present in the request) and it is
-// safe for the caller to call c.Next(). A non-nil error means the session
-// validator itself failed (infra error, not "invalid token") — callers must
-// surface that as 500, not 401.
-func (h *Handler) checkAdminAuth(c *fiber.Ctx, token string) (ok bool, err error) {
-	if subtle.ConstantTimeCompare([]byte(token), []byte(h.apiKey)) == 1 {
-		c.Locals("admin_authenticated", true)
-		c.Locals("is_admin_console", true)
-		c.Locals("auth_method", "api_key")
-		c.Locals("actor_type", "api_key")
-		c.Locals("actor_key_hint", apiKeyHint(h.apiKey))
-		h.setTenantIDLocal(c)
-		tenantscope.SetScope(c, tenantscope.All())
-		return true, nil
+// isAdminKey reports whether token is the deployment's admin key and, when it
+// is, records the caller as one that administers every tenant. It writes no
+// response: a caller that is not the key may still be a console account or a
+// service credential.
+func (h *Handler) isAdminKey(c *fiber.Ctx, token string) bool {
+	if subtle.ConstantTimeCompare([]byte(token), []byte(h.apiKey)) != 1 {
+		return false
 	}
-
-	valid, err := h.service.ValidateToken(token)
-	if err != nil {
-		return false, err
-	}
-	if !valid {
-		return false, nil
-	}
-	c.Locals("auth_method", "session")
-	c.Locals("actor_type", "admin_session")
-	h.setTenantIDLocal(c)
-	tenantscope.SetScope(c, tenantscope.All())
 	c.Locals("admin_authenticated", true)
 	c.Locals("is_admin_console", true)
-	return true, nil
+	c.Locals("auth_method", "api_key")
+	c.Locals("actor_type", "api_key")
+	c.Locals("actor_key_hint", apiKeyHint(h.apiKey))
+	h.setTenantIDLocal(c)
+	tenantscope.SetScope(c, tenantscope.All())
+	return true
 }
 
 func (h *Handler) setTenantIDLocal(c *fiber.Ctx) {
@@ -319,15 +162,14 @@ func (h *Handler) setTenantIDLocal(c *fiber.Ctx) {
 }
 
 // GetClientAuth returns middleware for routes that accept EITHER admin auth
-// (API key / session — see GetAdminConsoleAuth) OR a scoped service_client
+// (API key / console account — see GetAdminConsoleAuth) OR a scoped service_client
 // credential validated via Hydra token introspection. requiredScope gates
 // which scope a service_client's granted_scopes must include (e.g.
 // "admin.clients:write"); the admin-auth legs are exempt from this check —
 // an admin caller already has full access.
 //
-// Auth is attempted cheap-to-expensive: constant-time API-key compare,
-// then admin session lookup, then (only if both miss) a Hydra introspection
-// call — so the common admin-caller path costs nothing extra.
+// Auth is attempted cheap-to-expensive: constant-time API-key compare, then
+// (only if it misses) a Hydra introspection call.
 //
 // An agent's credential (dev-docs/agent-access.md) is let in only where
 // agentPermissions names one it has; the handler, or a middleware after this
@@ -347,10 +189,7 @@ func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Ser
 			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "No authorization token provided")
 		}
 
-		if ok, err := h.checkAdminAuth(c, token); err != nil {
-			h.logger.Error("Failed to validate admin token", zap.Error(err))
-			return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to validate session")
-		} else if ok {
+		if h.isAdminKey(c, token) {
 			return c.Next()
 		}
 
@@ -365,7 +204,7 @@ func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Ser
 			return c.Next()
 		}
 		if !introspectResp.Active || introspectResp.ClientID == "" || introspectResp.ClientID != introspectResp.Subject {
-			h.logAuthFailure(c, "invalid_credential", "token rejected by api key, admin session, console account, and service-client introspection")
+			h.logAuthFailure(c, "invalid_credential", "token rejected by api key, console account, and service-client introspection")
 			return apierror.Refuse(c, fiber.StatusUnauthorized, "unauthorized", "Invalid or expired session")
 		}
 

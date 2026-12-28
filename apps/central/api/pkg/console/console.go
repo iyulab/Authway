@@ -135,6 +135,85 @@ func (s *Service) SetSystemTenant(ctx context.Context, id uuid.UUID) (*tenant.Te
 	return &chosen, nil
 }
 
+// The system tenant EnsureSystemTenant makes.
+const (
+	systemTenantName = "Authway console"
+	systemTenantSlug = "console"
+)
+
+// EnsureSystemTenant returns the system tenant, making one where none has been
+// chosen: a tenant of its own, which people join by invitation. A tenant that
+// has its slug already, or had it when it was deleted, is somebody's and is not
+// taken over (ErrNoSystemTenant).
+func (s *Service) EnsureSystemTenant(ctx context.Context) (t *tenant.Tenant, created bool, err error) {
+	if t, err = s.SystemTenant(ctx); !errors.Is(err, ErrNoSystemTenant) {
+		return t, false, err
+	}
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Of two first calls at once one makes it, and the other finds it.
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext('authway.system_tenant'))`).Error; err != nil {
+			return err
+		}
+		in := NewService(tx)
+		if t, err = in.SystemTenant(ctx); !errors.Is(err, ErrNoSystemTenant) {
+			return err
+		}
+		var taken int64
+		if err := tx.Unscoped().Model(&tenant.Tenant{}).Where("slug = ?", systemTenantSlug).Count(&taken).Error; err != nil {
+			return err
+		}
+		if taken > 0 {
+			return ErrNoSystemTenant
+		}
+		created = true
+		t, err = tenant.NewService(tx).CreateTenant(tenant.CreateTenantRequest{
+			Name: systemTenantName, Slug: systemTenantSlug,
+			Description: "The accounts that administer Authway.",
+		})
+		if err != nil {
+			return err
+		}
+		t, err = in.SetSystemTenant(ctx, t.ID)
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return t, created, nil
+}
+
+// CheckGrant refuses a role that could not be given: one that does not fit the
+// tenant (ErrInvalidRole), or a tenant that is not there or is the system
+// tenant.
+func (s *Service) CheckGrant(ctx context.Context, tenantID *uuid.UUID, role string) error {
+	if !fits(tenantID, role) {
+		return ErrInvalidRole
+	}
+	if tenantID == nil {
+		return nil
+	}
+	var t tenant.Tenant
+	err := s.db.WithContext(ctx).Where("id = ?", *tenantID).Take(&t).Error
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return ErrUnknownTenant
+	case err != nil:
+		return err
+	case t.IsSystem:
+		return ErrSystemTenantMembership
+	}
+	return nil
+}
+
+// fits reports whether a membership may have the role: operator without a
+// tenant, owner or admin with one.
+func fits(tenantID *uuid.UUID, role string) bool {
+	if tenantID == nil {
+		return role == RoleOperator
+	}
+	return role == string(tenantscope.RoleOwner) || role == string(tenantscope.RoleAdmin)
+}
+
 // MembershipsOf returns the memberships of a console account.
 func (s *Service) MembershipsOf(ctx context.Context, userID uuid.UUID) ([]Membership, error) {
 	var ms []Membership
@@ -196,9 +275,7 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (*Membership, error) {
 // the operator role. An account holds one role per tenant; putting another
 // replaces it. created reports whether the membership is new.
 func (s *Service) Put(ctx context.Context, userID uuid.UUID, tenantID *uuid.UUID, role string) (m *Membership, created bool, err error) {
-	switch {
-	case tenantID == nil && role != RoleOperator,
-		tenantID != nil && role != string(tenantscope.RoleOwner) && role != string(tenantscope.RoleAdmin):
+	if !fits(tenantID, role) {
 		return nil, false, ErrInvalidRole
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

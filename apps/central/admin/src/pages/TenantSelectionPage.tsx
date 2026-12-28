@@ -33,7 +33,7 @@ const TenantSelectionPage: React.FC = () => {
 
   // An operator signed in with a console account reaches into a tenant only
   // through support access — an hour, with a reason the tenant's audit log
-  // records. The admin key and the admin password reach every tenant.
+  // records. The admin key reaches every tenant.
   const { data: me } = useQuery({
     queryKey: ['console-me'],
     queryFn: () => consoleApi.me().then((res) => res.data),
@@ -84,8 +84,9 @@ const TenantSelectionPage: React.FC = () => {
       setNewTenantName('')
       setNewTenantSlug('')
       setOpenSignup(false)
-      // Auto-select the newly created tenant
-      setSelectedTenant(response.data)
+      // On into the new tenant — for an operator's account that takes a reason.
+      if (operatorAccount) setEntering(response.data)
+      else setSelectedTenant(response.data)
       toast.success(t('create.created'))
     },
     onError: (error: unknown) => {

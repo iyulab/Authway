@@ -65,6 +65,13 @@ type Invitation struct {
 	// SignupRequestID is the sign-up request the invitation answers, when it
 	// answers one. The request may be gone.
 	SignupRequestID *uuid.UUID `json:"signup_request_id,omitempty" gorm:"column:signup_request_id;type:uuid"`
+
+	// ConsoleRole and ConsoleTenantID are the console membership accepting the
+	// invitation gives (ConsoleRole the type); nil gives none. ConsoleByKey
+	// says the admin key sent it, not an operator.
+	ConsoleRole     *string    `json:"console_role,omitempty" gorm:"column:console_role;size:16"`
+	ConsoleTenantID *uuid.UUID `json:"console_tenant_id,omitempty" gorm:"column:console_tenant_id;type:uuid"`
+	ConsoleByKey    bool       `json:"-" gorm:"column:console_by_key;not null"`
 }
 
 // allowedBy reports whether the tenant's settings still let the invitation in.

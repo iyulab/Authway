@@ -25,7 +25,7 @@ const CallbackPage: React.FC = () => {
       .then(({ token, expiresAt }) => {
         // A tenant picked in an earlier session may not be one this account administers.
         useTenantStore.getState().clearSelectedTenant()
-        login(token, expiresAt, 'account')
+        login(token, expiresAt)
         navigate('/', { replace: true })
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))

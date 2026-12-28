@@ -276,3 +276,54 @@ func TestSupportAccess(t *testing.T) {
 		}
 	}
 }
+
+// Where none has been chosen the system tenant is made once, however many ask
+// at the same moment, and a tenant somebody deleted does not come back as it.
+func TestEnsureSystemTenant(t *testing.T) {
+	db := setupPostgres(t)
+	w := fixture(t, db)
+	db.Exec(`UPDATE tenants SET is_system = false WHERE id = ?`, w.system)
+	var theirs int64
+	db.Raw(`SELECT count(*) FROM tenants WHERE slug = ?`, systemTenantSlug).Scan(&theirs)
+	if theirs > 0 {
+		t.Skip("this database has a tenant with the slug already")
+	}
+	remove := func() { db.Exec(`DELETE FROM tenants WHERE slug = ?`, systemTenantSlug) }
+	t.Cleanup(remove)
+
+	type result struct {
+		id      uuid.UUID
+		created bool
+		err     error
+	}
+	results := make(chan result, 4)
+	for range cap(results) {
+		go func() {
+			made, created, err := NewService(db).EnsureSystemTenant(context.Background())
+			if err != nil {
+				results <- result{err: err}
+				return
+			}
+			results <- result{made.ID, created, nil}
+		}()
+	}
+	ids, created := map[uuid.UUID]bool{}, 0
+	for range cap(results) {
+		r := <-results
+		if r.err != nil {
+			t.Fatalf("ensure: %v", r.err)
+		}
+		ids[r.id] = true
+		if r.created {
+			created++
+		}
+	}
+	if len(ids) != 1 || created != 1 {
+		t.Errorf("%d tenants, made %d times; want one, once", len(ids), created)
+	}
+
+	db.Exec(`UPDATE tenants SET is_system = false, deleted_at = now() WHERE slug = ?`, systemTenantSlug)
+	if _, _, err := NewService(db).EnsureSystemTenant(context.Background()); !errors.Is(err, ErrNoSystemTenant) {
+		t.Errorf("a deleted tenant was taken over: %v", err)
+	}
+}

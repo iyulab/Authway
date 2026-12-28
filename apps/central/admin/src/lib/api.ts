@@ -97,26 +97,6 @@ export function send<M extends Method, P extends PathsWith<M> & string>(
 export { serverRefusal, refusalMessage, refusalAt, apiErrorMessage } from '@/i18n/problem'
 export type { ServerRefusal } from '@/i18n/problem'
 
-
-
-export interface LoginRequest {
-  password: string
-}
-
-export interface LoginResponse {
-  token: string
-  expires_at: string
-}
-
-// Admin Auth API
-export const authApi = {
-  login: (data: LoginRequest) =>
-    api.post<LoginResponse>('/admin/login', data),
-
-  logout: () =>
-    api.post<{ message: string }>('/admin/logout'),
-}
-
 // Who the caller is (GET /api/v1/console/me), whichever way it came in: ConsoleMe, from the contract.
 
 export const consoleApi = {

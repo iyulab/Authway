@@ -1,5 +1,5 @@
 // Package tokenhash provides SHA-256 hashing and secure generation for
-// opaque bearer-style tokens (password reset, magic link, admin session,
+// opaque bearer-style tokens (password reset, magic link,
 // etc.) so that only the hash is persisted at rest — a database read never
 // yields a usable token.
 package tokenhash

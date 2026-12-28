@@ -7,7 +7,7 @@ import { useTenantStore } from '@/stores/tenant'
 
 // An operator signed in with a console account enters a tenant through
 // support access: it gives a reason, and the tenant's audit log records it.
-// The admin password enters any tenant as before.
+// The admin key enters any tenant.
 
 const answer = <T,>(data: T) => ({ data }) as never
 const tenant = { id: 't1', name: 'Acme', slug: 'acme', active: true } as never
@@ -64,8 +64,8 @@ describe('entering a tenant', () => {
     expect(start).not.toHaveBeenCalled()
   })
 
-  it('lets the admin password in without support access', async () => {
-    vi.spyOn(consoleApi, 'me').mockResolvedValue(answer(me({ actor_type: 'admin_session' })))
+  it('lets the admin key in without support access', async () => {
+    vi.spyOn(consoleApi, 'me').mockResolvedValue(answer(me({ actor_type: 'api_key' })))
     const list = vi.spyOn(supportAccessApi, 'list')
     const user = userEvent.setup()
     render(<TenantSelectionPage />)
@@ -75,6 +75,23 @@ describe('entering a tenant', () => {
     expect(useTenantStore.getState().selectedTenant).toMatchObject({ id: 't1' })
     expect(useTenantStore.getState().supportAccess).toBeNull()
     expect(list).not.toHaveBeenCalled()
+  })
+  it('asks an operator’s account for a reason to enter the tenant it just created', async () => {
+    vi.spyOn(consoleApi, 'me').mockResolvedValue(answer(me({})))
+    vi.spyOn(supportAccessApi, 'list').mockResolvedValue(answer({ support_access: [] }))
+    vi.spyOn(tenantsApi, 'create').mockResolvedValue(answer({ id: 't2', name: 'Fresh', slug: 'fresh', active: true }))
+    const user = userEvent.setup()
+    render(<TenantSelectionPage />)
+
+    await waitFor(() => expect(supportAccessApi.list).toHaveBeenCalled())
+    await user.click(await screen.findByRole('button', { name: /new tenant|create/i }))
+    const [name] = screen.getAllByRole('textbox')
+    await user.type(name, 'Fresh')
+    const submit = screen.getAllByRole('button', { name: /create/i }).at(-1)!
+    await user.click(submit)
+
+    expect(await screen.findByLabelText('Reason')).toBeInTheDocument()
+    expect(useTenantStore.getState().selectedTenant).toBeNull()
   })
 })
 
@@ -98,7 +115,7 @@ describe('turning a tenant off or on from the list', () => {
 
   it('turns an inactive tenant on at once', async () => {
     vi.spyOn(tenantsApi, 'list').mockResolvedValue(answer([{ ...(tenant as object), active: false }]))
-    vi.spyOn(consoleApi, 'me').mockResolvedValue(answer(me({ actor_type: 'admin_session' })))
+    vi.spyOn(consoleApi, 'me').mockResolvedValue(answer(me({ actor_type: 'api_key' })))
     const update = vi.spyOn(tenantsApi, 'update').mockResolvedValue(answer(tenant))
     const user = userEvent.setup()
     render(<TenantSelectionPage />)

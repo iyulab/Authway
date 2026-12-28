@@ -63,21 +63,21 @@ func TestEntryFromFiber_APIKeyFlow(t *testing.T) {
 	}
 }
 
-func TestEntryFromFiber_AdminSessionFlow(t *testing.T) {
+func TestEntryFromFiber_ConsoleAccountFlow(t *testing.T) {
 	app := fiber.New()
 	tenantID := uuid.New()
 
 	app.Get("/probe", func(c *fiber.Ctx) error {
-		c.Locals("actor_type", "admin_session")
-		c.Locals("auth_method", "session")
+		c.Locals("actor_type", "console_user")
+		c.Locals("auth_method", "console_token")
 
 		entry := EntryFromFiber(c, tenantID, ActionClientUpdated, "client", "cid")
 
-		if entry.ActorType != "admin_session" {
-			t.Errorf("ActorType = %q, want %q", entry.ActorType, "admin_session")
+		if entry.ActorType != "console_user" {
+			t.Errorf("ActorType = %q, want %q", entry.ActorType, "console_user")
 		}
 		if _, exists := entry.Details["actor_key_hint"]; exists {
-			t.Error("admin_session flow must not carry actor_key_hint")
+			t.Error("a console account must not carry actor_key_hint")
 		}
 		return c.SendStatus(fiber.StatusOK)
 	})

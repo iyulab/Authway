@@ -89,8 +89,15 @@ func (s *service) EnsureConsoleClient(systemTenantID uuid.UUID, consoleURLs ...s
 			origins = append(origins, origin)
 		}
 	}
+	// Where the person who accepts an invitation to administer goes next. A
+	// client's home page is https; a console in development has none.
+	home := ""
+	if len(consoleURLs) > 0 && strings.HasPrefix(consoleURLs[0], "https://") {
+		home = strings.TrimRight(consoleURLs[0], "/") + "/"
+	}
 	return s.ensureSystemClient(systemTenantID, &CreateClientRequest{
 		SystemKind:             SystemKindConsole,
+		ClientURI:              home,
 		Name:                   ConsoleClientName,
 		Description:            "Where console accounts administer Authway.",
 		RedirectURIs:           callbacks,
@@ -141,17 +148,19 @@ func (s *service) followConfiguration(c *Client, want *CreateClientRequest) (*Cl
 	if slices.Equal([]string(c.RedirectURIs), want.RedirectURIs) &&
 		slices.Equal([]string(c.PostLogoutRedirectURIs), want.PostLogoutRedirectURIs) &&
 		slices.Equal([]string(c.AllowedOrigins), want.AllowedOrigins) &&
-		slices.Equal([]string(c.Audience), nonNilList(want.Audience)) {
+		slices.Equal([]string(c.Audience), nonNilList(want.Audience)) &&
+		c.ClientURI == want.ClientURI {
 		return c, nil
 	}
 	c.RedirectURIs = want.RedirectURIs
 	c.PostLogoutRedirectURIs = want.PostLogoutRedirectURIs
 	c.AllowedOrigins = want.AllowedOrigins
 	c.Audience = nonNilList(want.Audience)
+	c.ClientURI = want.ClientURI
 	if _, err := s.hydraClient.UpdateOAuth2Client(c.ClientID, s.registration(c, "")); err != nil {
 		return nil, fmt.Errorf("failed to register the %s client's addresses anew: %w", c.SystemKind, err)
 	}
-	if err := s.db.Model(c).Select("redirect_uris", "post_logout_redirect_uris", "allowed_origins", "audience").Updates(c).Error; err != nil {
+	if err := s.db.Model(c).Select("redirect_uris", "post_logout_redirect_uris", "allowed_origins", "audience", "client_uri").Updates(c).Error; err != nil {
 		return nil, fmt.Errorf("failed to store the %s client's addresses: %w", c.SystemKind, err)
 	}
 	return c, nil

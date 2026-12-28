@@ -72,7 +72,7 @@ func FromRequest(c *fiber.Ctx) (uuid.UUID, error) {
 // message — the same answer as for an id that does not exist, so it learns
 // nothing about other tenants. A resource of a tenant outside the caller's
 // scope gets the same answer. A request that names no tenant is otherwise
-// admitted: the admin key and the console session reach every tenant.
+// admitted: the admin key reaches every tenant.
 func Admit(c *fiber.Ctx, owner uuid.UUID, notFound string) error {
 	if s, set := ScopeOf(c); set && !s.Covers(owner) {
 		return s.outside(notFound)

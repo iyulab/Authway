@@ -46,11 +46,6 @@ var outsideContract = map[string]string{
 	"POST /oauth2/sessions/logout": "end_session_endpoint of the issuer (browser, form)",
 	// Called by the authorization server alone, with the hook key.
 	"POST /internal/token-hook": "authorization server's token hook",
-	// The console's own session, signed in with the shared admin password.
-	"POST /admin/login":   "console session",
-	"POST /admin/logout":  "console session",
-	"GET /admin/validate": "console session",
-	"GET /admin/info":     "console session",
 }
 
 // In the contract for an implementation that offers it, and not served here,

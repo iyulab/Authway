@@ -1,15 +1,14 @@
 # Console accounts
 
-The administration API takes three kinds of credential:
+The administration API takes two kinds of credential:
 
 | Credential | Administers |
 |---|---|
 | The deployment's admin key (`AUTHWAY_ADMIN_API_KEY`) | every tenant |
-| An admin console session (`POST /admin/login`, the shared admin password) | every tenant |
 | A **console account's** access token | what its memberships say |
 
 A tenant's service credential (see [Service clients](service-clients.md)) is a
-fourth, for the few routes that take one, and administers its own tenant.
+third, for the few routes that take one, and administers its own tenant.
 
 ## What a console account is
 
@@ -109,20 +108,13 @@ POST /api/v1/console/support-access
   entered, when and why.
 - `GET /api/v1/console/support-access` lists the caller's open entries;
   `DELETE /api/v1/console/support-access/{id}` ends one.
-- Only an operator's console account opens it. The admin key and the console
-  session reach every tenant without it, and get
-  `403 console_account_required`.
+- Signing out of the console ends what the account holds open.
+- Only an operator's console account opens it. The admin key reaches every
+  tenant without it, and gets `403 console_account_required`.
 
 ## Setting it up
 
-With the admin key:
-
-1. Create the tenant for console accounts (`POST /api/v1/tenants`) and choose
-   it: `PUT /api/v1/console/system-tenant` with `{ "tenant_id": "…" }`. It can
-   be replaced only while no account of it holds a membership
-   (`409 system_tenant_in_use`), and it cannot be turned off or deleted
-   (`409 system_tenant`).
-2. Give the deployment the console's address, `AUTHWAY_APP_CONSOLE_URL`
+1. Give the deployment the console's address, `AUTHWAY_APP_CONSOLE_URL`
    (for example `https://admin.example.com`, or `https://auth.example.com/console`
    where the console is served under a path). It takes several, separated by
    commas, when the console is served at more than one address: a sign-in
@@ -136,12 +128,35 @@ With the admin key:
    access tokens for the audience `urn:authway:console`, no refresh token —
    and keeps its addresses at the configured ones. Like the account screen's
    client it cannot be changed or deleted through the administration API
-   (`409 system_client`). Without the address, `GET /api/v1/console/entry`
-   answers `404 console_sign_in_unavailable` and the console signs in with the
-   admin password only.
-3. Invite the people who administer (`POST /api/v1/invitations` with the
-   system tenant in `X-Tenant-ID`), and once they have accounts give each a
-   membership.
+   (`409 system_client`). Without the address nobody signs in to a console.
+2. Invite the first operator, with the admin key:
+
+   ```
+   POST /api/v1/console/invitations
+   { "email": "you@example.com", "role": "operator" }
+   ```
+
+   The first call makes the system tenant ("Authway console", slug `console`)
+   where none was chosen; to have another, choose it before with
+   `PUT /api/v1/console/system-tenant` and `{ "tenant_id": "…" }`. The system
+   tenant can be replaced only while no account of it holds a membership
+   (`409 system_tenant_in_use`), and it cannot be turned off or deleted
+   (`409 system_tenant`).
+3. Everyone else the same way, by the admin key or an operator: with `owner` or
+   `admin` and a `tenant_id`, whoever is invited administers that tenant.
+
+Accepting the invitation — with a password, a provider or a sign-in link —
+makes the account and gives it the role. An address that has an account already
+is given the role at once (`200` with the membership), if the account is a
+person's, in force, and has proved the address (`409 account_not_eligible`
+otherwise). Asking again replaces an invitation that is still open, so ask again
+when a mail did not arrive. An invitation an operator sent gives no role once
+that operator is suspended or an operator no more; the account it made then
+administers nothing until it is given one.
+
+When no operator can sign in, the admin key is the way back in: invite again,
+another address if need be. The system tenant's own rule about who may be
+invited (`invite_scope`) applies to these invitations too.
 
 Changes to memberships and the system tenant are recorded in the audit log
 (`console.membership_set`, `console.membership_removed`,

@@ -54,7 +54,6 @@ func stagingConfig() *Config {
 	c.App.Environment = "staging"
 	c.App.BaseURL = "https://authway-api-stg.example.azurecontainerapps.io"
 	c.App.FrontendURL = "https://authway-auth-ui-stg.pages.dev"
-	c.Admin.Password = "a-strong-staging-password"
 	c.Admin.APIKey = "staging-admin-key"
 	c.Hydra.TokenHookKeys = []string{"staging-token-hook-key"}
 	c.Security.TOTPEncryptionKey = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
@@ -102,31 +101,6 @@ func TestValidateRejectsStagingMissingTOTPKey(t *testing.T) {
 
 	if err := c.Validate(); err == nil {
 		t.Fatal("staging must fail closed on a missing TOTP encryption key, not just production")
-	}
-}
-
-func TestValidateRejectsStagingWeakAdminPassword(t *testing.T) {
-	c := stagingConfig()
-	c.Admin.Password = "admin123"
-
-	if err := c.Validate(); err == nil {
-		t.Fatal("staging must reject the well-known weak admin password, not just production")
-	}
-}
-
-func TestValidateRejectsShortOrExampleAdminPasswords(t *testing.T) {
-	// The .env.example value, and one character short of the least length.
-	for _, p := range []string{"", "authway0", "fifteen-chars-x"} {
-		c := stagingConfig()
-		c.Admin.Password = p
-		if err := c.Validate(); err == nil {
-			t.Errorf("staging accepted the admin password %q", p)
-		}
-	}
-	c := stagingConfig()
-	c.Admin.Password = "sixteen-chars-ok"
-	if err := c.Validate(); err != nil {
-		t.Errorf("a 16-character admin password must be accepted: %v", err)
 	}
 }
 

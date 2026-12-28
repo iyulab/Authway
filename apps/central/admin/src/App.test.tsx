@@ -9,7 +9,7 @@ import { inLanguage } from '@/test/language'
 inLanguage('ko')
 
 beforeEach(() => {
-  useAuthStore.setState({ token: null, expiresAt: null, method: null, signingOut: false })
+  useAuthStore.setState({ token: null, expiresAt: null, signingOut: false })
 })
 
 describe('App while signing out', () => {

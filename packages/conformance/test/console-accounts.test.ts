@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.js'
 import { adminOperations, conform } from '../src/contract.js'
 import { randomToken } from '../src/pkce.js'
+import { waitForLink } from '../src/mail.js'
 import { Provider, REDIRECT_URI, type TestClient, type TestUser } from '../src/provider.js'
 
 const CONSOLE_AUDIENCE = 'urn:authway:console'
@@ -218,6 +219,62 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('console accounts: a s
     await conform('DELETE', '/api/v1/clients/{id}', removed.clone())
     expect(removed.status).toBe(409)
     expect(await code(removed)).toBe('system_client')
+  })
+
+  // One call from an address to somebody who administers: nothing is left to do
+  // after the invitation is accepted.
+  it('invites somebody to administer, who has the role on accepting', async (ctx) => {
+    if (!config.consoleUrl) return ctx.skip()
+    const invite = async (body: Record<string, string>, as = asOperatorKey) => {
+      const res = await as('/api/v1/console/invitations', { method: 'POST', body: JSON.stringify(body) })
+      await conform('POST', '/api/v1/console/invitations', res.clone())
+      return res
+    }
+    const email = `conformance-operator-${randomToken(6)}@example.test`.toLowerCase()
+    const sent = await invite({ email, role: 'admin', tenant_id: administered })
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    expect(((await sent.json()) as { invitation: object }).invitation).toMatchObject({ console_role: 'admin', console_tenant_id: administered })
+    const link = await waitForLink(config.mailApi, email, '/invitation/accept')
+    const password = `Cf-${randomToken(12)}`
+    const accepted = await system.acceptInvitation(link.searchParams.get('token')!, password)
+    expect(accepted.status, await accepted.clone().text()).toBe(200)
+    const id = ((await accepted.json()) as { user: { id: string } }).user.id
+    try {
+      const entry = (await (await fetch(`${config.api}/api/v1/console/entry`)).json()) as { client_id: string; redirect_uri: string; scope: string }
+      const signedIn = await system.login({ id: '', clientId: entry.client_id, redirectUri: entry.redirect_uri }, { email, password }, { scopes: entry.scope.split(' ') })
+      if (signedIn.kind !== 'code') throw new Error(`console sign-in stopped at ${signedIn.kind}`)
+      const me = await asAccount(signedIn.tokens.access_token, '/api/v1/console/me')
+      expect(await me.json()).toMatchObject({ operator: false, memberships: [{ tenant_id: administered, role: 'admin' }] })
+
+      // Who administers one tenant invites nobody to administer.
+      const byAdmin = await invite({ email: `x-${email}`, role: 'admin', tenant_id: administered }, (path, init) => asAccount(signedIn.tokens.access_token, path, init))
+      expect(byAdmin.status).toBe(403)
+
+      // An account that is there is given the role at once.
+      const held = (await (await asOperatorKey(`/api/v1/console/memberships?tenant_id=${administered}`)).json()) as { memberships: { id: string; user_id: string }[] }
+      const theirs = held.memberships.find((m) => m.user_id === id)!
+      expect((await asOperatorKey(`/api/v1/console/memberships/${theirs.id}`, { method: 'DELETE' })).ok).toBe(true)
+      for (const role of ['admin', 'owner']) {
+        const again = await invite({ email, role, tenant_id: administered })
+        expect(again.status, await again.clone().text()).toBe(200)
+        expect(((await again.json()) as { membership: object }).membership).toMatchObject({ user_id: id, role })
+      }
+
+      const wrong = await invite({ email, role: 'operator', tenant_id: administered })
+      expect(wrong.status).toBe(400)
+      expect(((await wrong.json()) as { field?: string }).field).toBe('role')
+
+      // An ordinary invitation cannot carry a role, however its body is written.
+      const plain = `conformance-plain-${randomToken(6)}@example.test`.toLowerCase()
+      const headers = { Authorization: `Bearer ${config.adminKey}`, 'X-Tenant-ID': systemTenant, 'Content-Type': 'application/x-www-form-urlencoded' }
+      await fetch(`${config.api}/api/v1/invitations`, { method: 'POST', headers, body: `email=${plain}&Email=${plain}&ConsoleRole=operator&console_role=operator` })
+      const listed = (await (await system.admin('/api/v1/invitations?limit=100')).json()) as { invitations: { id: string; email: string; console_role?: string }[] }
+      const made = listed.invitations.find((i) => i.email === plain)
+      expect(made?.console_role).toBeUndefined()
+      if (made) await system.admin(`/api/v1/invitations/${made.id}`, { method: 'DELETE' })
+    } finally {
+      await system.deleteUser(id)
+    }
   })
 
   it('returns a console sign-in to the address it began at', async (ctx) => {

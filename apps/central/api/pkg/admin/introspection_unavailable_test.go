@@ -24,7 +24,7 @@ func TestATokenThatCouldNotBeCheckedIsNotRefused(t *testing.T) {
 
 	for name, url := range map[string]string{"answers 5xx": down.URL, "does not answer": gone.URL} {
 		engine := hydra.NewClient(url)
-		h := newTestHandler("api-key-xyz", &stubService{})
+		h := newTestHandler("api-key-xyz")
 		h.UseConsoleAccounts(engine, fakeAccounts{system: uuid.New()})
 		for leg, mw := range map[string]fiber.Handler{
 			"console":         h.GetAdminConsoleAuth(),

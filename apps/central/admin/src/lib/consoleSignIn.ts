@@ -14,17 +14,18 @@ export interface ConsoleEntry {
 const ENTRY_KEY = 'authway.console.entry'
 
 /**
- * The console's sign-in client, or null when the deployment offers none (no
- * console address or no system tenant configured) — the console then signs
- * in with the admin password only.
+ * The console's sign-in client; 'unset' when the deployment has none yet (no
+ * console address, or nobody was invited to administer it), 'unreachable'
+ * when it could not say.
  */
-export async function fetchConsoleEntry(fetcher: typeof fetch = fetch): Promise<ConsoleEntry | null> {
+export async function fetchConsoleEntry(fetcher: typeof fetch = fetch): Promise<ConsoleEntry | 'unset' | 'unreachable'> {
   try {
     const res = await fetcher(`${getConfig().apiUrl}/api/v1/console/entry`)
-    if (!res.ok) return null
+    if (res.status === 404) return 'unset'
+    if (!res.ok) return 'unreachable'
     return (await res.json()) as ConsoleEntry
   } catch {
-    return null
+    return 'unreachable'
   }
 }
 
@@ -56,7 +57,7 @@ export async function signInWithAccount(entry: ConsoleEntry): Promise<void> {
 /** The console account's token, from the sign-in the browser came back from. */
 export interface SignedIn {
   token: string
-  /** ISO time, as the admin session's expiry is kept. */
+  /** ISO time. */
   expiresAt: string
 }
 

@@ -358,6 +358,16 @@ jobs:
           echo "::add-mask::$key"
           echo "ADMIN_KEY=$key" >> "$GITHUB_ENV"
 
+      # What the installation guide has its administrator do; twice, as when the
+      # first mail does not arrive.
+      - name: Invite the first operator
+        working-directory: ${{ runner.temp }}/bundle
+        run: |
+          set -euo pipefail
+          sh first-operator.sh operator@example.com | tee /dev/stderr | grep -q 'is invited'
+          sh first-operator.sh operator@example.com | grep -q 'is invited'
+          curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve auth.localtest.me:8443:127.0.0.1 https://auth.localtest.me:8443/api/v1/console/entry
+
       - name: Run sign-in scenarios against the installation
         env:
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/root.crt

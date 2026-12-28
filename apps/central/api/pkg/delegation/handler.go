@@ -13,7 +13,7 @@ import (
 )
 
 // Handler serves delegations to an administrator (a tenant's, by the admin
-// key or the console session) and to the user who granted them (with their
+// key or a console account) and to the user who granted them (with their
 // own access token).
 type Handler struct {
 	service  Service

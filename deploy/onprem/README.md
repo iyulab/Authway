@@ -59,9 +59,15 @@ The first start takes a minute: the API applies its database migrations.
 
 ## First steps
 
-- The console is at `https://<AUTHWAY_DOMAIN>/console/`. Sign in with the
-  administrator password from `.env` (`AUTHWAY_ADMIN_PASSWORD`); scripts use
-  `AUTHWAY_ADMIN_API_KEY` as a bearer token on `/api/v1/…`.
+- `sh first-operator.sh you@example.com` invites the first person to administer
+  the installation. The link in the mail makes their account; then they sign in
+  to the console at `https://<AUTHWAY_DOMAIN>/console/`. Run it again if the
+  mail did not arrive, or for another person. An operator enters a tenant for an
+  hour at a time and says why; who looks after one tenant from day to day is
+  better its `owner` ([console accounts](../../docs/api/console-accounts.md)).
+- Scripts use `AUTHWAY_ADMIN_API_KEY` as a bearer token on `/api/v1/…`. Keep it
+  safe: with it anyone can be made an operator, and it is the way back in when
+  no operator can sign in.
 - Create a tenant and register each application as a client — the steps are
   in [docs/api/client-management.md](../../docs/api/client-management.md).
   Applications read everything else from
@@ -70,7 +76,10 @@ The first start takes a minute: the API applies its database migrations.
 ## Upgrade and back up
 
 - **Upgrade**: load (or pull) the new images and `docker compose up -d`.
-  Migrations run on start and only move forward — back up first.
+  Migrations run on start and only move forward — back up first. An
+  installation whose console was signed in to with `AUTHWAY_ADMIN_PASSWORD`
+  takes the new `docker-compose.yml` and `first-operator.sh` too, and invites
+  its first operator; the password is no longer read.
 - **Back up** the database and `.env` together — stored second factors and
   provider credentials are encrypted with keys in `.env`:
   `docker compose exec postgres pg_dump -U authway authway > authway.sql`

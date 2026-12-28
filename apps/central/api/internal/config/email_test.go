@@ -70,7 +70,6 @@ func TestValidateRejectsAnUnknownSMTPSecurity(t *testing.T) {
 // silently ignored — as the SMTP username and password were.
 func TestLoadReadsTheSMTPSettingsFromTheEnvironment(t *testing.T) {
 	t.Setenv("AUTHWAY_APP_ENVIRONMENT", "development")
-	t.Setenv("AUTHWAY_ADMIN_PASSWORD", "x")
 	t.Setenv("AUTHWAY_EMAIL_SMTP_HOST", "smtp.example.com")
 	t.Setenv("AUTHWAY_EMAIL_SMTP_PORT", "465")
 	t.Setenv("AUTHWAY_EMAIL_SMTP_USER", "mailer")

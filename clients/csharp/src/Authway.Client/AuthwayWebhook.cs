@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Authway.Client;
 
 /// <summary>What an event is about, or who caused it.</summary>
-/// <param name="Type">For a resource, <c>user</c> or <c>client</c>; for an actor, <c>user</c>, <c>api_key</c>, <c>admin_session</c>, <c>service_client</c> or <c>system</c>.</param>
+/// <param name="Type">For a resource, <c>user</c> or <c>client</c>; for an actor, <c>user</c>, <c>api_key</c>, <c>console_user</c>, <c>service_client</c> or <c>system</c>.</param>
 /// <param name="Id">The id the administration API uses for it (for a user, also the <c>sub</c> of their tokens); null for an actor without one.</param>
 public sealed record WebhookEventRef(string Type, string? Id);
 

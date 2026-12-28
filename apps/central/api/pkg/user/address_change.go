@@ -171,6 +171,8 @@ func (a *Addresses) Move(admitted *User, to, locale string, mayChoose bool) (*Mo
 		} else if holder != uuid.Nil {
 			return ErrAddressTaken
 		}
+		// A console role an invitation carried is not given this way: the
+		// account was somebody's before it had the address.
 		for _, closed := range []struct {
 			what string
 			with []any

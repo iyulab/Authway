@@ -130,11 +130,6 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		}
 	}
 
-	// Initialize Admin Service (Handler is constructed later, once the audit
-	// service is available — admin auth failures must be recorded, so the
-	// Handler depends on newFeatureServices.AuditService).
-	adminService := admin.NewService(db, zapLogger, cfg.Admin.Password)
-
 	// Initialize Redis
 	// Sign-in state: in Redis, which every instance shares, or — for a
 	// deployment of one instance — in this process.
@@ -363,7 +358,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Admin handler depends on audit.Service so auth failures surface in
 	// audit_logs (see pkg/admin/handler.go logAuthFailure).
-	adminHandler := admin.NewHandler(adminService, zapLogger, cfg.App.Version, cfg.Admin.APIKey, newFeatureServices.AuditService)
+	adminHandler := admin.NewHandler(zapLogger, cfg.Admin.APIKey, newFeatureServices.AuditService)
 
 	// Initialize MFA Service — constructed before authHandler because Login()
 	// now needs it to gate acceptance on TOTPEnabled.
@@ -707,8 +702,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Post("/logout", jwtAuth, authHandler.Logout)
 
 	// Admin auth — accepts EITHER the long-lived AUTHWAY_ADMIN_API_KEY (for
-	// programmatic callers like CI/curl) or an admin session token issued by
-	// /admin/login (used by the Admin Console UI). Fail-closed on missing key.
+	// programmatic callers like CI/curl) or a console account's access token.
+	// Fail-closed on missing key.
 	adminAuth := adminHandler.GetAdminConsoleAuth()
 
 	// Accepts either full admin auth or a scoped service_client credential —
@@ -914,7 +909,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Console accounts: users of the system tenant whose memberships say what
 	// they administer. The admin middleware takes their access tokens beside
-	// the admin key and the console session.
+	// the admin key.
 	consoleService := console.NewService(db)
 	adminHandler.UseConsoleAccounts(hydraClient, consoleService)
 	// Public: which client the console signs console accounts in with.
@@ -922,16 +917,15 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Get("/console/entry", handler.NewConsoleEntryHandler(clientService, consoleService, cfg.App.ConsoleURLs(), zapLogger).Get)
 	consoleHandler := console.NewHandler(consoleService, newFeatureServices.AuditService, zapLogger)
 	consoleHandler.RegisterRoutes(v1, adminAuth)
-
-	// Admin Console routes
-	adminHandler.RegisterRoutes(app)
+	v1.Post("/console/invitations", adminAuth, tenantscope.RequirePlatform(), ratelimitmw.InvitationSendRateLimit(signInState, cfg.Limits.InvitationsPerHour),
+		handler.NewConsoleInvitationHandler(clientService, consoleService, userService, consoleHandler, newFeatureServices.InvitationHandler, cfg.App.ConsoleURLs(), zapLogger).Invite)
 
 	// ======================================
 	// Register New Feature Services routes (Phase 1.7)
 	// Services were constructed earlier so audit.Service could be injected
 	// into ClientHandler; route registration waits for jwtAuth/adminAuth.
 	// ======================================
-	// adminAuth (declared above) already accepts session tokens and the API key.
+	// adminAuth (declared above) accepts console accounts and the API key.
 	invitationSendLimit := ratelimitmw.InvitationSendRateLimit(signInState, cfg.Limits.InvitationsPerHour)
 	peopleHandler.RegisterRoutes(v1, jwtAuth, invitationSendLimit)
 	newFeatureServices.RegisterRoutes(v1, jwtAuth, adminAuth,
@@ -973,15 +967,12 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 			}
 		}()
 
-		// Cleanup expired admin sessions, and the verification and reset links
+		// Cleanup the verification and reset links
 		// that can no longer be used, periodically
 		go func() {
 			ticker := time.NewTicker(1 * time.Hour)
 			defer ticker.Stop()
 			for range ticker.C {
-				if err := adminService.CleanupExpiredSessions(); err != nil {
-					zapLogger.Error("Failed to cleanup expired admin sessions", zap.Error(err))
-				}
 				if err := emailRepo.CleanupExpiredTokens(); err != nil {
 					zapLogger.Error("Failed to cleanup expired email links", zap.Error(err))
 				}

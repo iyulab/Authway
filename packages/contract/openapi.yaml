@@ -29,8 +29,8 @@ tags:
     description: Called by an application about itself and its people, authenticated as its confidential client.
   - name: admin
     description: |
-      Administration, authenticated with the deployment's admin key (or an
-      admin session) as a bearer token. Tenant-scoped calls name the tenant
+      Administration, authenticated with the deployment's admin key (or a
+      console account's token) as a bearer token. Tenant-scoped calls name the tenant
       in X-Tenant-ID. A missing or rejected credential answers 401 with
       code unauthorized; a token that could not be checked just now answers
       503 with code temporarily_unavailable — keep it and try again. This
@@ -5104,8 +5104,8 @@ paths:
         console account. A provider registers it the first time the console
         asks. Public: everything in the answer is what a browser sees anyway.
         404 console_sign_in_unavailable while the provider names no console
-        address or has no system tenant; the console then signs in with the
-        admin password only. Where the console is served at several addresses,
+        address or has no system tenant: nobody can sign in to the console yet
+        (inviteToConsole makes the first operator). Where the console is served at several addresses,
         `redirect_uri` is the one on the origin of the page that asks.
       security: []
       responses:
@@ -5139,10 +5139,9 @@ paths:
       summary: Who the caller is and what it administers
       description: |
         For a console account, its memberships: what the console offers to
-        pick from. operator is true for the admin key, a console session and
-        an operator's account — which reaches into a tenant through support
-        access (startSupportAccess). The admin key and a console session
-        have no memberships.
+        pick from. operator is true for the admin key and an operator's
+        account — which reaches into a tenant through support access
+        (startSupportAccess). The admin key has no memberships.
       security: [{ adminKey: [] }]
       responses:
         '200':
@@ -5153,7 +5152,7 @@ paths:
                 type: object
                 required: [actor_type, operator, memberships]
                 properties:
-                  actor_type: { type: string, enum: [api_key, admin_session, console_user] }
+                  actor_type: { type: string, enum: [api_key, console_user] }
                   operator: { type: boolean }
                   user_id: { type: string, format: uuid }
                   memberships:
@@ -5217,6 +5216,72 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/v1/console/invitations:
+    post:
+      tags: [admin]
+      operationId: inviteToConsole
+      summary: Invite somebody to administer
+      description: |
+        Operators only, the admin key among them: how a deployment gets its
+        first operator, and every further one. An address without an account of
+        the system tenant is mailed an invitation, and accepting it — with a
+        password, a provider or a sign-in link — makes the account and gives it
+        the role (201). An account that is there is given the role at once
+        (200); one that is suspended, operated by a program or has not proved
+        its address is refused (409 account_not_eligible). An open invitation
+        of the address is replaced.
+
+        A provider without a system tenant makes one. When another tenant has,
+        or had, the slug it takes, `console`, choose one first (409 no_system_tenant,
+        putConsoleSystemTenant). Without a console address nobody could sign in
+        (409 console_sign_in_unavailable).
+
+        The role is not given when, by the time the invitation is accepted, the
+        operator who sent it is not one any more, or the tenant is gone.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [operator, owner, admin] }
+                tenant_id:
+                  description: The tenant to administer; absent for the operator role.
+                  type: string
+                  format: uuid
+                message: { type: string, maxLength: 1000, description: "The inviter's own words, shown in the mail." }
+                locale: { type: string, description: The language of the mail, as for createInvitation. }
+      responses:
+        '200':
+          description: The address had an account, which has the role now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [membership]
+                properties:
+                  membership: { $ref: '#/components/schemas/ConsoleMembership' }
+        '201':
+          description: Invited by mail; accepting it gives the role
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitation]
+                properties:
+                  invitation: { $ref: '#/components/schemas/AdminInvitation' }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/v1/console/memberships:
     get:
       tags: [admin]
@@ -5343,8 +5408,8 @@ paths:
         carries a reason; starting it again opens a new entry. Its start, its
         end and what the operator changes meanwhile (`support_access_id`) go
         into the tenant's audit log. Only an operator opens it
-        (`403 insufficient_scope`); the admin key and the console session,
-        which reach every tenant, do not (`403 console_account_required`).
+        (`403 insufficient_scope`); the admin key,
+        which reaches every tenant, does not (`403 console_account_required`).
       security: [{ adminKey: [] }]
       requestBody:
         required: true
@@ -6119,7 +6184,7 @@ paths:
         may then be given a sign-in ticket
         (POST /api/v1/users/{id}/sign-in-tickets), and the person enrolls a new
         passkey from that session. Because of that it takes the admin key or
-        an administrator's console session — no service credential. Recorded in the audit log as
+        a console account — no service credential. Recorded in the audit log as
         `user.passkey_revoked`, and the account is told as when it removes one
         itself. The account's sessions end first — whoever holds the lost
         device may be signed in with it; when they cannot be ended nothing is
@@ -6145,7 +6210,7 @@ paths:
         recovery code. No proof of the factor is asked, so establishing who is
         asking is the administrator's. The account then signs in with its first
         factor alone until the person sets up another authenticator. It takes
-        the admin key or an administrator's console session — no service
+        the admin key or a console account — no service
         credential. A sign-in waiting for a code starts over. Recorded in the
         audit log as `user.mfa_reset`, sent as the event `user.mfa_disabled`, and the
         account is told as when it turns the factor off itself. The account's
@@ -6197,7 +6262,7 @@ paths:
       summary: An account's address, the one proposed for it and those held for it
       description: |
         Offered when `capabilities.email_change` is true, as everything here. It
-        takes the admin key or an administrator's console session, no service
+        takes the admin key or a console account, no service
         credential.
       security: [{ adminKey: [] }]
       responses:
@@ -6555,7 +6620,7 @@ components:
       type: http
       scheme: bearer
       description: |
-        The deployment's admin API key, an admin console session token, or a
+        The deployment's admin API key, or a
         console account's access token. A console account is a user of the
         system tenant (see /api/v1/console/system-tenant); its token carries
         the audience `urn:authway:console`, and its memberships decide what it
@@ -7555,12 +7620,14 @@ components:
         email: { type: string }
         status: { type: string, enum: [pending, accepted, expired, revoked] }
         message: { type: string }
-        inviter_id: { type: ['null', string], description: "null when issued with the admin key or a console session; a console account that invites is named." }
+        inviter_id: { type: ['null', string], description: "null when issued with the admin key; a console account that invites is named." }
         inviter_name: { type: string }
         tenant_name: { type: string }
         accepted_at: { type: ['null', string] }
         accepted_by: { type: ['null', string] }
         signup_request_id: { type: string, description: The sign-up request it answers. Left out for an invitation nobody asked for. }
+        console_role: { type: string, enum: [operator, owner, admin], description: The console role accepting it gives (inviteToConsole). Left out for one that gives none. }
+        console_tenant_id: { type: string, format: uuid, description: The tenant an owner or admin is to administer. }
         client:
           $ref: '#/components/schemas/InvitationApp'
         expires_at: { type: string }
@@ -7973,7 +8040,7 @@ components:
           type: string
           description: |
             For a resource, user, client, group, application or signup_request. For an actor, the audit log's
-            actor_type: user, api_key, admin_session, service_client, client or system.
+            actor_type: user, api_key, console_user, service_client, client or system.
         id: { type: string }
 
     WebhookDelivery:

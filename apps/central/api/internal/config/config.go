@@ -111,8 +111,8 @@ type AppConfig struct {
 	// https://admin.example.com or https://auth.example.com/console). Console
 	// accounts sign in to it through the console's client in the system
 	// tenant, whose redirect is <ConsoleURL>/callback. Several addresses are
-	// separated by commas; a page signs in back to its own. Empty: the console
-	// signs in only with the admin password.
+	// separated by commas; a page signs in back to its own. Empty: nobody signs
+	// in to a console (development has DevelopmentConsoleURL).
 	ConsoleURL string `mapstructure:"console_url"`
 }
 
@@ -209,6 +209,10 @@ type HydraConfig struct {
 	TokenHookKeys []string `mapstructure:"-"`
 }
 
+// DevelopmentConsoleURL is where the console runs in local development, as its
+// development server serves it.
+const DevelopmentConsoleURL = "http://localhost:3000"
+
 // DevelopmentTokenHookKey is the token hook key of local development: the
 // value docker-compose.yml gives the local authorization server.
 const DevelopmentTokenHookKey = "local-development-token-hook-key"
@@ -279,8 +283,7 @@ type TenantConfig struct {
 }
 
 type AdminConfig struct {
-	APIKey   string `mapstructure:"api_key"`
-	Password string `mapstructure:"password"`
+	APIKey string `mapstructure:"api_key"`
 }
 
 type SecurityConfig struct {
@@ -463,9 +466,6 @@ func Load() (*Config, error) {
 	}
 
 	// Manual override for Admin config
-	if adminPassword := os.Getenv("AUTHWAY_ADMIN_PASSWORD"); adminPassword != "" {
-		config.Admin.Password = adminPassword
-	}
 	if adminAPIKey := os.Getenv("AUTHWAY_ADMIN_API_KEY"); adminAPIKey != "" {
 		config.Admin.APIKey = adminAPIKey
 	}
@@ -532,6 +532,11 @@ func Load() (*Config, error) {
 		for i := range config.CORS.AllowedOrigins {
 			config.CORS.AllowedOrigins[i] = strings.TrimSpace(config.CORS.AllowedOrigins[i])
 		}
+	}
+
+	// People sign in to the console with an account, which takes its address.
+	if config.App.Environment == "development" && len(config.App.ConsoleURLs()) == 0 {
+		config.App.ConsoleURL = DevelopmentConsoleURL
 	}
 
 	// The console calls the API from a page at its own address, wherever the
@@ -607,9 +612,6 @@ func (c *Config) Validate() error {
 	// development — staging is a real deployed, internet-facing environment and
 	// gets the same guarantees as production, not the relaxed dev fallback.
 	if IsProduction(c.App.Environment) {
-		if weakAdminPassword(c.Admin.Password) {
-			errors = append(errors, fmt.Sprintf("CRITICAL: admin.password must be set to a strong password outside development — at least %d characters, not an example value", minAdminPasswordLength))
-		}
 		// Fail-closed: admin API key is required. Without it, every
 		// adminAuth-protected endpoint rejects all traffic (and previously — before
 		// 0.2.1 — it silently bypassed auth).
@@ -695,11 +697,6 @@ func (c *Config) Validate() error {
 	// first send, long after the deployment looked healthy.
 	if !c.Email.UseSendway && IsProduction(c.App.Environment) && isLoopbackHost(c.Email.SMTPHost) {
 		errors = append(errors, fmt.Sprintf("email.smtp_host (AUTHWAY_EMAIL_SMTP_HOST) must name a mail server outside development, got %q — set it, or set AUTHWAY_EMAIL_USE_SENDWAY", c.Email.SMTPHost))
-	}
-
-	// Warn about missing admin password in all environments
-	if c.Admin.Password == "" {
-		errors = append(errors, "WARNING: admin.password is not set - admin console will be inaccessible")
 	}
 
 	if len(errors) > 0 {
@@ -827,9 +824,8 @@ func setDefaults() {
 	viper.SetDefault("tenant.tenant_name", "")
 	viper.SetDefault("tenant.tenant_slug", "")
 
-	// Admin defaults (use strong password in production)
+	// Admin defaults
 	viper.SetDefault("admin.api_key", "")
-	viper.SetDefault("admin.password", "admin123") // Default for development only
 
 	// Security defaults (TOTP encryption key must be provided in production)
 	viper.SetDefault("security.totp_encryption_key", "")
@@ -837,19 +833,4 @@ func setDefaults() {
 	// Application Insights defaults (completely optional)
 	viper.SetDefault("applicationinsights.enabled", false)
 	viper.SetDefault("applicationinsights.connection_string", "")
-}
-
-// minAdminPasswordLength is the least length of the shared admin password
-// outside development. The on-premises setup generates 32 characters.
-const minAdminPasswordLength = 16
-
-// weakAdminPassword reports a shared admin password a deployment must not run
-// with: none, too short, or a value the repository itself shows as an example
-// (the development default and .env.example's).
-func weakAdminPassword(p string) bool {
-	switch p {
-	case "admin123", "authway0":
-		return true
-	}
-	return len(p) < minAdminPasswordLength
 }

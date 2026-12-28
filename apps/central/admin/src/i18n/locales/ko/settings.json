@@ -12,12 +12,11 @@
   },
   "session": {
     "title": "관리자 세션",
-    "help": "콘솔 계정으로 들어오면 그 계정의 멤버십이 관리할 수 있는 테넌트를 정합니다. 공유 관리자 비밀번호는 모든 테넌트를 관리합니다.",
+    "help": "콘솔 계정의 멤버십이 관리할 수 있는 테넌트를 정합니다.",
     "signedInAs": "로그인 방식",
     "scope": "관리 범위",
     "checking": "확인 중",
     "consoleAccount": "콘솔 계정",
-    "adminPassword": "관리자 비밀번호",
     "adminKey": "관리 키",
     "scopeOperatorSupport": "모든 테넌트(운영자 — 테넌트 안은 지원 접근으로)",
     "scopeOperator": "모든 테넌트(운영자)",

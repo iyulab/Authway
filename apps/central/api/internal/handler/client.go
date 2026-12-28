@@ -124,7 +124,7 @@ func (h *ClientHandler) List(c *fiber.Ctx) error {
 // Create handles creating a new OAuth client. actor_type == "service_client"
 // (set by admin.Handler.GetClientAuth) routes to createScoped, which accepts
 // only a whitelisted field subset and forces tenant_id from the validated
-// credential; every other caller (admin API key / admin session — no
+// credential; every other caller (admin API key / console account — no
 // actor_type Local, or actor_type != "service_client") keeps the existing
 // full-request behavior unchanged.
 func (h *ClientHandler) Create(c *fiber.Ctx) error {

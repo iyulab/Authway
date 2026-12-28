@@ -1,23 +1,15 @@
 {
   "title": "Authway administrator sign-in",
-  "subtitle": {
-    "withAccount": "Sign in with a console account or the administrator password",
-    "passwordOnly": "Sign in with the administrator password"
-  },
+  "subtitle": "Sign in with your console account",
   "account": {
     "button": "Sign in with a console account",
     "leaving": "Going to the sign-in screen...",
     "openFailed": "The sign-in screen could not be opened.",
-    "or": "Or the administrator password"
+    "checking": "Checking...",
+    "unset": "No one can sign in to this console yet. Whoever runs this Authway invites the first operator — see “Setting it up” in the console accounts guide.",
+    "unreachable": "The console could not reach Authway.",
+    "retry": "Try again"
   },
-  "password": {
-    "label": "Administrator password",
-    "placeholder": "Enter the password",
-    "required": "Enter the password"
-  },
-  "submit": "Sign in",
-  "submitting": "Signing in...",
-  "failed": "Sign-in failed.",
   "callback": {
     "signingIn": "Signing in...",
     "failed": "Sign-in could not be completed: {{error}}",

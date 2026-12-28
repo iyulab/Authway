@@ -79,6 +79,12 @@ func (h *Handler) record(c *fiber.Ctx, inv *Invitation, action audit.AuditAction
 	}
 	entry := audit.EntryFromFiber(c, inv.TenantID, action, "invitation", inv.ID.String())
 	entry.Details["email"] = inv.Email
+	if inv.ConsoleRole != nil {
+		entry.Details["console_role"] = *inv.ConsoleRole
+		if inv.ConsoleTenantID != nil {
+			entry.Details["console_tenant_id"] = inv.ConsoleTenantID.String()
+		}
+	}
 	h.audits.LogAsync(entry)
 }
 
@@ -100,16 +106,25 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "invalid request body")
 	}
 
-	if err := h.validate.Struct(&req); err != nil {
-		return apierror.Invalid(c, err)
-	}
+	return h.invite(c, &req, func() (*Invitation, error) { return h.service.Create(tenantID, by, &req) })
+}
 
-	locale, ok := mailLocale(c, req.Locale)
+// InviteToConsole invites into the system tenant with a console role, and
+// answers the request. The caller has checked that whoever asks may give it.
+func (h *Handler) InviteToConsole(c *fiber.Ctx, systemTenant uuid.UUID, req *CreateInvitationRequest, role ConsoleRole) error {
+	by, ok := inviterOf(c)
 	if !ok {
-		return refuseLocale(c)
+		return refuseNobody(c)
 	}
-	req.Locale = locale
-	invitation, err := h.service.Create(tenantID, by, &req)
+	return h.invite(c, req, func() (*Invitation, error) { return h.service.CreateForConsole(systemTenant, by, req, role) })
+}
+
+// invite checks req, has create issue the invitation, and answers.
+func (h *Handler) invite(c *fiber.Ctx, req *CreateInvitationRequest, create func() (*Invitation, error)) error {
+	if refused, err := h.Refused(c, req); refused {
+		return err
+	}
+	invitation, err := create()
 	if err != nil {
 		h.logger.Warn("Failed to create invitation", zap.Error(err), zap.String("email", req.Email))
 		return refuseInvitation(c, err)
@@ -122,11 +137,25 @@ func (h *Handler) CreateInvitation(c *fiber.Ctx) error {
 	})
 }
 
+// Refused checks what req says, settles the language of the mail, and answers
+// when it is refused.
+func (h *Handler) Refused(c *fiber.Ctx, req *CreateInvitationRequest) (bool, error) {
+	if err := h.validate.Struct(req); err != nil {
+		return true, apierror.Invalid(c, err)
+	}
+	locale, ok := mailLocale(c, req.Locale)
+	if !ok {
+		return true, refuseLocale(c)
+	}
+	req.Locale = locale
+	return false, nil
+}
+
 // inviterOf is who invites with this request; false when nobody signed in does.
 func inviterOf(c *fiber.Ctx) (Inviter, bool) {
 	// A console account is the inviter, recorded and named in
-	// the mail, though it is a user of the system tenant. The admin key and a
-	// console session have no user behind them and invite as the system actor
+	// the mail, though it is a user of the system tenant. The admin key
+	// has no user behind it and invites as the system actor
 	// — a NULL inviter_id, and so does a tenant's service credential (the
 	// admin middleware has bound it to its own tenant). A signed-in user of
 	// the tenant is its inviter.
@@ -443,7 +472,7 @@ func (h *Handler) refuseByID(c *fiber.Ctx, err error, fallback string) error {
 }
 
 // RegisterRoutes registers invitation routes
-// Admin Console uses adminMiddleware which validates admin session and extracts tenant_id.
+// adminMiddleware checks the admin credential and settles the tenant.
 // acceptLimit bounds how often one address may redeem an invitation.
 // sendLimit bounds the invitation mail sent (creating and resending).
 func (h *Handler) RegisterRoutes(app fiber.Router, acceptLimit, adminMiddleware, sendLimit fiber.Handler) {
@@ -452,7 +481,6 @@ func (h *Handler) RegisterRoutes(app fiber.Router, acceptLimit, adminMiddleware,
 	public.Get("/token/:token", h.GetInvitationByToken)
 	public.Post("/accept", acceptLimit, h.AcceptInvitation)
 
-	// Admin Console protected endpoints - use adminMiddleware only (validates admin session + tenant context)
 	protected := app.Group("/invitations", adminMiddleware)
 	protected.Post("/", sendLimit, h.CreateInvitation)
 	protected.Get("/", h.ListInvitations)

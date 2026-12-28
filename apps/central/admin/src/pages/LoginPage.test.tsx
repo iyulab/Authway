@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { http, HttpResponse } from 'msw/http'
@@ -39,27 +39,22 @@ describe('LoginPage', () => {
     const button = await screen.findByRole('button', { name: '콘솔 계정으로 로그인' })
     await userEvent.click(button)
     expect(signInWithAccount).toHaveBeenCalledWith(entry)
-    // The admin password stays as the other way in.
-    expect(screen.getByLabelText('관리자 비밀번호')).toBeInTheDocument()
+    expect(document.querySelector('input')).toBeNull()
   })
 
-  it('offers only the admin password when the deployment has no console sign-in', async () => {
-    let asked = false
-    server.use(
-      http.get(entryAt, () => {
-        asked = true
-        return HttpResponse.json({ code: 'console_sign_in_unavailable' }, { status: 404 })
-      }),
-    )
+  it('says why nobody can sign in when the deployment has no console sign-in', async () => {
+    server.use(http.get(entryAt, () => HttpResponse.json({ code: 'console_sign_in_unavailable' }, { status: 404 })))
     show()
-    await waitFor(() => expect(asked).toBe(true))
+    expect(await screen.findByText(/첫 운영자를 초대해야/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '콘솔 계정으로 로그인' })).not.toBeInTheDocument()
-    expect(screen.getByText('관리자 비밀번호로 로그인하세요')).toBeInTheDocument()
   })
 
-  it('no longer links to a login page on this machine', async () => {
-    server.use(http.get(entryAt, () => HttpResponse.json({}, { status: 404 })))
+  it('offers to ask again when Authway did not answer', async () => {
+    server.use(http.get(entryAt, () => HttpResponse.json({}, { status: 502 })))
     show()
-    expect(screen.queryByText('사용자 로그인 페이지')).not.toBeInTheDocument()
+    const retry = await screen.findByRole('button', { name: '다시 시도' })
+    server.use(http.get(entryAt, () => HttpResponse.json(entry)))
+    await userEvent.click(retry)
+    expect(await screen.findByRole('button', { name: '콘솔 계정으로 로그인' })).toBeEnabled()
   })
 })

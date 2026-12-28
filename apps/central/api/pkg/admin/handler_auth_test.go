@@ -62,38 +62,14 @@ func (s *stubAuditService) snapshot() []*audit.AuditEntry {
 	return out
 }
 
-// stubService is a minimal Service implementation for middleware tests.
-// Only ValidateToken is consulted by GetAdminConsoleAuth.
-type stubService struct {
-	validTokens map[string]bool
-	err         error
-}
-
-func (s *stubService) Authenticate(password string) (*AdminSession, error) { return nil, nil }
-func (s *stubService) Logout(token string) error                           { return nil }
-func (s *stubService) CleanupExpiredSessions() error                       { return nil }
-
-func (s *stubService) ValidateToken(token string) (bool, error) {
-	if s.err != nil {
-		return false, s.err
-	}
-	return s.validTokens[token], nil
-}
-
-func newTestHandler(apiKey string, sess *stubService) *Handler {
-	if sess == nil {
-		sess = &stubService{validTokens: map[string]bool{}}
-	}
-	return NewHandler(sess, zap.NewNop(), "test", apiKey, nil)
+func newTestHandler(apiKey string) *Handler {
+	return NewHandler(zap.NewNop(), apiKey, nil)
 }
 
 // newTestHandlerWithAudit builds a Handler wired to a stubAuditService so
 // tests can assert on audit entries emitted during auth failure paths.
-func newTestHandlerWithAudit(apiKey string, sess *stubService, aud audit.Service) *Handler {
-	if sess == nil {
-		sess = &stubService{validTokens: map[string]bool{}}
-	}
-	return NewHandler(sess, zap.NewNop(), "test", apiKey, aud)
+func newTestHandlerWithAudit(apiKey string, aud audit.Service) *Handler {
+	return NewHandler(zap.NewNop(), apiKey, aud)
 }
 
 func newTestApp(h *Handler) *fiber.App {
@@ -110,7 +86,7 @@ func newTestApp(h *Handler) *fiber.App {
 // for the pre-0.2.1 silent bypass. When apiKey is empty, every request
 // — including ones with seemingly valid bearer tokens — must be rejected.
 func TestAdminConsoleAuth_FailClosed_NoAPIKey(t *testing.T) {
-	h := newTestHandler("", &stubService{validTokens: map[string]bool{"sess": true}})
+	h := newTestHandler("")
 	app := newTestApp(h)
 
 	req := httptest.NewRequest("GET", "/protected", nil)
@@ -122,7 +98,7 @@ func TestAdminConsoleAuth_FailClosed_NoAPIKey(t *testing.T) {
 }
 
 func TestAdminConsoleAuth_AcceptsAPIKey(t *testing.T) {
-	h := newTestHandler("api-key-xyz", nil)
+	h := newTestHandler("api-key-xyz")
 	app := newTestApp(h)
 
 	req := httptest.NewRequest("GET", "/protected", nil)
@@ -133,22 +109,8 @@ func TestAdminConsoleAuth_AcceptsAPIKey(t *testing.T) {
 	}
 }
 
-func TestAdminConsoleAuth_AcceptsValidSessionToken(t *testing.T) {
-	sess := &stubService{validTokens: map[string]bool{"sess-abc": true}}
-	h := newTestHandler("api-key-xyz", sess)
-	app := newTestApp(h)
-
-	req := httptest.NewRequest("GET", "/protected", nil)
-	req.Header.Set("Authorization", "Bearer sess-abc")
-	resp, _ := app.Test(req, -1)
-	if resp.StatusCode != fiber.StatusOK {
-		t.Fatalf("want 200 (session), got %d", resp.StatusCode)
-	}
-}
-
 func TestAdminConsoleAuth_RejectsInvalidToken(t *testing.T) {
-	sess := &stubService{validTokens: map[string]bool{"sess-abc": true}}
-	h := newTestHandler("api-key-xyz", sess)
+	h := newTestHandler("api-key-xyz")
 	app := newTestApp(h)
 
 	req := httptest.NewRequest("GET", "/protected", nil)
@@ -160,7 +122,7 @@ func TestAdminConsoleAuth_RejectsInvalidToken(t *testing.T) {
 }
 
 func TestAdminConsoleAuth_NoAuthHeader(t *testing.T) {
-	h := newTestHandler("api-key-xyz", nil)
+	h := newTestHandler("api-key-xyz")
 	app := newTestApp(h)
 
 	req := httptest.NewRequest("GET", "/protected", nil)
@@ -192,7 +154,7 @@ func TestAdminConsoleAuth_LogsAuditOnFailure(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			aud := &stubAuditService{}
-			h := newTestHandlerWithAudit(tc.apiKey, nil, aud)
+			h := newTestHandlerWithAudit(tc.apiKey, aud)
 			app := newTestApp(h)
 
 			req := httptest.NewRequest("GET", "/protected", nil)
@@ -231,7 +193,7 @@ func TestAdminConsoleAuth_LogsAuditOnFailure(t *testing.T) {
 }
 
 func TestGetClientAuth_AcceptsExistingAdminAPIKey(t *testing.T) {
-	h := newTestHandler("api-key-xyz", nil)
+	h := newTestHandler("api-key-xyz")
 	app := fiber.New()
 	app.Get("/protected", h.GetClientAuth(nil, nil, "admin.clients:write"), func(c *fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusOK)
@@ -246,7 +208,7 @@ func TestGetClientAuth_AcceptsExistingAdminAPIKey(t *testing.T) {
 }
 
 func TestGetClientAuth_RejectsGarbageToken(t *testing.T) {
-	h := newTestHandler("api-key-xyz", nil)
+	h := newTestHandler("api-key-xyz")
 	app := fiber.New()
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"active":false}`))
@@ -260,7 +222,7 @@ func TestGetClientAuth_RejectsGarbageToken(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer garbage-token")
 	resp, _ := app.Test(req, -1)
 	if resp.StatusCode != fiber.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401 for a token that is neither the API key, a valid session, nor active", resp.StatusCode)
+		t.Fatalf("status = %d, want 401 for a token that is neither the API key nor active", resp.StatusCode)
 	}
 }
 
@@ -323,7 +285,7 @@ func TestGetClientAuth_ServiceClientActsInItsOwnTenant(t *testing.T) {
 		clientID: {ID: uuid.New(), TenantID: own, HydraClientID: clientID, GrantedScopes: []string{"admin.users:read"}},
 	}}
 	hydraSrv := newFakeHydraIntrospectServer(t, clientID)
-	h := newTestHandler("api-key-xyz", nil)
+	h := newTestHandler("api-key-xyz")
 	app := fiber.New()
 	app.Get("/protected", h.GetClientAuth(hydra.NewClient(hydraSrv.URL), svc, "admin.users:read"), func(c *fiber.Ctx) error {
 		id, err := tenantscope.FromRequest(c)
@@ -428,7 +390,7 @@ func TestGetClientAuth_ServiceClient(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			hydraSrv := newFakeHydraIntrospectServer(t, clientID)
 
-			h := newTestHandler("api-key-xyz", nil)
+			h := newTestHandler("api-key-xyz")
 			app := fiber.New()
 			app.Get("/protected", h.GetClientAuth(hydra.NewClient(hydraSrv.URL), tc.svc, requiredScope), func(c *fiber.Ctx) error {
 				return c.SendStatus(fiber.StatusOK)

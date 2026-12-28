@@ -3296,8 +3296,8 @@ export interface paths {
          *     console account. A provider registers it the first time the console
          *     asks. Public: everything in the answer is what a browser sees anyway.
          *     404 console_sign_in_unavailable while the provider names no console
-         *     address or has no system tenant; the console then signs in with the
-         *     admin password only. Where the console is served at several addresses,
+         *     address or has no system tenant: nobody can sign in to the console yet
+         *     (inviteToConsole makes the first operator). Where the console is served at several addresses,
          *     `redirect_uri` is the one on the origin of the page that asks.
          */
         get: operations["getConsoleEntry"];
@@ -3319,10 +3319,9 @@ export interface paths {
         /**
          * Who the caller is and what it administers
          * @description For a console account, its memberships: what the console offers to
-         *     pick from. operator is true for the admin key, a console session and
-         *     an operator's account — which reaches into a tenant through support
-         *     access (startSupportAccess). The admin key and a console session
-         *     have no memberships.
+         *     pick from. operator is true for the admin key and an operator's
+         *     account — which reaches into a tenant through support access
+         *     (startSupportAccess). The admin key has no memberships.
          */
         get: operations["getConsoleMe"];
         put?: never;
@@ -3352,6 +3351,41 @@ export interface paths {
          */
         put: operations["putConsoleSystemTenant"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/console/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite somebody to administer
+         * @description Operators only, the admin key among them: how a deployment gets its
+         *     first operator, and every further one. An address without an account of
+         *     the system tenant is mailed an invitation, and accepting it — with a
+         *     password, a provider or a sign-in link — makes the account and gives it
+         *     the role (201). An account that is there is given the role at once
+         *     (200); one that is suspended, operated by a program or has not proved
+         *     its address is refused (409 account_not_eligible). An open invitation
+         *     of the address is replaced.
+         *
+         *     A provider without a system tenant makes one. When another tenant has,
+         *     or had, the slug it takes, `console`, choose one first (409 no_system_tenant,
+         *     putConsoleSystemTenant). Without a console address nobody could sign in
+         *     (409 console_sign_in_unavailable).
+         *
+         *     The role is not given when, by the time the invitation is accepted, the
+         *     operator who sent it is not one any more, or the tenant is gone.
+         */
+        post: operations["inviteToConsole"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3430,8 +3464,8 @@ export interface paths {
          *     carries a reason; starting it again opens a new entry. Its start, its
          *     end and what the operator changes meanwhile (`support_access_id`) go
          *     into the tenant's audit log. Only an operator opens it
-         *     (`403 insufficient_scope`); the admin key and the console session,
-         *     which reach every tenant, do not (`403 console_account_required`).
+         *     (`403 insufficient_scope`); the admin key,
+         *     which reaches every tenant, does not (`403 console_account_required`).
          */
         post: operations["startSupportAccess"];
         delete?: never;
@@ -3891,7 +3925,7 @@ export interface paths {
          *     may then be given a sign-in ticket
          *     (POST /api/v1/users/{id}/sign-in-tickets), and the person enrolls a new
          *     passkey from that session. Because of that it takes the admin key or
-         *     an administrator's console session — no service credential. Recorded in the audit log as
+         *     a console account — no service credential. Recorded in the audit log as
          *     `user.passkey_revoked`, and the account is told as when it removes one
          *     itself. The account's sessions end first — whoever holds the lost
          *     device may be signed in with it; when they cannot be ended nothing is
@@ -3922,7 +3956,7 @@ export interface paths {
          *     recovery code. No proof of the factor is asked, so establishing who is
          *     asking is the administrator's. The account then signs in with its first
          *     factor alone until the person sets up another authenticator. It takes
-         *     the admin key or an administrator's console session — no service
+         *     the admin key or a console account — no service
          *     credential. A sign-in waiting for a code starts over. Recorded in the
          *     audit log as `user.mfa_reset`, sent as the event `user.mfa_disabled`, and the
          *     account is told as when it turns the factor off itself. The account's
@@ -3980,7 +4014,7 @@ export interface paths {
         /**
          * An account's address, the one proposed for it and those held for it
          * @description Offered when `capabilities.email_change` is true, as everything here. It
-         *     takes the admin key or an administrator's console session, no service
+         *     takes the admin key or a console account, no service
          *     credential.
          */
         get: operations["getAccountAddress"];
@@ -4905,7 +4939,7 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "accepted" | "expired" | "revoked";
             message?: string;
-            /** @description null when issued with the admin key or a console session; a console account that invites is named. */
+            /** @description null when issued with the admin key; a console account that invites is named. */
             inviter_id?: null | string;
             inviter_name?: string;
             tenant_name?: string;
@@ -4913,6 +4947,16 @@ export interface components {
             accepted_by?: null | string;
             /** @description The sign-up request it answers. Left out for an invitation nobody asked for. */
             signup_request_id?: string;
+            /**
+             * @description The console role accepting it gives (inviteToConsole). Left out for one that gives none.
+             * @enum {string}
+             */
+            console_role?: "operator" | "owner" | "admin";
+            /**
+             * Format: uuid
+             * @description The tenant an owner or admin is to administer.
+             */
+            console_tenant_id?: string;
             client?: components["schemas"]["InvitationApp"];
             expires_at: string;
             created_at: string;
@@ -5298,7 +5342,7 @@ export interface components {
         WebhookEventRef: {
             /**
              * @description For a resource, user, client, group, application or signup_request. For an actor, the audit log's
-             *     actor_type: user, api_key, admin_session, service_client, client or system.
+             *     actor_type: user, api_key, console_user, service_client, client or system.
              */
             type: string;
             id?: string;
@@ -11661,7 +11705,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        actor_type: "api_key" | "admin_session" | "console_user";
+                        actor_type: "api_key" | "console_user";
                         operator: boolean;
                         /** Format: uuid */
                         user_id?: string;
@@ -11731,6 +11775,65 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    inviteToConsole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** @enum {string} */
+                    role: "operator" | "owner" | "admin";
+                    /**
+                     * Format: uuid
+                     * @description The tenant to administer; absent for the operator role.
+                     */
+                    tenant_id?: string;
+                    /** @description The inviter's own words, shown in the mail. */
+                    message?: string;
+                    /** @description The language of the mail */
+                    locale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The address had an account, which has the role now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        membership: components["schemas"]["ConsoleMembership"];
+                    };
+                };
+            };
+            /** @description Invited by mail; accepting it gives the role */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitation: components["schemas"]["AdminInvitation"];
+                        message?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     listConsoleMemberships: {

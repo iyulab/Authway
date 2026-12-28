@@ -26,7 +26,7 @@ const (
 // actions (creating, turning off and deleting tenants, choosing who
 // administers them) or not, and the tenants whose contents — users,
 // applications, audit log and the rest — it reaches: every tenant (the admin
-// key, the console session), or the ones given.
+// key), or the ones given.
 //
 // The admin middleware sets one on every request it admits. Named,
 // FromRequest and Admit read it, so a handler that asks them which tenant a
@@ -38,7 +38,7 @@ type Scope struct {
 }
 
 // All is the scope of a caller that administers the platform and reaches
-// into every tenant: the admin key and the console session.
+// into every tenant: the admin key.
 func All() Scope { return Scope{platform: true, all: true} }
 
 // Operator is the scope of an operator's console account: the platform's

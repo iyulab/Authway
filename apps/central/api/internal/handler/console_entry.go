@@ -32,7 +32,7 @@ func NewConsoleEntryHandler(clients client.Service, consoleService *console.Serv
 // first time the console asks, and brought to the configured address after.
 // Public: everything in the answer is what a browser sees anyway. 404
 // console_sign_in_unavailable while the deployment names no console address or
-// no system tenant: the console then signs in with the admin password only.
+// no system tenant: nobody can sign in to the console yet.
 // GET /api/v1/console/entry
 func (h *ConsoleEntryHandler) Get(c *fiber.Ctx) error {
 	if len(h.consoleURLs) == 0 {
@@ -79,5 +79,5 @@ func callbackFor(callbacks []string, origin, self string) string {
 
 func unavailable(c *fiber.Ctx, detail string) error {
 	return apierror.RefuseWith(c, fiber.StatusNotFound, "console_sign_in_unavailable", detail,
-		fiber.Map{"hint": "Sign in with the admin password, or configure the console address and the system tenant."})
+		fiber.Map{"hint": "Set the console address, and invite the first operator with POST /api/v1/console/invitations and the admin key."})
 }
