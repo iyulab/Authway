@@ -362,7 +362,7 @@ func TestEveryMigratedTableIsMapped(t *testing.T) {
 		t.Fatalf("list tables: %v", err)
 	}
 	for _, table := range tables {
-		if !owned[table] && !awaitingDrop[table] {
+		if !owned[table] && !awaitingDrop[table] && !writtenInSQL[table] {
 			t.Errorf("%s exists in the migrated schema but no model maps it", table)
 		}
 	}
@@ -373,6 +373,14 @@ func TestEveryMigratedTableIsMapped(t *testing.T) {
 // its own, because a dropped table cannot be rolled back with the binary. An
 // entry here is a debt with a due date: it leaves with that migration.
 var awaitingDrop = map[string]bool{}
+
+// writtenInSQL names tables a store reads and writes with SQL of its own, whose
+// tests run against the migrated schema (pkg/approle): there is no model that
+// could drift from them.
+var writtenInSQL = map[string]bool{
+	"applications": true, "application_clients": true, "application_audiences": true,
+	"application_roles": true, "role_assignments": true,
+}
 
 // awaitingDropColumns is the same for columns, as table.column.
 var awaitingDropColumns = map[string]bool{}
