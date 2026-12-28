@@ -94,6 +94,18 @@ try {
                 $FlowUrlEnv `
                 $SharedEnv
 
+        # Both apps read the shared settings; leaving the admin app behind would report
+        # success while verify-hydra-env.ps1 finds it on the old ones.
+        if ($LASTEXITCODE -eq 0 -and $CONTAINER_APP_HYDRA_ADMIN) {
+            az containerapp update `
+                --name $CONTAINER_APP_HYDRA_ADMIN `
+                --resource-group $RESOURCE_GROUP `
+                --set-env-vars `
+                    "URLS_SELF_ISSUER=$($envVars['HYDRA_ISSUER'])" `
+                    "LOG_LEVEL=$($envVars['LOG_LEVEL'])" `
+                    $SharedEnv | Out-Null
+        }
+
         if ($LASTEXITCODE -eq 0) {
             Write-Host ""
             Write-Host "✅ 환경 변수 업데이트 완료!" -ForegroundColor Green
