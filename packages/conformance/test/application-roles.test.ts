@@ -220,6 +220,7 @@ describe.skipIf(!(await provider.offers('application_roles')))('roles of an appl
     const access = claimsOf(tokens.access_token)
     expect([...(access.aud as string[])].sort()).toEqual([PAYROLL_API, SHOP_API].sort())
     expect(access).not.toHaveProperty('roles')
+    await expected(await give('DELETE', shop.id, 'editor', sub), 204)
   })
 
   it.skipIf(!introspects)('answers an introspection with the roles in the application that asks', async () => {

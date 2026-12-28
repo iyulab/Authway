@@ -10000,6 +10000,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     declareOwnRoles: {
@@ -10036,6 +10037,7 @@ export interface operations {
             };
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     getEvaluationMetadata: {
@@ -10094,6 +10096,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             500: components["responses"]["Error"];
         };
     };
@@ -13305,10 +13308,10 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getUserClaims: {
-            409: components["responses"]["Error"];
         parameters: {
             query?: never;
             header?: never;
