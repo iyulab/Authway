@@ -13,6 +13,7 @@ import (
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
+	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/ephemeral"
 	"authway/apps/central/api/pkg/group"
@@ -73,6 +74,9 @@ type AuthHandler struct {
 	// people keeps a tenant's last people manager from deleting their own
 	// account (KeepsAPeopleManager).
 	people *user.People
+	// operators keeps the console's last operator from deleting their own
+	// account (KeepsAnOperator).
+	operators *console.Service
 	// groupClaims are what a token says of an account's groups (TellsGroups);
 	// nil says nothing.
 	groupClaims func(ctx context.Context, tenantID, userID uuid.UUID) (map[string]any, error)
@@ -96,6 +100,10 @@ func (h *AuthHandler) TellsGroups(claimsOf func(ctx context.Context, tenantID, u
 // KeepsAPeopleManager has DeleteMe refuse the only active people manager of a
 // tenant: they name another first.
 func (h *AuthHandler) KeepsAPeopleManager(people *user.People) { h.people = people }
+
+// KeepsAnOperator has DeleteMe refuse the only operator of the console: they
+// invite another first.
+func (h *AuthHandler) KeepsAnOperator(operators *console.Service) { h.operators = operators }
 
 // AnnouncesSignupMode tells the sign-in screen how a tenant's people come to
 // have an account, so that it can say who can sign in when someone cannot.

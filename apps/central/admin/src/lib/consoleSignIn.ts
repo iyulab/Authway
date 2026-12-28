@@ -54,6 +54,23 @@ export async function signInWithAccount(entry: ConsoleEntry): Promise<void> {
   await clientFor(entry).loginWithRedirect()
 }
 
+/**
+ * The page a console account keeps its own sign-in at: password, second
+ * factor, the providers connected to it. null when the deployment names none.
+ */
+export async function accountPage(fetcher: typeof fetch = fetch): Promise<string | null> {
+  const entry = readEntry() ?? (await fetchConsoleEntry(fetcher))
+  if (typeof entry === 'string') return null
+  try {
+    const res = await fetcher(`${getConfig().apiUrl}/.well-known/authway-config`)
+    if (!res.ok) return null
+    const { auth_ui } = (await res.json()) as { auth_ui: string }
+    return `${auth_ui.replace(/\/+$/, '')}/account?client_id=${encodeURIComponent(entry.client_id)}`
+  } catch {
+    return null
+  }
+}
+
 /** The console account's token, from the sign-in the browser came back from. */
 export interface SignedIn {
   token: string

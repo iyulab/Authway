@@ -150,6 +150,9 @@ func TestMemberships(t *testing.T) {
 	if err != nil || len(listed) != 1 || listed[0].ID != m.ID {
 		t.Fatalf("List(other) = %+v, %v", listed, err)
 	}
+	if a := listed[0].Account; a.Name != "Console Test" || a.Email == "" || !a.Active {
+		t.Fatalf("the listed membership's account = %+v", a)
+	}
 
 	// The database holds the shape too: a second operator row for the
 	// account, which a plain unique constraint would let through.
@@ -186,6 +189,78 @@ func TestMemberships(t *testing.T) {
 	db.Model(&tenant.Tenant{}).Where("is_system").Count(&systems)
 	if systems != 1 {
 		t.Fatalf("%d system tenants, want 1", systems)
+	}
+}
+
+// Operators who remove each other at once leave one; a suspended one does not
+// count.
+func TestRemoveKeepingAnOperator(t *testing.T) {
+	db := setupPostgres(t)
+	w := fixture(t, db)
+	ctx := context.Background()
+	s := NewService(db)
+	if _, err := s.SetSystemTenant(ctx, w.system); err != nil {
+		t.Fatal(err)
+	}
+	second, err := user.NewService(db, zap.NewNop()).Create(w.system, &user.CreateUserRequest{Email: "second-" + uuid.New().String()[:8] + "@example.com", Name: "Second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, second.ID) })
+	operator := func(id uuid.UUID) uuid.UUID {
+		m, _, err := s.Put(ctx, id, nil, RoleOperator)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.ID
+	}
+
+	answers := make(chan error, 2)
+	for _, id := range []uuid.UUID{operator(w.account), operator(second.ID)} {
+		go func() { answers <- s.RemoveKeepingAnOperator(ctx, id) }()
+	}
+	first, other := <-answers, <-answers
+	if (first == nil) == (other == nil) || !errors.Is(errors.Join(first, other), ErrLastOperator) {
+		t.Fatalf("two at once = %v, %v; want one done and one ErrLastOperator", first, other)
+	}
+
+	mine := operator(w.account)
+	operator(second.ID)
+	db.Exec(`UPDATE users SET active = false WHERE id = ?`, second.ID)
+	if err := s.RemoveKeepingAnOperator(ctx, mine); !errors.Is(err, ErrLastOperator) {
+		t.Fatalf("beside a suspended operator = %v, want ErrLastOperator", err)
+	}
+	if _, err := s.Get(ctx, mine); err != nil {
+		t.Fatalf("the refused membership is gone: %v", err)
+	}
+	deleted := 0
+	remove := func() error { deleted++; return nil }
+	if err := s.EndingAccount(ctx, w.account, remove); !errors.Is(err, ErrLastOperator) || deleted != 0 {
+		t.Fatalf("the last one deleting their account = %v, deleted %d", err, deleted)
+	}
+	db.Exec(`UPDATE users SET active = true WHERE id = ?`, second.ID)
+	failed := errors.New("the authorization server is away")
+	if err := s.EndingAccount(ctx, w.account, func() error { return failed }); !errors.Is(err, failed) {
+		t.Fatalf("a deletion that failed = %v", err)
+	}
+	if _, err := s.Get(ctx, mine); err != nil {
+		t.Fatalf("a deletion that failed took the role: %v", err)
+	}
+	if err := s.EndingAccount(ctx, w.account, remove); err != nil || deleted != 1 {
+		t.Fatalf("one of two deleting their account = %v, deleted %d", err, deleted)
+	}
+	if err := s.Remove(ctx, mine); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EndingAccount(ctx, w.account, remove); err != nil || deleted != 2 {
+		t.Fatalf("an account that is no operator = %v, deleted %d", err, deleted)
+	}
+	tenantRole, _, err := s.Put(ctx, w.account, &w.other, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveKeepingAnOperator(ctx, tenantRole.ID); err != nil {
+		t.Fatalf("a tenant's role = %v", err)
 	}
 }
 

@@ -12,6 +12,7 @@ package console
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"authway/apps/central/api/pkg/client"
@@ -42,6 +43,20 @@ type Membership struct {
 	CreatedAt time.Time  `json:"created_at" gorm:"not null"`
 }
 
+// Account is whom a listed membership is of.
+type Account struct {
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	// Active is false while the account is suspended: it administers nothing.
+	Active bool `json:"active"`
+}
+
+// Listed is a membership with its account.
+type Listed struct {
+	Membership
+	Account Account `json:"account" gorm:"embedded;embeddedPrefix:account_"`
+}
+
 // TableName is the table of memberships.
 func (Membership) TableName() string { return "console_memberships" }
 
@@ -60,6 +75,9 @@ var (
 	ErrSystemTenantInUse = errors.New("console: the system tenant has members")
 	// ErrNotFound: no such membership.
 	ErrNotFound = errors.New("console: membership not found")
+	// ErrLastOperator: without the membership no account in force would be an
+	// operator.
+	ErrLastOperator = errors.New("console: the last operator")
 	// ErrSystemTenantMembership: the system tenant is administered by
 	// operators only. Its users are the console accounts; whoever could
 	// change them — an address, a password, a suspension — could take an
@@ -244,17 +262,19 @@ func ScopeOf(ms []Membership, support map[uuid.UUID]uuid.UUID) tenantscope.Scope
 }
 
 // List returns the memberships of the given tenants, or, with all set, every
-// membership — operators included.
-func (s *Service) List(ctx context.Context, tenants []uuid.UUID, all bool) ([]Membership, error) {
-	q := s.db.WithContext(ctx).Order("created_at")
+// membership — operators included — each with its account.
+func (s *Service) List(ctx context.Context, tenants []uuid.UUID, all bool) ([]Listed, error) {
+	q := s.db.WithContext(ctx).Table("console_memberships m").
+		Select("m.*, u.email AS account_email, coalesce(u.name, '') AS account_name, u.active AS account_active").
+		Joins("JOIN users u ON u.id = m.user_id").Order("m.created_at, m.id")
+	ms := []Listed{}
 	if !all {
 		if len(tenants) == 0 {
-			return []Membership{}, nil
+			return ms, nil
 		}
-		q = q.Where("tenant_id IN ?", tenants)
+		q = q.Where("m.tenant_id IN ?", tenants)
 	}
-	var ms []Membership
-	err := q.Find(&ms).Error
+	err := q.Scan(&ms).Error
 	return ms, err
 }
 
@@ -331,6 +351,67 @@ func (s *Service) Put(ctx context.Context, userID uuid.UUID, tenantID *uuid.UUID
 		return nil, false, err
 	}
 	return m, created, nil
+}
+
+// RemoveKeepingAnOperator deletes a membership unless it is the last operator's:
+// without one nobody could sign in to give the role again.
+func (s *Service) RemoveKeepingAnOperator(ctx context.Context, id uuid.UUID) error {
+	return s.operatorsInTurn(ctx, func(tx *gorm.DB) error {
+		in := NewService(tx)
+		m, err := in.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := in.Remove(ctx, id); err != nil || m.Role != RoleOperator {
+			return err
+		}
+		return anOperatorBeside(tx, uuid.Nil)
+	})
+}
+
+// EndingAccount runs end, which deletes or suspends the account, unless the
+// account is the last operator's (ErrLastOperator). An operator administers with
+// an account in force only: while end runs no other operator leaves, and when it
+// fails nothing has changed.
+func (s *Service) EndingAccount(ctx context.Context, userID uuid.UUID, end func() error) error {
+	ms, err := s.MembershipsOf(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(ms, func(m Membership) bool { return m.Role == RoleOperator }) {
+		return end()
+	}
+	return s.operatorsInTurn(ctx, func(tx *gorm.DB) error {
+		if err := anOperatorBeside(tx, userID); err != nil {
+			return err
+		}
+		return end()
+	})
+}
+
+// operatorsInTurn runs change in a transaction while no other operator is being
+// taken away: two who leave at once must not both.
+func (s *Service) operatorsInTurn(ctx context.Context, change func(tx *gorm.DB) error) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext('authway.last_operator'))`).Error; err != nil {
+			return err
+		}
+		return change(tx)
+	})
+}
+
+// anOperatorBeside is ErrLastOperator when no account in force but userID's is
+// an operator.
+func anOperatorBeside(tx *gorm.DB, userID uuid.UUID) error {
+	var others int64
+	if err := tx.Table("console_memberships m").Joins("JOIN users u ON u.id = m.user_id").
+		Where("m.role = ? AND u.active AND u.id <> ?", RoleOperator, userID).Count(&others).Error; err != nil {
+		return err
+	}
+	if others == 0 {
+		return ErrLastOperator
+	}
+	return nil
 }
 
 // Remove deletes a membership.

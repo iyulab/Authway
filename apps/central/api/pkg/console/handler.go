@@ -117,7 +117,7 @@ func (h *Handler) RecordSystemTenant(c *fiber.Ctx, t *tenant.Tenant) {
 }
 
 // ListMemberships handles GET /api/v1/console/memberships: the memberships
-// of the tenants the caller administers, narrowed by tenant_id. An operator
+// of the tenants the caller administers, with their accounts, narrowed by tenant_id. An operator
 // sees every membership, operators' included.
 func (h *Handler) ListMemberships(c *fiber.Ctx) error {
 	s, _ := tenantscope.ScopeOf(c)
@@ -234,7 +234,22 @@ func (h *Handler) RemoveMembership(c *fiber.Ctx) error {
 	if refusal := mayManage(c, m.TenantID); refusal != nil {
 		return apierror.Write(c, refusal)
 	}
-	if err := h.service.Remove(c.Context(), id); err != nil && !errors.Is(err, ErrNotFound) {
+	remove := h.service.Remove
+	if _, ok := c.Locals(AccountLocal).(uuid.UUID); ok {
+		// The admin key does not need an operator to come back in.
+		remove = h.service.RemoveKeepingAnOperator
+	}
+	err = remove(c.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		// Another removal came first, and recorded it.
+		return c.SendStatus(fiber.StatusNoContent)
+	}
+	if errors.Is(err, ErrLastOperator) {
+		return apierror.RefuseWith(c, fiber.StatusConflict, "last_operator",
+			"No other account that is in force is an operator.",
+			fiber.Map{"hint": "Invite another operator first."})
+	}
+	if err != nil {
 		h.logger.Error("Failed to remove a console membership", zap.Error(err))
 		return apierror.Refuse(c, fiber.StatusInternalServerError, "internal_server_error", "Failed to remove the membership")
 	}

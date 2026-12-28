@@ -79,6 +79,8 @@
     "temporarily_unavailable": "The server is briefly unavailable. Try again shortly.",
     "too_many_requests": "Too many attempts. Try again later.",
     "login_domain_not_registered": "This tenant has not registered the host. Register it under Settings → Login domains first.",
-    "invalid_host": "This host cannot be used: IP addresses, names without a dot, localhost and this deployment's own hosts cannot be registered."
+    "invalid_host": "This host cannot be used: IP addresses, names without a dot, localhost and this deployment's own hosts cannot be registered.",
+    "last_operator": "The last operator cannot be taken away. Invite another one first.",
+    "account_not_eligible": "The account is suspended, used by a program, or has not proved its address, so it cannot be given a role."
   }
 }

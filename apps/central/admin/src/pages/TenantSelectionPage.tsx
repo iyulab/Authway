@@ -6,15 +6,12 @@ import {
   BuildingOfficeIcon,
   PlusIcon,
   CheckIcon,
-  ArrowRightOnRectangleIcon,
 } from '@heroicons/react/24/outline'
 import { tenantsApi, consoleApi, supportAccessApi, needsSupportAccess, refusalAt, apiErrorMessage, Tenant, TenantSettings } from '@/lib/api'
-import LanguageSwitcher from '@/components/LanguageSwitcher'
+import ConsoleHeader from '@/components/ConsoleHeader'
 import { useTenantStore } from '@/stores/tenant'
-import { signOut } from '@/lib/signOut'
 import { Button, Modal, Input, Checkbox, ConfirmDialog } from '@/components/ui'
 import { useTenantActive } from '@/lib/tenantActive'
-import { consolePath } from '../config'
 
 const TenantSelectionPage: React.FC = () => {
   const { t } = useTranslation('tenants')
@@ -120,10 +117,6 @@ const TenantSelectionPage: React.FC = () => {
     })
   }
 
-  const handleLogout = async () => {
-    if (!(await signOut())) window.location.href = consolePath('login')
-  }
-
   // Auto-generate slug from name
   const handleNameChange = (name: string) => {
     setNewTenantName(name)
@@ -136,32 +129,7 @@ const TenantSelectionPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-linear-to-br from-indigo-50 via-white to-purple-50">
-      {/* Header */}
-      <header className="bg-white/80 backdrop-blur-xs border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center">
-                <BuildingOfficeIcon className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900">{t('header.title')}</h1>
-                <p className="text-xs text-gray-500">{t('header.tagline')}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <LanguageSwitcher />
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-2 px-4 py-2 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <ArrowRightOnRectangleIcon className="h-5 w-5" />
-                {t('header.logout')}
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
+      <ConsoleHeader />
 
       {/* Main Content */}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

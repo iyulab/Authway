@@ -26,6 +26,7 @@ how to use it is in `docs/`.
 | [people-page.md](people-page.md) | L3 | How a company's own person invites, suspends and removes its people, without being given anything else |
 | [groups.md](groups.md) | L3 | How a tenant's applications share its groups of people and learn when they change (API and tokens built, screens not) |
 | [application-roles.md](application-roles.md) | L3 | How an application may leave to Authway who has which of its roles, reads them in the token or asks, and what stays its own (built, except for the single-tenant edition) |
+| [console-accounts.md](console-accounts.md) | L3 | How a person comes to administer a deployment, what they may then reach, and who can take it from them |
 | [changing-the-address.md](changing-the-address.md) | L3 | How a person moves their account to another email address without losing it or having it taken (built) |
 | [sign-up-approval.md](sign-up-approval.md) | L3 | What is kept while a person who asked for an account waits for an administrator, and what a yes does |
 

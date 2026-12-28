@@ -3357,6 +3357,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/console/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back an invitation to administer
+         * @description Operators only. One that was accepted, taken back or replaced is
+         *     `409 invitation_not_pending`; one that gives no console role is not
+         *     found here.
+         */
+        delete: operations["revokeConsoleInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/console/invitations/{id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mail an invitation to administer again
+         * @description Operators only. Makes a new link and mails it; the one before stops
+         *     working. Only an open invitation is sent again: one that was accepted,
+         *     taken back or replaced meanwhile is `409 invitation_not_pending`.
+         */
+        post: operations["resendConsoleInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/console/invitations": {
         parameters: {
             query?: never;
@@ -3364,7 +3412,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The open invitations to administer
+         * @description Operators only: the invitations whose acceptance would now give a
+         *     console role, newest first. One sent by somebody who is no operator any
+         *     more is not among them. An operator needs no support access to the
+         *     system tenant for them.
+         */
+        get: operations["listConsoleInvitations"];
         put?: never;
         /**
          * Invite somebody to administer
@@ -3433,7 +3488,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a console account's role */
+        /**
+         * Remove a console account's role
+         * @description An operator removes any, an owner those of its tenant, their own among
+         *     them. A console account cannot remove the last operator whose account
+         *     is in force (409 last_operator); the admin key can.
+         */
         delete: operations["removeConsoleMembership"];
         options?: never;
         head?: never;
@@ -4119,6 +4179,10 @@ export interface paths {
          */
         put: operations["updateUser"];
         post?: never;
+        /**
+         * @description A console account cannot delete the only operator of the console
+         *     (`409 last_operator`); the admin key can.
+         */
         delete: operations["deleteUser"];
         options?: never;
         head?: never;
@@ -8666,7 +8730,10 @@ export interface operations {
             };
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
-            /** @description The account is the tenant's only active people manager (code last_people_manager) */
+            /**
+             * @description The account is the tenant's only active people manager (code
+             *     last_people_manager), or the console's only operator (code last_operator)
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11779,6 +11846,77 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    revokeConsoleInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    resendConsoleInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The language of the mail, as for resendInvitation. */
+                    locale?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listConsoleInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitations: components["schemas"]["AdminInvitation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     inviteToConsole: {
         parameters: {
             query?: never;
@@ -11856,7 +11994,16 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        memberships: components["schemas"]["ConsoleMembership"][];
+                        memberships: (components["schemas"]["ConsoleMembership"] & {
+                            /** @description Whose membership it is. */
+                            account: {
+                                email: string;
+                                /** @description Empty when the account has none. */
+                                name: string;
+                                /** @description False while the account is suspended: it administers nothing. */
+                                active: boolean;
+                            };
+                        })[];
                     };
                 };
             };
@@ -11940,6 +12087,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listSupportAccess: {
@@ -13094,7 +13242,9 @@ export interface operations {
                      *     already issued are refused at once by Authway's endpoints,
                      *     userinfo and introspection; only a resource server that
                      *     verifies a JWT itself accepts one until it expires. Sent as
-                     *     `user.suspended` / `user.reactivated` events.
+                     *     `user.suspended` / `user.reactivated` events. A console
+                     *     account cannot suspend the only operator of the console
+                     *     (`409 last_operator`); the admin key can.
                      */
                     active?: boolean;
                     /**
@@ -13158,6 +13308,7 @@ export interface operations {
         };
     };
     getUserClaims: {
+            409: components["responses"]["Error"];
         parameters: {
             query?: never;
             header?: never;

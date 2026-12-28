@@ -2,7 +2,9 @@
   "header": {
     "title": "Authway Admin",
     "tagline": "Multi-tenant Identity Platform",
-    "logout": "Logout"
+    "logout": "Logout",
+    "administrators": "Who administers",
+    "account": "My account"
   },
   "select": {
     "title": "Select a Tenant",

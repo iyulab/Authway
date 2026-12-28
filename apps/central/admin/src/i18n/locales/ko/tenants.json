@@ -2,7 +2,9 @@
   "header": {
     "title": "Authway 관리자",
     "tagline": "멀티 테넌트 인증 플랫폼",
-    "logout": "로그아웃"
+    "logout": "로그아웃",
+    "administrators": "관리하는 사람",
+    "account": "내 계정"
   },
   "select": {
     "title": "테넌트 선택",

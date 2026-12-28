@@ -913,6 +913,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// the admin key.
 	consoleService := console.NewService(db)
 	adminHandler.UseConsoleAccounts(hydraClient, consoleService)
+	authHandler.KeepsAnOperator(consoleService)
+	userHandler.KeepsAnOperator(consoleService)
 	// Public: which client the console signs console accounts in with.
 	// Registered before the authenticated /console routes.
 	v1.Get("/console/entry", handler.NewConsoleEntryHandler(clientService, consoleService, cfg.App.ConsoleURLs(), zapLogger).Get)
@@ -920,6 +922,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	consoleHandler.RegisterRoutes(v1, adminAuth)
 	v1.Post("/console/invitations", adminAuth, tenantscope.RequirePlatform(), ratelimitmw.InvitationSendRateLimit(signInState, cfg.Limits.InvitationsPerHour),
 		handler.NewConsoleInvitationHandler(clientService, consoleService, userService, consoleHandler, newFeatureServices.InvitationHandler, cfg.App.ConsoleURLs(), zapLogger).Invite)
+	v1.Get("/console/invitations", adminAuth, tenantscope.RequirePlatform(), newFeatureServices.InvitationHandler.ListConsoleInvitations)
+	v1.Post("/console/invitations/:id/resend", adminAuth, tenantscope.RequirePlatform(), ratelimitmw.InvitationSendRateLimit(signInState, cfg.Limits.InvitationsPerHour), newFeatureServices.InvitationHandler.ResendConsoleInvitation)
+	v1.Delete("/console/invitations/:id", adminAuth, tenantscope.RequirePlatform(), newFeatureServices.InvitationHandler.RevokeConsoleInvitation)
 
 	// ======================================
 	// Register New Feature Services routes (Phase 1.7)

@@ -230,10 +230,27 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('console accounts: a s
       await conform('POST', '/api/v1/console/invitations', res.clone())
       return res
     }
+    const openInvitations = async (as = asOperatorKey) => {
+      const res = await as('/api/v1/console/invitations')
+      await conform('GET', '/api/v1/console/invitations', res.clone())
+      expect(res.status, await res.clone().text()).toBe(200)
+      return ((await res.json()) as { invitations: { id: string; email: string }[] }).invitations
+    }
+    const revoke = async (id: string, as = asOperatorKey) => {
+      const res = await as(`/api/v1/console/invitations/${id}`, { method: 'DELETE' })
+      await conform('DELETE', '/api/v1/console/invitations/{id}', res.clone())
+      return res
+    }
+    const resend = async (id: string, as = asOperatorKey) => {
+      const res = await as(`/api/v1/console/invitations/${id}/resend`, { method: 'POST' })
+      await conform('POST', '/api/v1/console/invitations/{id}/resend', res.clone())
+      return res
+    }
     const email = `conformance-operator-${randomToken(6)}@example.test`.toLowerCase()
     const sent = await invite({ email, role: 'admin', tenant_id: administered })
     expect(sent.status, await sent.clone().text()).toBe(201)
     expect(((await sent.json()) as { invitation: object }).invitation).toMatchObject({ console_role: 'admin', console_tenant_id: administered })
+    expect(await openInvitations()).toContainEqual(expect.objectContaining({ email, console_role: 'admin', console_tenant_id: administered }))
     const link = await waitForLink(config.mailApi, email, '/invitation/accept')
     const password = `Cf-${randomToken(12)}`
     const accepted = await system.acceptInvitation(link.searchParams.get('token')!, password)
@@ -249,10 +266,29 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('console accounts: a s
       // Who administers one tenant invites nobody to administer.
       const byAdmin = await invite({ email: `x-${email}`, role: 'admin', tenant_id: administered }, (path, init) => asAccount(signedIn.tokens.access_token, path, init))
       expect(byAdmin.status).toBe(403)
+      const asAdmin: typeof asOperatorKey = (path, init) => asAccount(signedIn.tokens.access_token, path, init)
+      expect((await asAdmin('/api/v1/console/invitations')).status).toBe(403)
+      expect((await openInvitations()).map((i) => i.email)).not.toContain(email)
+
+      // An open one can be taken back, once, and its link is then of no use.
+      const unwanted = `u-${email}`
+      expect((await invite({ email: unwanted, role: 'operator' })).status).toBe(201)
+      const open = (await openInvitations()).find((i) => i.email === unwanted)!
+      expect((await revoke(open.id, asAdmin)).status).toBe(403)
+      expect((await resend(open.id, asAdmin)).status).toBe(403)
+      expect((await resend(open.id)).status).toBe(200)
+      expect((await revoke(open.id)).status).toBe(200)
+      expect((await revoke(open.id)).status).toBe(409)
+      // Sent again from a page left open, it must not come back.
+      expect((await resend(open.id)).status).toBe(409)
+      expect((await openInvitations()).map((i) => i.id)).not.toContain(open.id)
+      const dead = await waitForLink(config.mailApi, unwanted, '/invitation/accept')
+      expect((await system.acceptInvitation(dead.searchParams.get('token')!, password)).ok).toBe(false)
 
       // An account that is there is given the role at once.
       const held = (await (await asOperatorKey(`/api/v1/console/memberships?tenant_id=${administered}`)).json()) as { memberships: { id: string; user_id: string }[] }
       const theirs = held.memberships.find((m) => m.user_id === id)!
+      expect(theirs).toMatchObject({ account: { email, active: true } })
       expect((await asOperatorKey(`/api/v1/console/memberships/${theirs.id}`, { method: 'DELETE' })).ok).toBe(true)
       for (const role of ['admin', 'owner']) {
         const again = await invite({ email, role, tenant_id: administered })
@@ -271,10 +307,44 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('console accounts: a s
       const listed = (await (await system.admin('/api/v1/invitations?limit=100')).json()) as { invitations: { id: string; email: string; console_role?: string }[] }
       const made = listed.invitations.find((i) => i.email === plain)
       expect(made?.console_role).toBeUndefined()
+      if (made) {
+        // It gives no role, so it is none of the console's.
+        expect((await openInvitations()).map((i) => i.id)).not.toContain(made.id)
+        expect((await revoke(made.id)).status).toBe(404)
+        expect((await resend(made.id)).status).toBe(404)
+      }
       if (made) await system.admin(`/api/v1/invitations/${made.id}`, { method: 'DELETE' })
     } finally {
       await system.deleteUser(id)
     }
+  })
+
+  it('keeps the last operator from leaving', async () => {
+    const held = (await (await asOperatorKey('/api/v1/console/memberships')).json()) as { memberships: { role: string }[] }
+    expect(held.memberships.filter((m) => m.role === 'operator')).toEqual([])
+    const membership = await put({ user_id: sub, role: 'operator' })
+    const leave = await asAccount(token, `/api/v1/console/memberships/${membership}`, { method: 'DELETE' })
+    await conform('DELETE', '/api/v1/console/memberships/{id}', leave.clone())
+    expect(leave.status).toBe(409)
+    expect(await code(leave)).toBe('last_operator')
+    const own = await asAccount(token, '/api/v1/profile/me', { method: 'DELETE' })
+    await conform('DELETE', '/api/v1/profile/me', own.clone())
+    expect(own.status).toBe(409)
+    expect(await code(own)).toBe('last_operator')
+    // Nor by way of the system tenant's users.
+    const inside = await asAccount(token, '/api/v1/console/support-access', { method: 'POST', body: JSON.stringify({ tenant_id: systemTenant, reason: 'conformance' }) })
+    expect(inside.status, await inside.clone().text()).toBe(201)
+    for (const end of [{ method: 'PUT', body: JSON.stringify({ active: false }) }, { method: 'DELETE' }]) {
+      const res = await asAccount(token, `/api/v1/users/${sub}`, { ...end, tenant: systemTenant })
+      await conform(end.method, '/api/v1/users/{id}', res.clone())
+      expect(res.status, await res.clone().text()).toBe(409)
+      expect(await code(res)).toBe('last_operator')
+    }
+    const { support_access } = (await inside.json()) as { support_access: { id: string } }
+    expect((await asAccount(token, `/api/v1/console/support-access/${support_access.id}`, { method: 'DELETE' })).ok).toBe(true)
+    // An operator sees the invitations with no support access open.
+    expect((await asAccount(token, '/api/v1/console/invitations')).status).toBe(200)
+    expect((await asOperatorKey(`/api/v1/console/memberships/${membership}`, { method: 'DELETE' })).status).toBe(204)
   })
 
   it('returns a console sign-in to the address it began at', async (ctx) => {

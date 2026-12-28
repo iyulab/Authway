@@ -101,6 +101,18 @@ export type { ServerRefusal } from '@/i18n/problem'
 
 export const consoleApi = {
   me: () => send('get', '/api/v1/console/me'),
+  /** Who administers what, each with its account: everybody for the platform, its tenants' for an owner. */
+  memberships: () => send('get', '/api/v1/console/memberships'),
+  give: (body: RequestBody<'put', '/api/v1/console/memberships'>) => send('put', '/api/v1/console/memberships', { body }),
+  remove: (id: string) => send('delete', '/api/v1/console/memberships/{id}', { path: { id } }),
+  /** The open invitations to administer; the platform's, as the three below. */
+  invitations: () => send('get', '/api/v1/console/invitations'),
+  /** Mails an invitation, in place of an open one; an address with an account gets the role at once. */
+  invite: (body: RequestBody<'post', '/api/v1/console/invitations'>) => send('post', '/api/v1/console/invitations', { body }),
+  /** Mails an open invitation again, with a new link. */
+  resendInvitation: (id: string, locale: string) =>
+    send('post', '/api/v1/console/invitations/{id}/resend', { path: { id }, body: { locale } }),
+  revokeInvitation: (id: string) => send('delete', '/api/v1/console/invitations/{id}', { path: { id } }),
 }
 
 /**
@@ -111,6 +123,10 @@ export const consoleApi = {
 /** Whether the caller reaches into a tenant only through support access. */
 export const needsSupportAccess = (me: ConsoleMe | undefined) =>
   Boolean(me && me.operator && me.actor_type === 'console_user')
+
+/** Whether the caller changes who administers: the platform anywhere, an owner in its tenants. */
+export const managesAdministrators = (me: ConsoleMe | undefined) =>
+  Boolean(me && (me.operator || me.memberships.some((m) => m.role === 'owner')))
 
 export const supportAccessApi = {
   list: () => send('get', '/api/v1/console/support-access'),

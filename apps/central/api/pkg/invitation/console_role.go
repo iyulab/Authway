@@ -44,11 +44,21 @@ func closeFor(db *gorm.DB, id, userID uuid.UUID, now time.Time) error {
 	})
 }
 
-// giveConsoleRole gives the membership the invitation carries, if it still may:
-// its tenant is still the system tenant, the account has the address that was
-// invited, the tenant to administer is there, and an operator who sent it is
-// still one and not suspended. Otherwise the account administers nothing and an operator may
-// give it a role; an account that has a role there keeps the one it has.
+// givesConsoleRole is true of an invitations row that still gives the console
+// role it carries: its tenant is still the system tenant, the tenant to
+// administer is there, and an operator who sent it is still one and not suspended.
+const givesConsoleRole = `(invitations.console_role IS NOT NULL
+	AND EXISTS (SELECT 1 FROM tenants s WHERE s.id = invitations.tenant_id AND s.is_system AND s.deleted_at IS NULL)
+	AND (invitations.console_tenant_id IS NULL OR EXISTS (
+	     SELECT 1 FROM tenants t WHERE t.id = invitations.console_tenant_id AND t.deleted_at IS NULL AND NOT t.is_system))
+	AND (invitations.console_by_key OR EXISTS (
+	     SELECT 1 FROM console_memberships m JOIN users o ON o.id = m.user_id
+	      WHERE m.user_id = invitations.inviter_id AND m.role = 'operator' AND o.active AND o.tenant_id = invitations.tenant_id)))`
+
+// giveConsoleRole gives the membership the invitation carries, if it still may
+// (givesConsoleRole) and the account has the address that was invited. Otherwise
+// the account administers nothing and an operator may give it a role; an account
+// that has a role there keeps the one it has.
 func giveConsoleRole(tx *gorm.DB, id, userID uuid.UUID, now time.Time) error {
 	var given struct {
 		ID       uuid.UUID
@@ -59,14 +69,8 @@ func giveConsoleRole(tx *gorm.DB, id, userID uuid.UUID, now time.Time) error {
 		INSERT INTO console_memberships (id, user_id, tenant_id, role, created_at)
 		SELECT gen_random_uuid(), u.id, i.console_tenant_id, i.console_role, ?
 		  FROM invitations i
-		  JOIN tenants s ON s.id = i.tenant_id AND s.is_system AND s.deleted_at IS NULL
 		  JOIN users u ON u.id = ? AND u.tenant_id = i.tenant_id AND lower(u.email) = lower(i.email)
-		 WHERE i.id = ? AND i.console_role IS NOT NULL
-		   AND (i.console_tenant_id IS NULL OR EXISTS (
-		        SELECT 1 FROM tenants t WHERE t.id = i.console_tenant_id AND t.deleted_at IS NULL AND NOT t.is_system))
-		   AND (i.console_by_key OR EXISTS (
-		        SELECT 1 FROM console_memberships m JOIN users o ON o.id = m.user_id
-		         WHERE m.user_id = i.inviter_id AND m.role = 'operator' AND o.active AND o.tenant_id = i.tenant_id))
+		 WHERE i.id = ? AND i.id IN (SELECT id FROM invitations WHERE `+givesConsoleRole+`)
 		ON CONFLICT DO NOTHING
 		RETURNING id, tenant_id, role`, now.UTC(), userID, id).Scan(&given)
 	if res.Error != nil {

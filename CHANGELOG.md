@@ -21,6 +21,16 @@
   first call also makes the tenant that holds console accounts. Migration 080 adds
   three columns to `invitations`. Authway.NET has no console accounts.
 
+- **Who administers, in the console** — giving somebody the right to administer,
+  or taking it back, took the API and the admin key. The console has a page for
+  it, «Who administers»: operators invite, send again and take back invitations,
+  and change or take away roles; an owner does the latter for their own tenants.
+  New: `GET /api/v1/console/invitations`, `DELETE /api/v1/console/invitations/{id}`,
+  `POST /api/v1/console/invitations/{id}/resend`, and `account` (address, name, in
+  force or not) on each listed membership. The console also links to the page
+  where a console account keeps its own password, second factor and connected
+  providers, and says what to do when a sign-in is refused.
+
 - **An application may leave its roles to Authway** — each application that asks
   "who is an editor here" kept a table of its own, one more place to change when
   a person moves or leaves. An application may now declare its roles, the tenant's
@@ -295,6 +305,9 @@
 
 ### Changed
 
+- A console account can no longer take away the last operator in force, nor
+  suspend or delete that account, its own included (`409 last_operator`); the
+  admin key still can.
 - **`roles` is a claim of Authway's own** (breaking) — a backend can no longer store
   a claim of that name for a user (`400 reserved_claim`), and one stored before is
   no longer issued. Use another name for it, or
@@ -336,6 +349,12 @@
 
 ### Fixed
 
+- **A login domain served from elsewhere looked unfinished** — a host that shows the
+  login screen without pointing at the deployment's own hosting stayed `pending`
+  for ever, and the console asked for a `CNAME` record nobody needed. It is
+  `elsewhere` now: Authway looks at the host and finds the login screen there.
+  Migration 081 allows the status.
+
 - **Signing out of the console left support access open** — the tenants an operator
   had entered stayed open to the account until the hour was over. Signing out now
   ends them, and the tenant's audit log says so.
@@ -349,12 +368,6 @@
   open; otherwise the answer is `409`.
 
 - **A new development copy starts from the documents alone** — the Quick Start
-- **A login domain served from elsewhere looked unfinished** — a host that shows the
-  login screen without pointing at the deployment's own hosting stayed `pending`
-  for ever, and the console asked for a `CNAME` record nobody needed. It is
-  `elsewhere` now: Authway looks at the host and finds the login screen there.
-  Migration 081 allows the status.
-
   left both UIs without their dependencies, and the setup guide read an
   invitation's token from a column that does not exist and called the
   administrator API without its key. It now installs everything, says where the key

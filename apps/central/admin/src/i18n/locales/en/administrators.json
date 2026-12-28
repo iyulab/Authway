@@ -1,0 +1,82 @@
+{
+  "title": "Who administers",
+  "subtitle": "The accounts that come into this console to administer tenants.",
+  "back": "Back to the tenants",
+  "invite": "Invite somebody to administer",
+  "loadFailed": "The list could not be loaded.",
+  "retry": "Try again",
+  "loading": "Loading...",
+  "you": "You",
+  "suspended": "Suspended",
+  "giveUp": "Take away",
+  "giveUpLabel": "Take “{{role}}” from {{who}}",
+  "notYours": "This page is for operators and the owners of tenants.",
+  "role": {
+    "operator": "Operator",
+    "owner": "Owner",
+    "admin": "Admin",
+    "of": "Role of {{who}} ({{tenant}})"
+  },
+  "open": {
+    "title": "Invitations waiting",
+    "until": "valid until {{date}}",
+    "resend": "Send again",
+    "revoke": "Cancel the invitation",
+    "resendLabel": "Send the invitation to {{email}} again",
+    "revokeLabel": "Cancel the invitation to {{email}}"
+  },
+  "operators": {
+    "title": "Operators",
+    "help": "Create and turn off every tenant, and enter one with a reason that is recorded.",
+    "none": "There is no operator yet.",
+    "last": "The last operator cannot be taken away. Invite another one first."
+  },
+  "administrators": {
+    "title": "Tenant administrators",
+    "help": "An owner also changes the tenant’s settings and who administers it; an admin manages its users and applications.",
+    "none": "No tenant has an administrator yet.",
+    "noMatch": "Nobody matches.",
+    "find": "Find by name, email or tenant"
+  },
+  "form": {
+    "title": "Invite somebody to administer",
+    "email": "Email",
+    "role": "To do what",
+    "operator": "Operator — every tenant",
+    "owner": "Owner — one tenant, its settings and administrators",
+    "admin": "Admin — the users and applications of one tenant",
+    "tenant": "Tenant",
+    "pickTenant": "Choose a tenant",
+    "language": "Language of the mail",
+    "message": "Message (optional)",
+    "note": "An address that has a console account gets the role at once, without a mail. An invitation is valid for 7 days, and another to the same address replaces it.",
+    "cancel": "Cancel",
+    "send": "Send the invitation"
+  },
+  "confirm": {
+    "title": "Take “{{role}}” from {{who}}?",
+    "body": "They lose it at once. The account stays, and you can give it again at any time.",
+    "self": "This is the role you are using now. Taken away, you can no longer do its work in this console.",
+    "revokeTitle": "Cancel the invitation",
+    "revokeBody": "Cancel the invitation to {{email}}? The link in the mail stops working.",
+    "revoke": "Cancel the invitation",
+    "changeTitle": "Make {{who}} “{{role}}”?",
+    "change": "Change",
+    "to": {
+      "owner": "They can then change the tenant’s settings and who administers it.",
+      "admin": "They still manage users and applications, but can no longer change the tenant’s settings or who administers it."
+    },
+    "changeSelf": "This is the role you are using now. Once you are no longer an owner, you cannot undo it yourself."
+  },
+  "toast": {
+    "invited": "Invitation sent to {{email}}.",
+    "given": "{{email}} has the role now.",
+    "inviteFailed": "The invitation could not be sent.",
+    "changed": "The role was changed.",
+    "removed": "The role was taken away.",
+    "changeFailed": "The role could not be changed.",
+    "revoked": "The invitation was cancelled.",
+    "revokeFailed": "The invitation could not be cancelled."
+  },
+  "noAccess": "This account administers nothing any more. Ask an operator to invite you again."
+}

@@ -17,5 +17,8 @@ export type SupportAccess = Schemas['SupportAccess']
 export type Capabilities = Schemas['Capabilities']
 export type LoginDomain = Schemas['LoginDomain']
 export type ConsoleMembership = Schemas['ConsoleMembership']
+/** A membership as it is listed: with whose it is. */
+export type ConsoleAdministrator =
+  paths['/api/v1/console/memberships']['get']['responses']['200']['content']['application/json']['memberships'][number]
 export type User = Schemas['User']
 export type ConsoleMe = paths['/api/v1/console/me']['get']['responses']['200']['content']['application/json']

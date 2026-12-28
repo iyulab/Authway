@@ -2469,7 +2469,9 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409':
-          description: The account is the tenant's only active people manager (code last_people_manager)
+          description: |
+            The account is the tenant's only active people manager (code
+            last_people_manager), or the console's only operator (code last_operator)
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -5216,7 +5218,79 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/v1/console/invitations/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [admin]
+      operationId: revokeConsoleInvitation
+      summary: Take back an invitation to administer
+      description: |
+        Operators only. One that was accepted, taken back or replaced is
+        `409 invitation_not_pending`; one that gives no console role is not
+        found here.
+      security: [{ adminKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/console/invitations/{id}/resend:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [admin]
+      operationId: resendConsoleInvitation
+      summary: Mail an invitation to administer again
+      description: |
+        Operators only. Makes a new link and mails it; the one before stops
+        working. Only an open invitation is sent again: one that was accepted,
+        taken back or replaced meanwhile is `409 invitation_not_pending`.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale: { type: string, description: 'The language of the mail, as for resendInvitation.' }
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /api/v1/console/invitations:
+    get:
+      tags: [admin]
+      operationId: listConsoleInvitations
+      summary: The open invitations to administer
+      description: |
+        Operators only: the invitations whose acceptance would now give a
+        console role, newest first. One sent by somebody who is no operator any
+        more is not among them. An operator needs no support access to the
+        system tenant for them.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The open invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminInvitation' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
     post:
       tags: [admin]
       operationId: inviteToConsole
@@ -5302,7 +5376,20 @@ paths:
                 properties:
                   memberships:
                     type: array
-                    items: { $ref: '#/components/schemas/ConsoleMembership' }
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/ConsoleMembership'
+                        - type: object
+                          required: [account]
+                          properties:
+                            account:
+                              description: Whose membership it is.
+                              type: object
+                              required: [email, name, active]
+                              properties:
+                                email: { type: string }
+                                name: { type: string, description: Empty when the account has none. }
+                                active: { type: boolean, description: "False while the account is suspended: it administers nothing." }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -5364,10 +5451,15 @@ paths:
       tags: [admin]
       operationId: removeConsoleMembership
       summary: Remove a console account's role
+      description: |
+        An operator removes any, an owner those of its tenant, their own among
+        them. A console account cannot remove the last operator whose account
+        is in force (409 last_operator); the admin key can.
       security: [{ adminKey: [] }]
       responses:
         '204': { description: Removed }
         '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -6441,7 +6533,9 @@ paths:
                     already issued are refused at once by Authway's endpoints,
                     userinfo and introspection; only a resource server that
                     verifies a JWT itself accepts one until it expires. Sent as
-                    `user.suspended` / `user.reactivated` events.
+                    `user.suspended` / `user.reactivated` events. A console
+                    account cannot suspend the only operator of the console
+                    (`409 last_operator`); the admin key can.
                   type: boolean
                 people_manager:
                   description: |
@@ -6478,6 +6572,9 @@ paths:
       security: [{ adminKey: [] }]
       responses:
         '200':
+      description: |
+        A console account cannot delete the only operator of the console
+        (`409 last_operator`); the admin key can.
           description: Deleted
           content:
             application/json:
@@ -6488,6 +6585,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
 
   /api/v1/users/{id}/claims:
+        '409': { $ref: '#/components/responses/Error' }
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:

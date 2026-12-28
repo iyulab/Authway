@@ -21,6 +21,7 @@ import SettingsPage from '@/pages/SettingsPage'
 import WebhooksPage from '@/pages/WebhooksPage'
 import AuditLogsPage from '@/pages/AuditLogsPage'
 import InvitationsPage from '@/pages/InvitationsPage'
+import AdministratorsPage from '@/pages/AdministratorsPage'
 import AgentAccessPage from '@/pages/AgentAccessPage'
 import { AGENT_ACCESS, keepRequest, takeRequest } from '@/lib/agentAccess'
 
@@ -84,6 +85,16 @@ function App() {
       <>
         <Toaster position="top-right" />
         <AgentAccessPage requestId={agentRequest} />
+      </>
+    )
+  }
+
+  // Who administers is about no one tenant either.
+  if (pathname === '/administrators') {
+    return (
+      <>
+        <Toaster position="top-right" />
+        <AdministratorsPage />
       </>
     )
   }

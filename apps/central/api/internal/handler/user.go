@@ -11,6 +11,7 @@ import (
 	"authway/apps/central/api/internal/service"
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
+	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
@@ -25,6 +26,20 @@ type UserHandler struct {
 	validator    *validator.Validate
 	auditService audit.Service
 	people       *user.People
+	operators    *console.Service
+}
+
+// KeepsAnOperator refuses a console account that suspends or deletes the last
+// operator. The admin key may: it needs none to come back in.
+func (h *UserHandler) KeepsAnOperator(operators *console.Service) { h.operators = operators }
+
+// endingAccount runs end, which suspends or deletes the account id for the
+// caller of c, unless KeepsAnOperator says no.
+func (h *UserHandler) endingAccount(c *fiber.Ctx, id uuid.UUID, end func() error) error {
+	if _, account := c.Locals(console.AccountLocal).(uuid.UUID); !account || h.operators == nil {
+		return end()
+	}
+	return h.operators.EndingAccount(c.Context(), id, end)
 }
 
 // NamesPeopleManagers lets a user update name a people manager.
@@ -236,7 +251,19 @@ func (h *UserHandler) Update(c *fiber.Ctx) error {
 		}
 	}
 
-	updatedUser, err := h.services.UserService.Update(id, &req)
+	var updatedUser *user.User
+	update := func() (err error) {
+		updatedUser, err = h.services.UserService.Update(id, &req)
+		return err
+	}
+	if req.Active != nil && !*req.Active {
+		err = h.endingAccount(c, id, update)
+	} else {
+		err = update()
+	}
+	if errors.Is(err, console.ErrLastOperator) {
+		return refuseLastOperator()
+	}
 	if err != nil {
 		h.logger.Error("Failed to update user", zap.Error(err), zap.String("id", idStr))
 		return fiber.NewError(fiber.StatusNotFound, apierror.Message(err, "user not found"))
@@ -345,7 +372,13 @@ func (h *UserHandler) Remove(c *fiber.Ctx, id uuid.UUID) error {
 	}
 
 	// The user's sessions and tokens end with the account.
-	if err := removeAccount(h.hydraClient, id, h.services.UserService.Delete); err != nil {
+	err = h.endingAccount(c, id, func() error {
+		return removeAccount(h.hydraClient, id, h.services.UserService.Delete)
+	})
+	if errors.Is(err, console.ErrLastOperator) {
+		return refuseLastOperator()
+	}
+	if err != nil {
 		h.logger.Error("Failed to delete user", zap.Error(err), zap.String("id", id.String()))
 		return apierror.Reject(fiber.StatusBadGateway, "authorization_server_unavailable", "The user could not be deleted. Try again shortly.")
 	}

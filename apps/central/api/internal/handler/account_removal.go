@@ -13,6 +13,7 @@ import (
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
+	"authway/apps/central/api/pkg/console"
 	"authway/apps/central/api/pkg/user"
 )
 
@@ -55,12 +56,19 @@ func refuseStaleSignIn(c *fiber.Ctx, detail string) error {
 	return apierror.RefuseWith(c, fiber.StatusUnauthorized, "insufficient_user_authentication", detail, fiber.Map{"max_age": int(recentAuthentication.Seconds())})
 }
 
+// refuseLastOperator is the answer to what would leave the console without an
+// operator whose account is in force.
+func refuseLastOperator() error {
+	return apierror.Reject(fiber.StatusConflict, "last_operator", "This is the only operator of the console. Invite another first.")
+}
+
 // DeleteMe deletes the signed-in user's own account.
 // DELETE /api/v1/profile/me
 //
 // The access token must come from a session whose user signed in within
 // recentAuthentication; otherwise the answer is refuseStaleSignIn. The only
-// active people manager of a tenant is refused: they name another first.
+// active people manager of a tenant is refused: they name another first. So is
+// the only operator of the console.
 func (h *AuthHandler) DeleteMe(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(uuid.UUID)
 	if !ok {
@@ -74,10 +82,19 @@ func (h *AuthHandler) DeleteMe(c *fiber.Ctx) error {
 	if err != nil {
 		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "Account not found.")
 	}
-	if u.PeopleManager && h.people != nil {
-		err = removePerson(h.hydraClient, h.people, u)
+	remove := func() error {
+		if u.PeopleManager && h.people != nil {
+			return removePerson(h.hydraClient, h.people, u)
+		}
+		return removeAccount(h.hydraClient, u.ID, h.userService.Delete)
+	}
+	if h.operators != nil {
+		err = h.operators.EndingAccount(c.Context(), u.ID, remove)
 	} else {
-		err = removeAccount(h.hydraClient, u.ID, h.userService.Delete)
+		err = remove()
+	}
+	if errors.Is(err, console.ErrLastOperator) {
+		return refuseLastOperator()
 	}
 	if errors.Is(err, user.ErrLastPeopleManager) {
 		return refuseLastPeopleManager(c)

@@ -100,6 +100,7 @@
     "group_carries_roles": "This group gives a role in an application. Only an administrator can add someone to it.",
     "groups_not_editable": "Only an administrator changes groups in this organization.",
     "invitation_not_acceptable": "This invitation can no longer be accepted.",
+    "last_operator": "You are the only operator of the console. Invite another first.",
     "last_people_manager": "This is the only people manager. Name another first.",
     "last_sign_in_method": "$t(auth:account.connections.lastWay)",
     "linked_to_another": "That account is already linked to another user.",

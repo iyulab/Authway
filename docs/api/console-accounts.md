@@ -56,8 +56,11 @@ PUT /api/v1/console/memberships
 
 `tenant_id` is left out for the operator role. An operator gives any role; an
 owner gives roles in its tenant. `GET /api/v1/console/memberships` lists the
-memberships of the tenants the caller administers (`?tenant_id=` narrows it);
-`DELETE /api/v1/console/memberships/{id}` removes one. `GET
+memberships of the tenants the caller administers (`?tenant_id=` narrows it),
+each with its account's address, name and whether it is in force (`account`);
+`DELETE /api/v1/console/memberships/{id}` removes one, at once. A console
+account cannot remove the last operator in force, nor suspend or delete that
+account, its own included (`409 last_operator`); the admin key can. `GET
 /api/v1/console/me` answers who the caller is and its memberships — what a
 console offers to pick from.
 
@@ -153,6 +156,13 @@ otherwise). Asking again replaces an invitation that is still open, so ask again
 when a mail did not arrive. An invitation an operator sent gives no role once
 that operator is suspended or an operator no more; the account it made then
 administers nothing until it is given one.
+
+`GET /api/v1/console/invitations` lists the open invitations that would still
+give their role, `POST /api/v1/console/invitations/{id}/resend` mails one again
+and `DELETE /api/v1/console/invitations/{id}` takes it back; all are the
+platform's, with no support access to the system tenant. The console does all of
+this on its page «Who administers» (`/administrators`), linked from the list of
+tenants; an owner finds the administrators of their tenants there.
 
 When no operator can sign in, the admin key is the way back in: invite again,
 another address if need be. The system tenant's own rule about who may be

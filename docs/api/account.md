@@ -93,6 +93,7 @@ A typical "delete my account" button therefore does:
 |--------|--------|---------|
 | `401` | `unauthorized` | No token, or one that is no longer valid |
 | `404` | `not_found` | The account no longer exists |
+| `409` | `last_operator` | A console account that is the only operator in force; they invite another first |
 | `409` | `last_people_manager` | The account is the tenant's only active [people manager](#the-people-page); they name another first |
 | `502` | `authorization_server_unavailable` | The sessions could not be ended; **nothing was deleted** — try again |
 

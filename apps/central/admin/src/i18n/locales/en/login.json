@@ -14,6 +14,12 @@
     "signingIn": "Signing in...",
     "failed": "Sign-in could not be completed: {{error}}",
     "back": "Back to sign-in",
-    "noSignIn": "No sign-in was started from this console."
+    "noSignIn": "No sign-in was started from this console.",
+    "deniedTitle": "You did not get into the console",
+    "denied": "Only accounts that were invited can use the console. Sign in with the address that was invited. If you have not accepted the invitation yet, open the link in its mail first.",
+    "deniedInvite": "If nobody invited you, ask an operator of this Authway to.",
+    "reason": "Authway says: {{error}}",
+    "deniedOther": "An account of another address, at Google for example, works once you sign in with the invited one and connect it under “My account”.",
+    "deniedCancelled": "If you cancelled the sign-in, sign in again."
   }
 }

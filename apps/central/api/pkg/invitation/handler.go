@@ -391,9 +391,51 @@ func (h *Handler) RevokeInvitation(c *fiber.Ctx) error {
 	if err := h.admit(c, id); err != nil {
 		return err
 	}
+	return h.revoke(c, id)
+}
 
+// ListConsoleInvitations handles GET /api/v1/console/invitations, for the
+// platform: an operator's account reaches the system tenant's own invitations
+// only through support access.
+func (h *Handler) ListConsoleInvitations(c *fiber.Ctx) error {
+	invitations, err := h.service.ListForConsole()
+	if err != nil {
+		return h.refuseByID(c, err, "failed to list invitations")
+	}
+	return c.JSON(fiber.Map{"invitations": invitations})
+}
+
+// RevokeConsoleInvitation handles DELETE /api/v1/console/invitations/:id, for
+// the platform. An invitation that gives no console role is not found here.
+func (h *Handler) RevokeConsoleInvitation(c *fiber.Ctx) error {
+	return h.ofConsole(c, h.revoke)
+}
+
+// ResendConsoleInvitation handles POST /api/v1/console/invitations/:id/resend,
+// for the platform. Only an open invitation is sent again: one accepted or
+// taken back since somebody looked is not made anew.
+func (h *Handler) ResendConsoleInvitation(c *fiber.Ctx) error { return h.ofConsole(c, h.resend) }
+
+// ofConsole does what do does to the invitation the path names, if it gives a
+// console role.
+func (h *Handler) ofConsole(c *fiber.Ctx, do func(*fiber.Ctx, uuid.UUID) error) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "invalid invitation ID")
+	}
+	inv, err := h.service.GetByID(id)
+	if err == nil && inv.ConsoleRole == nil {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return h.refuseByID(c, err, "failed to get invitation")
+	}
+	return do(c, id)
+}
+
+func (h *Handler) revoke(c *fiber.Ctx, id uuid.UUID) error {
 	if err := h.service.Revoke(id); err != nil {
-		h.logger.Warn("Failed to revoke invitation", zap.Error(err), zap.String("invitation_id", idStr))
+		h.logger.Warn("Failed to revoke invitation", zap.Error(err), zap.String("invitation_id", id.String()))
 		return h.refuseByID(c, err, "failed to revoke invitation")
 	}
 	if inv, err := h.service.GetByID(id); err == nil {
@@ -415,6 +457,10 @@ func (h *Handler) ResendInvitation(c *fiber.Ctx) error {
 		return err
 	}
 
+	return h.resend(c, id)
+}
+
+func (h *Handler) resend(c *fiber.Ctx, id uuid.UUID) error {
 	// The body is optional: a resend without one is written in the language
 	// the request asks for.
 	var req ResendInvitationRequest
@@ -432,7 +478,7 @@ func (h *Handler) ResendInvitation(c *fiber.Ctx) error {
 	}
 
 	if err := h.service.Resend(id, locale); err != nil {
-		h.logger.Warn("Failed to resend invitation", zap.Error(err), zap.String("invitation_id", idStr))
+		h.logger.Warn("Failed to resend invitation", zap.Error(err), zap.String("invitation_id", id.String()))
 		return h.refuseByID(c, err, "failed to resend invitation")
 	}
 	if inv, err := h.service.GetByID(id); err == nil {

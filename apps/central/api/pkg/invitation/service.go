@@ -89,6 +89,9 @@ type Service interface {
 	// ListByTenant returns one page of a tenant's invitations, newest first,
 	// optionally only those in one status, and how many match in total.
 	ListByTenant(tenantID uuid.UUID, status InvitationStatus, limit, offset int) ([]Invitation, int64, error)
+	// ListForConsole returns the open invitations whose acceptance would now
+	// give a console role, newest first.
+	ListForConsole() ([]Invitation, error)
 	Accept(token string, userID *uuid.UUID, name, password string) (*user.User, error)
 	Revoke(id uuid.UUID) error
 	// Resend issues a new link for a pending invitation and emails it in locale.
@@ -508,6 +511,16 @@ func (s *service) ListByTenant(tenantID uuid.UUID, status InvitationStatus, limi
 	}
 	s.hydrateAll(invitations)
 	return invitations, total, nil
+}
+
+func (s *service) ListForConsole() ([]Invitation, error) {
+	invitations := []Invitation{}
+	if err := s.db.Where("status = ? AND expires_at > ? AND "+givesConsoleRole, StatusPending, time.Now()).
+		Order("created_at DESC").Find(&invitations).Error; err != nil {
+		return nil, fmt.Errorf("failed to list console invitations: %w", err)
+	}
+	s.hydrateAll(invitations)
+	return invitations, nil
 }
 
 // hydrateAll hydrates a slice in place (the elements, not copies).
