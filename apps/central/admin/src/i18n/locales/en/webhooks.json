@@ -49,6 +49,11 @@
     "groupMemberAdded": "Person Added to a Group",
     "signupRequested": "Sign-up Requested",
     "groupMemberRemoved": "Person Removed from a Group",
+    "applicationCreated": "Application Created",
+    "applicationUpdated": "Application Updated",
+    "applicationDeleted": "Application Deleted",
+    "roleAssigned": "Role Given",
+    "roleUnassigned": "Role Taken Away",
     "clientCreated": "Client Created",
     "clientUpdated": "Client Updated",
     "clientDeleted": "Client Deleted"

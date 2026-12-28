@@ -143,6 +143,9 @@ export const supportAccessApi = {
 export const usersApi = {
   list: (query?: Query<'get', '/api/v1/users'>) => send('get', '/api/v1/users', { query }),
 
+  /** The roles the account has, by application: its own and those of its groups. */
+  roles: (id: string) => send('get', '/api/v1/users/{id}/roles', { path: { id } }),
+
   /** The groups the account is in. */
   groups: (id: string) => send('get', '/api/v1/users/{id}/groups', { path: { id } }),
 
@@ -174,6 +177,48 @@ export const usersApi = {
   releaseAddress: (id: string, held: string) => send('delete', '/api/v1/users/{id}/held-addresses/{held}', { path: { id, held } }),
 }
 
+/** The roles somebody has in one application. */
+export type HeldRoles = Answer<'get', '/api/v1/users/{id}/roles'>['applications'][number]
+
+export type Application = Answer<'get', '/api/v1/applications/{id}'>
+export type ApplicationRole = Answer<'get', '/api/v1/applications/{id}/roles'>['roles'][number]
+
+/** Applications that leave their roles to the tenant (docs/api/application-roles.md). Offered when capabilities.application_roles is true. */
+export const applicationsApi = {
+  list: (query?: Query<'get', '/api/v1/applications'>) => send('get', '/api/v1/applications', { query }),
+
+  get: (id: string) => send('get', '/api/v1/applications/{id}', { path: { id } }),
+
+  create: (body: RequestBody<'post', '/api/v1/applications'>) => send('post', '/api/v1/applications', { body }),
+
+  update: (id: string, body: RequestBody<'put', '/api/v1/applications/{id}'>) =>
+    send('put', '/api/v1/applications/{id}', { path: { id }, body }),
+
+  delete: (id: string) => send('delete', '/api/v1/applications/{id}', { path: { id } }),
+
+  roles: (id: string) => send('get', '/api/v1/applications/{id}/roles', { path: { id } }),
+
+  clients: (id: string) => send('get', '/api/v1/applications/{id}/clients', { path: { id } }),
+
+  link: (id: string, client: string) => send('put', '/api/v1/applications/{id}/clients/{client}', { path: { id, client } }),
+
+  unlink: (id: string, client: string) => send('delete', '/api/v1/applications/{id}/clients/{client}', { path: { id, client } }),
+
+  /** Who was given its roles, people and groups. */
+  assignments: (id: string, query?: Query<'get', '/api/v1/applications/{id}/assignments'>) =>
+    send('get', '/api/v1/applications/{id}/assignments', { path: { id }, query }),
+
+  give: (id: string, role: string, to: 'user' | 'group', holder: string) =>
+    to === 'user'
+      ? send('put', '/api/v1/applications/{id}/roles/{role}/users/{user_id}', { path: { id, role, user_id: holder } })
+      : send('put', '/api/v1/applications/{id}/roles/{role}/groups/{group_id}', { path: { id, role, group_id: holder } }),
+
+  take: (id: string, role: string, from: 'user' | 'group', holder: string) =>
+    from === 'user'
+      ? send('delete', '/api/v1/applications/{id}/roles/{role}/users/{user_id}', { path: { id, role, user_id: holder } })
+      : send('delete', '/api/v1/applications/{id}/roles/{role}/groups/{group_id}', { path: { id, role, group_id: holder } }),
+}
+
 export type Group = Answer<'get', '/api/v1/groups/{id}'>
 export type GroupMember = Answer<'get', '/api/v1/groups/{id}/members'>['members'][number]
 
@@ -192,6 +237,9 @@ export const groupsApi = {
 
   members: (id: string, query?: Query<'get', '/api/v1/groups/{id}/members'>) =>
     send('get', '/api/v1/groups/{id}/members', { path: { id }, query }),
+
+  /** The roles the group gives whoever is in it, by application. */
+  roles: (id: string) => send('get', '/api/v1/groups/{id}/roles', { path: { id } }),
 
   add: (id: string, user_id: string) => send('put', '/api/v1/groups/{id}/members/{user_id}', { path: { id, user_id } }),
 

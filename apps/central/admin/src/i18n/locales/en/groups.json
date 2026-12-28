@@ -43,6 +43,8 @@
     "searchFailed": "The search failed. Type again to retry.",
     "people": "People {{count}}",
     "suspended": "Suspended",
+    "carries": "Roles this group gives",
+    "carriesHelp": "Whoever you add to this group gets these too.",
     "remove": "Remove",
     "removeLabel": "Remove {{name}}",
     "added": "Added {{name}}",

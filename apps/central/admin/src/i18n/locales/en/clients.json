@@ -119,7 +119,8 @@
       "profile": "Profile",
       "email": "Email",
       "offline_access": "Offline Access",
-      "groups": "Groups"
+      "groups": "Groups",
+      "roles": "Roles in the application (roles)"
     },
     "tokenStrategies": {
       "default": "Default (inherit server setting)",

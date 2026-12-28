@@ -43,6 +43,8 @@
     "searchFailed": "사람을 찾지 못했습니다. 다시 입력해 보세요.",
     "people": "사람 {{count}}",
     "suspended": "정지됨",
+    "carries": "이 그룹에 걸린 역할",
+    "carriesHelp": "이 그룹에 사람을 넣으면 아래 역할도 맡게 됩니다.",
     "remove": "빼기",
     "removeLabel": "{{name}} 빼기",
     "added": "{{name}} 님을 넣었습니다",

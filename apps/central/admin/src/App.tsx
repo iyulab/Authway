@@ -13,6 +13,8 @@ import ClientsPage from '@/pages/ClientsPage'
 import ClientCreatePage from '@/pages/ClientCreatePage'
 import ClientDetailPage from '@/pages/ClientDetailPage'
 import UsersPage from '@/pages/UsersPage'
+import ApplicationPage from '@/pages/ApplicationPage'
+import ApplicationsPage from '@/pages/ApplicationsPage'
 import GroupsPage from '@/pages/GroupsPage'
 import GroupPage from '@/pages/GroupPage'
 import SettingsPage from '@/pages/SettingsPage'
@@ -108,6 +110,8 @@ function App() {
           <Route path="/clients/new" element={<ClientCreatePage />} />
           <Route path="/clients/:clientId" element={<ClientDetailPage />} />
           <Route path="/users" element={<UsersPage />} />
+          <Route path="/applications" element={<ApplicationsPage />} />
+          <Route path="/applications/:applicationId" element={<ApplicationPage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/:groupId" element={<GroupPage />} />
           <Route path="/webhooks" element={<WebhooksPage />} />

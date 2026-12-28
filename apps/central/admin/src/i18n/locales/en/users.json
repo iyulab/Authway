@@ -139,6 +139,7 @@
     "managerFailed": "The people manager could not be changed"
   },
   "form": {
+    "roles": "Roles in applications",
     "modalTitle": "Edit User",
     "email": "Email",
     "connected": "Connected accounts",

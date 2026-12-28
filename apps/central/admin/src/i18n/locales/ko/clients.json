@@ -119,7 +119,8 @@
       "profile": "프로필 (profile)",
       "email": "이메일 (email)",
       "offline_access": "오프라인 접근 (offline_access)",
-      "groups": "소속 그룹 (groups)"
+      "groups": "소속 그룹 (groups)",
+      "roles": "앱에서의 역할 (roles)"
     },
     "tokenStrategies": {
       "default": "기본값 (서버 설정을 따름)",

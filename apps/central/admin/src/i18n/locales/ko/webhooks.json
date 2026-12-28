@@ -49,6 +49,11 @@
     "groupMemberAdded": "그룹에 사람 추가",
     "signupRequested": "가입 신청",
     "groupMemberRemoved": "그룹에서 사람 제거",
+    "applicationCreated": "앱 생성",
+    "applicationUpdated": "앱 변경",
+    "applicationDeleted": "앱 삭제",
+    "roleAssigned": "역할 부여",
+    "roleUnassigned": "역할 회수",
     "clientCreated": "클라이언트 생성",
     "clientUpdated": "클라이언트 수정",
     "clientDeleted": "클라이언트 삭제"

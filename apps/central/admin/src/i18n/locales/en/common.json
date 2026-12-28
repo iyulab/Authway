@@ -42,6 +42,7 @@
     "clients": "Applications (clients)",
     "users": "Users",
     "groups": "Groups",
+    "applicationRoles": "Application roles",
     "invitations": "Invitations",
     "webhooks": "Webhooks",
     "auditLogs": "Audit logs",

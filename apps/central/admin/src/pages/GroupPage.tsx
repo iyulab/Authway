@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { Button, Card, ConfirmDialog, EmptyState, Loading, Pagination } from '@/components/ui'
+import { HeldRolesList } from '@/components/applications/HeldRolesList'
 import { AddPerson } from '@/components/groups/AddPerson'
 import { GroupFormModal } from '@/components/groups/GroupFormModal'
 import { apiErrorMessage, groupsApi } from '@/lib/api'
@@ -139,6 +140,17 @@ const GroupPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      <HeldRolesList
+        of="group"
+        id={groupId}
+        heading={
+          <>
+            <h2 className="text-sm font-semibold text-gray-900">{t('page.carries')}</h2>
+            <p className="text-xs text-gray-500">{t('page.carriesHelp')}</p>
+          </>
+        }
+      />
 
       <Card>
         <div className="border-b border-gray-200 p-4">

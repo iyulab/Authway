@@ -139,6 +139,7 @@
     "managerFailed": "사람 담당자를 바꾸지 못했습니다"
   },
   "form": {
+    "roles": "앱에서의 역할",
     "modalTitle": "사용자 수정",
     "email": "이메일",
     "connected": "연결된 계정",

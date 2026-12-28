@@ -1,0 +1,93 @@
+{
+  "title": "Application roles",
+  "subtitle": "Give people and groups the roles an application declares. Each application chooses whether to use this; one that does not is as before.",
+  "create": "Add application",
+  "search": "Find an application by name",
+  "loading": "Loading applications...",
+  "loadFailed": "The applications could not be loaded.",
+  "retry": "Try again",
+  "columns": {
+    "name": "Name",
+    "roles": "Roles",
+    "clients": "Clients"
+  },
+  "empty": {
+    "title": "No application leaves its roles here yet",
+    "help": "Add an application and link its clients. It can then declare its roles.",
+    "noMatch": "No application matches"
+  },
+  "form": {
+    "name": "Name",
+    "description": "Description (optional)",
+    "servers": "The application's servers, one per line (optional)",
+    "serversHelp": "What stands in a token's aud. Access tokens for these servers alone say the roles.",
+    "create": "Add",
+    "save": "Save",
+    "cancel": "Cancel",
+    "failed": "The application could not be saved."
+  },
+  "made": "Application added",
+  "saved": "Saved",
+  "page": {
+    "back": "All applications",
+    "edit": "Edit",
+    "delete": "Delete",
+    "servers": "Servers:",
+    "gone": "This application was not found. It may have been deleted."
+  },
+  "roles": {
+    "title": "Roles and who has them",
+    "undeclared": "The application has not declared its roles yet",
+    "undeclaredHelp": "An application declares them itself when it is deployed. Link its confidential client below and give its developer this call.",
+    "give": "Give this role",
+    "giveLabel": "Give the role {{role}}",
+    "find": "Find by name, email or group name",
+    "group": "Group",
+    "suspended": "Suspended",
+    "has": "Has it",
+    "noMatch": "No person or group matches.",
+    "more": "{{count}} more match. Type more to narrow them down.",
+    "searchFailed": "The search failed. Type again.",
+    "groupHelp": "Everyone in a group has its roles, and whoever joins later.",
+    "nobody": "Nobody has it yet.",
+    "take": "Take away",
+    "takeLabel": "Take the role {{role}} from {{name}}",
+    "gave": "Gave {{name}} the role {{role}}",
+    "took": "Took the role {{role}} from {{name}}",
+    "undo": "Undo",
+    "giveFailed": "The role could not be given.",
+    "takeFailed": "The role could not be taken away.",
+    "loadFailed": "Who has this role could not be loaded.",
+    "mfa": "second factor",
+    "maxAge": "signed in within {{count}} min",
+    "maxAgeSeconds": "signed in within {{count}} s",
+    "kind": {
+      "person": "people only",
+      "automation": "automation accounts only"
+    }
+  },
+  "clients": {
+    "title": "Clients of this application",
+    "help": "Ways into the same application, such as its web screens, mobile app and server. Their tokens say the roles when the client is registered for the scope roles and asks for it.",
+    "choose": "Choose a client",
+    "link": "Link client",
+    "linked": "Client linked",
+    "linkFailed": "The client could not be linked.",
+    "unlink": "Unlink",
+    "unlinkLabel": "Unlink {{name}}",
+    "unlinked": "Client unlinked",
+    "unlinkFailed": "The client could not be unlinked.",
+    "loadFailed": "The clients could not be loaded."
+  },
+  "held": {
+    "by": "{{role}} (from {{groups}})",
+    "loadFailed": "The roles could not be loaded."
+  },
+  "remove": {
+    "title": "Delete the roles of “{{name}}”?",
+    "message": "Its roles and who has them are deleted, and the application is told no roles any more. Accounts and clients stay. This cannot be undone.",
+    "confirm": "Delete",
+    "done": "Application deleted",
+    "failed": "The application could not be deleted."
+  }
+}

@@ -42,6 +42,7 @@
     "clients": "앱(클라이언트) 관리",
     "users": "사용자 관리",
     "groups": "그룹",
+    "applicationRoles": "앱의 역할",
     "invitations": "초대 관리",
     "webhooks": "웹훅",
     "auditLogs": "감사 로그",
