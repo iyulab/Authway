@@ -285,12 +285,13 @@ func acceptAuthenticatedLogin(hc *hydra.Client, store *AuthenticationStore, chal
 const sessionClaim = "sid"
 
 // withSession returns claims for an access token with what is known of the
-// login session it is issued in: the session's id, and auth_time when the
-// session's authentication time is known. The map it is given is left
-// untouched: the same claims may also go into the ID token, whose sid and
-// auth_time the authorization server sets itself.
+// login session it is issued in: the session's id, and auth_time and amr when
+// how the session was authenticated is known. An API that holds only the access
+// token has to know both to judge how the user signed in. The map it is given is left
+// untouched: the same claims may also go into the ID token, whose sid,
+// auth_time and amr the authorization server sets itself.
 func withSession(claims map[string]any, store *AuthenticationStore, sessionID, userID string) map[string]any {
-	out := make(map[string]any, len(claims)+2)
+	out := make(map[string]any, len(claims)+3)
 	for k, v := range claims {
 		out[k] = v
 	}
@@ -299,6 +300,9 @@ func withSession(claims map[string]any, store *AuthenticationStore, sessionID, u
 	}
 	if a, ok := store.Lookup(sessionID, userID); ok {
 		out["auth_time"] = a.At.Unix()
+		if len(a.Methods) > 0 {
+			out["amr"] = a.Methods
+		}
 	}
 	return out
 }

@@ -2,6 +2,31 @@
 
 ### Added
 
+- **An application may leave its roles to Authway** — each application that asks
+  "who is an editor here" kept a table of its own, one more place to change when
+  a person moves or leaves. An application may now declare its roles, the tenant's
+  administrators give them to people and groups, and the application reads them in
+  the claim `roles` (scope `roles`), read again at every refresh, or asks whether a
+  person may do something at `POST /access/v1/evaluation` (OpenID AuthZEN
+  Authorization API 1.0). A permission may need a recent sign-in, a second factor
+  or an account of a person. It is optional; rules that need an application's own
+  data stay in the application. New: `/api/v1/applications`,
+  `PUT /api/v1/application/roles`, `GET /api/v1/users/{id}/roles` and
+  `/groups/{id}/roles`, the scopes `admin.applications:read`,
+  `admin.applications:write` and `admin.role-assignments:write`, the events
+  `application.*` and `role.*`, `capabilities.application_roles` and
+  `access_evaluation`. Adding someone to a group that carries a role takes the
+  right to give roles. See `docs/api/application-roles.md`. Migration 079 adds five
+  tables. The console's new page «Application roles» shows an application's roles,
+  who has them and its clients; a group's page and the user dialog show the roles
+  they give or have. Authway.NET does not have any of it yet. The authorization
+  server's configuration has a new scope and new claims (`configs/hydra.shared.env`),
+  so it is deployed as well.
+
+- **Access tokens say how the user signed in** — `amr` was in the ID token only, so
+  an API could not tell whether a second factor was used. Access tokens and
+  introspection now carry it.
+
 - **An administrator signs an account out everywhere** — when someone else might
   be signed in to an account, the only way to end that was to suspend it, which
   shut its owner out too. The console's user list and the people page now end every
@@ -251,6 +276,10 @@
 
 ### Changed
 
+- **`roles` is a claim of Authway's own** (breaking) — a backend can no longer store
+  a claim of that name for a user (`400 reserved_claim`), and one stored before is
+  no longer issued. Use another name for it, or
+  [roles of the application](docs/api/application-roles.md).
 - The sign-in screens show sooner: telemetry (Application Insights) is loaded
   after the page instead of with it, a fifth less to download first, and the
   browser connects to the API while the app is still downloading. The console

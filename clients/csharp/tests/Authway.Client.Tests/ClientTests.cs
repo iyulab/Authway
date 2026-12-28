@@ -152,16 +152,16 @@ public class ClientTests
     [Fact]
     public async Task Patches_claims_as_a_json_object()
     {
-        var (client, handler) = Answering(HttpStatusCode.OK, """{"claims":{"roles":["editor"]}}""");
+        var (client, handler) = Answering(HttpStatusCode.OK, """{"claims":{"teams":["sales"]}}""");
 
-        var stored = await client.Users.PatchClaimsAsync("u 1", JsonSerializer.SerializeToElement(new Dictionary<string, string[]> { ["roles"] = ["editor"] }),
+        var stored = await client.Users.PatchClaimsAsync("u 1", JsonSerializer.SerializeToElement(new Dictionary<string, string[]> { ["teams"] = ["sales"] }),
             TestContext.Current.CancellationToken);
 
-        stored.GetProperty("roles")[0].GetString().Should().Be("editor");
+        stored.GetProperty("teams")[0].GetString().Should().Be("sales");
         var (request, body) = handler.Seen.Single();
         request.Method.Should().Be(HttpMethod.Patch);
         request.RequestUri!.AbsolutePath.Should().Be("/api/v1/users/u%201/claims");
-        body.Should().Be("""{"claims":{"roles":["editor"]}}""");
+        body.Should().Be("""{"claims":{"teams":["sales"]}}""");
     }
 
     [Fact]

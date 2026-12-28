@@ -21,6 +21,15 @@ type EventData struct {
 	Group *EventGroup `json:"group,omitempty"`
 	// Member is the account added to a group or removed from it.
 	Member *EventRef `json:"member,omitempty"`
+	// Role is the role of the application that was given or taken away.
+	Role *EventRole `json:"role,omitempty"`
+}
+
+// EventRole is a role and whom it was given to or taken from: a Holder of Type
+// "user" or "group".
+type EventRole struct {
+	Key    string   `json:"key"`
+	Holder EventRef `json:"holder"`
 }
 
 // EventGroup is a group's name and description.
@@ -30,7 +39,7 @@ type EventGroup struct {
 }
 
 // EventRef points at a resource or an actor. A resource's Type is "user",
-// "client", "group" or "signup_request". An actor's Type is what the audit log records as actor_type —
+// "client", "group", "application" or "signup_request". An actor's Type is what the audit log records as actor_type —
 // "user", "api_key", "admin_session", "service_client" or "system" — and its
 // ID is empty when the actor has none (the system, or the deployment's key).
 type EventRef struct {
@@ -41,30 +50,38 @@ type EventRef struct {
 // auditEvents maps what the audit log records to the event it is sent as. An
 // audit action without an entry is not a webhook event.
 var auditEvents = map[audit.AuditAction]EventType{
-	audit.ActionUserCreated:           EventUserCreated,
-	audit.ActionUserUpdated:           EventUserUpdated,
-	audit.ActionUserDeleted:           EventUserDeleted,
-	audit.ActionUserLogin:             EventUserLogin,
-	audit.ActionUserLogout:            EventUserLogout,
-	audit.ActionUserPasswordReset:     EventUserPasswordChanged,
-	audit.ActionUserPasswordChanged:   EventUserPasswordChanged,
-	audit.ActionUserEmailChanged:      EventUserEmailChanged,
-	audit.ActionUserEmailChangeUndone: EventUserEmailChanged,
-	audit.ActionUserConnectionRemoved: EventUserUpdated,
-	audit.ActionUserMFAEnabled:        EventUserMFAEnabled,
-	audit.ActionUserMFADisabled:       EventUserMFADisabled,
-	audit.ActionUserMFAReset:          EventUserMFADisabled,
-	audit.ActionUserSuspended:         EventUserSuspended,
-	audit.ActionUserReactivated:       EventUserReactivated,
-	audit.ActionClientCreated:         EventClientCreated,
-	audit.ActionClientUpdated:         EventClientUpdated,
-	audit.ActionClientDeleted:         EventClientDeleted,
-	audit.ActionGroupCreated:          EventGroupCreated,
-	audit.ActionGroupUpdated:          EventGroupUpdated,
-	audit.ActionGroupDeleted:          EventGroupDeleted,
-	audit.ActionGroupMemberAdded:      EventGroupMemberAdded,
-	audit.ActionGroupMemberRemoved:    EventGroupMemberRemoved,
-	audit.ActionSignupRequested:       EventSignupRequested,
+	audit.ActionUserCreated:              EventUserCreated,
+	audit.ActionUserUpdated:              EventUserUpdated,
+	audit.ActionUserDeleted:              EventUserDeleted,
+	audit.ActionUserLogin:                EventUserLogin,
+	audit.ActionUserLogout:               EventUserLogout,
+	audit.ActionUserPasswordReset:        EventUserPasswordChanged,
+	audit.ActionUserPasswordChanged:      EventUserPasswordChanged,
+	audit.ActionUserEmailChanged:         EventUserEmailChanged,
+	audit.ActionUserEmailChangeUndone:    EventUserEmailChanged,
+	audit.ActionUserConnectionRemoved:    EventUserUpdated,
+	audit.ActionUserMFAEnabled:           EventUserMFAEnabled,
+	audit.ActionUserMFADisabled:          EventUserMFADisabled,
+	audit.ActionUserMFAReset:             EventUserMFADisabled,
+	audit.ActionUserSuspended:            EventUserSuspended,
+	audit.ActionUserReactivated:          EventUserReactivated,
+	audit.ActionClientCreated:            EventClientCreated,
+	audit.ActionClientUpdated:            EventClientUpdated,
+	audit.ActionClientDeleted:            EventClientDeleted,
+	audit.ActionGroupCreated:             EventGroupCreated,
+	audit.ActionGroupUpdated:             EventGroupUpdated,
+	audit.ActionGroupDeleted:             EventGroupDeleted,
+	audit.ActionGroupMemberAdded:         EventGroupMemberAdded,
+	audit.ActionGroupMemberRemoved:       EventGroupMemberRemoved,
+	audit.ActionApplicationCreated:       EventApplicationCreated,
+	audit.ActionApplicationUpdated:       EventApplicationUpdated,
+	audit.ActionApplicationRolesDeclared: EventApplicationUpdated,
+	audit.ActionApplicationClientAdded:   EventApplicationUpdated,
+	audit.ActionApplicationClientRemoved: EventApplicationUpdated,
+	audit.ActionApplicationDeleted:       EventApplicationDeleted,
+	audit.ActionRoleAssigned:             EventRoleAssigned,
+	audit.ActionRoleUnassigned:           EventRoleUnassigned,
+	audit.ActionSignupRequested:          EventSignupRequested,
 }
 
 // FromAudit returns a function that sends the webhook event, if any, for an
@@ -84,8 +101,11 @@ func FromAudit(webhooks Service, logger *zap.Logger) func(audit.AuditLog) {
 		if entry.ActorID != nil {
 			data.Actor.ID = entry.ActorID.String()
 		}
-		if entry.ResourceType == "group" {
+		switch entry.ResourceType {
+		case "group":
 			aboutGroup(&data, event, entry.Details)
+		case "application":
+			aboutRole(&data, event, entry.Details)
 		}
 		if err := webhooks.Trigger(entry.TenantID, event, data); err != nil {
 			logger.Error("Failed to send webhook event", zap.String("event", string(event)), zap.Error(err))
@@ -93,14 +113,30 @@ func FromAudit(webhooks Service, logger *zap.Logger) func(audit.AuditLog) {
 	}
 }
 
+// aboutRole adds whom a role was given to or taken from.
+func aboutRole(data *EventData, event EventType, details string) {
+	if event != EventRoleAssigned && event != EventRoleUnassigned {
+		return
+	}
+	text := recorded(details)
+	holder := EventRef{Type: "user", ID: text(audit.DetailUserID)}
+	if group := text(audit.DetailGroupID); group != "" {
+		holder = EventRef{Type: "group", ID: group}
+	}
+	data.Role = &EventRole{Key: text(audit.DetailRole), Holder: holder}
+}
+
+// recorded reads the texts among an entry's details; a missing one is empty.
+func recorded(details string) func(key string) string {
+	var said map[string]any
+	_ = json.Unmarshal([]byte(details), &said)
+	return func(key string) string { s, _ := said[key].(string); return s }
+}
+
 // aboutGroup adds what an event about a group says beyond its id, from what
 // the audit log recorded.
 func aboutGroup(data *EventData, event EventType, details string) {
-	var recorded map[string]any
-	if err := json.Unmarshal([]byte(details), &recorded); err != nil {
-		return
-	}
-	text := func(key string) string { s, _ := recorded[key].(string); return s }
+	text := recorded(details)
 	switch event {
 	case EventGroupMemberAdded, EventGroupMemberRemoved:
 		data.Member = &EventRef{Type: "user", ID: text(audit.DetailUserID)}

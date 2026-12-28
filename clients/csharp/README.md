@@ -39,7 +39,7 @@ var app = await authway.Clients.CreateAsync(new NewOAuthClient(
 await authway.Invitations.CreateAsync("person@example.com", clientId: app.Client.ClientId);
 
 var user = await authway.Users.GetAsync(sub);
-await authway.Users.PatchClaimsAsync(sub, JsonSerializer.SerializeToElement(new { roles = new[] { "editor" } }));
+await authway.Users.PatchClaimsAsync(sub, JsonSerializer.SerializeToElement(new { department = "sales" }));
 ```
 
 A token that is refreshed goes in as a delegate called before each request:

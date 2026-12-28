@@ -26,7 +26,7 @@ func TestTokenHook_IssuesNothingForATestAccountWhereTheyAreOff(t *testing.T) {
 		return id == test, nil
 	}
 	app := fiber.New()
-	app.Post("/token-hook", NewTokenHook([]string{"hook-key"}, nil, nil, zap.NewNop()).RefusesTestAccounts(has).Hook)
+	app.Post("/token-hook", NewTokenHook([]string{"hook-key"}, nil, nil, zap.NewNop()).RefusesAccounts(AccountStanding{IsTestAccount: has}).Hook)
 	for _, tc := range []struct {
 		subject uuid.UUID
 		grant   string

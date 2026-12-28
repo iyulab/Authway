@@ -18,6 +18,9 @@ type CapabilitiesHandler struct {
 	agents bool
 	// tickets is whether a sign-in ticket can be exchanged for an access token.
 	tickets bool
+	// applicationRoles is whether tokens say a person's roles, read again at
+	// each refresh: that takes the token hook.
+	applicationRoles bool
 	// approvals is whether a client can ask a user to approve an action.
 	approvals bool
 	// passkeys is whether users can sign in with, and register, passkeys.
@@ -62,6 +65,12 @@ func (h *CapabilitiesHandler) ExchangesDelegations() *CapabilitiesHandler {
 // GivesAgentsAccess reports agent_access as offered.
 func (h *CapabilitiesHandler) GivesAgentsAccess() *CapabilitiesHandler {
 	h.agents = true
+	return h
+}
+
+// TellsApplicationRoles reports application_roles as offered.
+func (h *CapabilitiesHandler) TellsApplicationRoles() *CapabilitiesHandler {
+	h.applicationRoles = true
 	return h
 }
 
@@ -145,6 +154,11 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //     old address can undo that for a week (/api/v1/users/email-change)
 //   - groups: a tenant names groups of its people; an application asks for the
 //     scope groups to have a person's in the tokens (/api/v1/groups)
+//   - application_roles: an application declares its roles, administrators give
+//     them to people and groups, and it asks for the scope roles to have a
+//     person's in the tokens (/api/v1/applications)
+//   - access_evaluation: an application asks whether a person may do something
+//     (POST /access/v1/evaluation, OpenID AuthZEN Authorization API 1.0)
 //   - ciba: decoupled approval in the shape of OpenID CIBA (with an ID token)
 //     — not offered
 func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
@@ -175,6 +189,8 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"webhooks":                       true,
 		"email_change":                   true,
 		"groups":                         true,
+		"application_roles":              h.applicationRoles,
+		"access_evaluation":              true,
 		"client_provider_apps":           true,
 		"ciba":                           false,
 	})

@@ -126,6 +126,8 @@ refused sign-in, for one) sends nothing.
 | `client.created`, `client.updated`, `client.deleted` | An OAuth client is registered, changed or deleted |
 | `group.created`, `group.updated`, `group.deleted` | A [group](groups.md) is created, renamed or described, or deleted. `data.group` has its `name` and `description` |
 | `group.member_added`, `group.member_removed` | An account is added to a group or removed from it. `data.member` names the account |
+| `application.created`, `application.updated`, `application.deleted` | An [application](application-roles.md) is created, renamed, given other resource servers, clients or roles, or deleted |
+| `role.assigned`, `role.unassigned` | A role of an application is given to a person or a group, or taken away. `data.role` has its `key` and `holder` |
 | `signup.requested` | Someone asked for an account in a tenant that [approves each person](../FEATURES.md#approving-who-signs-up). The resource's type is `signup_request`; read it at `GET /api/v1/signup-requests/{id}` |
 | `test` | `POST /api/v1/webhooks/{id}/test` |
 

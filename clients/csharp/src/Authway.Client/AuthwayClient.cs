@@ -299,7 +299,7 @@ public sealed class UsersApi
     /// Merges claims into those stored for a user and returns what is stored afterwards. A member set to null removes that
     /// claim. Claims Authway itself issues (<c>sub</c>, <c>tenant_id</c>, <c>email</c>, …) are refused (<c>reserved_claim</c>).
     /// </summary>
-    /// <param name="claims">A JSON object, such as <c>JsonSerializer.SerializeToElement(new { roles = new[] { "editor" } })</c>.</param>
+    /// <param name="claims">A JSON object, such as <c>JsonSerializer.SerializeToElement(new { department = "sales" })</c>.</param>
     public async Task<JsonElement> PatchClaimsAsync(string id, JsonElement claims, CancellationToken cancellationToken = default)
     {
         if (claims.ValueKind != JsonValueKind.Object)

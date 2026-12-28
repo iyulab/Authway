@@ -145,6 +145,8 @@ are **Authway's own claims**:
 | `tenant_id` | The tenant the user belongs to |
 | `email`, `name` | The user's address and display name |
 | `auth_time` | Unix time the user last signed in — unchanged by refreshing the token or reusing an open session |
+| `amr` | How the user signed in, as in the ID token below. Where `capabilities` says `access_evaluation` |
+| `roles` | The user's [roles in your application](api/application-roles.md), when the scope `roles` was granted and the token is for your own resource servers only |
 
 ```json
 {
@@ -154,7 +156,8 @@ are **Authway's own claims**:
   "tenant_id": "662667c1…",
   "email": "u@example.com",
   "name": "U",
-  "auth_time": 1769996400
+  "auth_time": 1769996400,
+  "amr": ["pwd", "otp", "mfa"]
 }
 ```
 
@@ -162,8 +165,8 @@ Read them at the top level. That is what the contract
 ([`TokenClaims`](../packages/contract/openapi.yaml)) describes, and it is the
 same from every Authway provider.
 
-The **ID token** carries the same claims plus two about the sign-in:
-`email_verified`, and `amr` — how the user signed in: `pwd` (password), `otp`
+The **ID token** carries the same claims plus
+`email_verified`. Its `amr` is there from every provider — how the user signed in: `pwd` (password), `otp`
 (authenticator code), `mfa` (more than one factor), `email` (emailed link),
 `fed` (another identity provider). An application that requires a second
 factor checks for `mfa` in `amr`; one that requires a recent sign-in asks for

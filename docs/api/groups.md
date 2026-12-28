@@ -33,6 +33,9 @@ names it with `X-Tenant-ID`:
 - A service credential is answered the members' ids. Who they are it reads with
   `admin.users:read`.
 - `admin.groups:write` does not include reading; ask for both when you need both.
+- A group may carry a [role of an application](application-roles.md). Adding someone
+  to it then gives them the role, so it takes the right to give roles
+  (`403 group_carries_roles`). Taking someone out does not.
 - Groups hold accounts, not other groups. A deleted account leaves its groups; a
   suspended one stays in them.
 

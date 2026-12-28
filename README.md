@@ -30,6 +30,7 @@ track their actual published versions.
 - **MFA (TOTP)** - Time-based one-time passcodes with encrypted secrets and backup codes
 - **Account self-service** - People manage their password, passkeys, second factor and linked accounts, and can delete their account; sessions and tokens end with it
 - **Groups** - Put people in groups and let applications read them from the token ([docs/api/groups.md](./docs/api/groups.md))
+- **Roles of an application** - An application may leave "who is an editor" to Authway: it declares roles, administrators give them, and it reads them in the token or asks ([docs/api/application-roles.md](./docs/api/application-roles.md))
 - **Access for agents and services** - Machine clients, delegation and token exchange ([docs/api/agent-access.md](./docs/api/agent-access.md), [docs/api/delegation.md](./docs/api/delegation.md))
 - **Audit logging** - Auth, admin and webhook actions recorded per tenant
 - **Webhooks** - Signed deliveries of account, sign-in and client events

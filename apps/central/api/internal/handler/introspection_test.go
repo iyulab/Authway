@@ -16,6 +16,7 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/internal/hydra"
+	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/client"
 )
 
@@ -26,19 +27,21 @@ type introspectingClients struct {
 	clients     map[string]*client.Client
 	secrets     map[string]string
 	validations int
+	// down fails every read, as a database that cannot be reached does.
+	down bool
 }
 
 func (c *introspectingClients) ValidateClient(id, secret string) (*client.Client, error) {
 	c.validations++
 	found, ok := c.clients[id]
 	if !ok {
-		return nil, errors.New("client not found")
+		return nil, client.ErrNotFound
 	}
 	if found.Public {
 		return found, nil
 	}
 	if c.secrets[id] != secret {
-		return nil, errors.New("invalid client credentials")
+		return nil, apierror.NewPublic("invalid client credentials")
 	}
 	return found, nil
 }
@@ -46,10 +49,13 @@ func (c *introspectingClients) ValidateClient(id, secret string) (*client.Client
 func (c *introspectingClients) InForce(found *client.Client) bool { return found.Active }
 
 func (c *introspectingClients) GetByClientID(id string) (*client.Client, error) {
+	if c.down {
+		return nil, errors.New("connection refused")
+	}
 	if found, ok := c.clients[id]; ok {
 		return found, nil
 	}
-	return nil, errors.New("client not found")
+	return nil, client.ErrNotFound
 }
 
 const resourceServerSecret = "s3cret with/odd:chars"
@@ -115,6 +121,33 @@ const (
 	otherTenantToken = `{"active":true,"sub":"user-9","client_id":"other-tenant"}`
 	strayToken       = `{"active":true,"sub":"user-9","client_id":"no-such-client"}`
 )
+
+// An outage is not wrong credentials: those count against the caller's address,
+// which would stay shut out after the outage.
+func TestIntrospect_AnOutageIsNotWrongCredentials(t *testing.T) {
+	app, clients, _ := newIntrospectionApp(t, map[string]string{"good": userToken})
+	clients.down = true
+	if status, body, _ := introspect(t, app, basic("resource-server", resourceServerSecret), url.Values{"token": {"good"}}); status != http.StatusInternalServerError || body["error"] == "invalid_client" {
+		t.Errorf("status %d body %v, want 500", status, body)
+	}
+}
+
+// A secret that was just replaced is not remembered.
+func TestIntrospect_AReplacedSecretStopsAtOnce(t *testing.T) {
+	app, clients, _ := newIntrospectionApp(t, map[string]string{"good": userToken})
+	ask := func() int {
+		status, _, _ := introspect(t, app, basic("resource-server", resourceServerSecret), url.Values{"token": {"good"}})
+		return status
+	}
+	if status := ask(); status != http.StatusOK {
+		t.Fatalf("status %d", status)
+	}
+	clients.clients["resource-server"].ClientSecretHash = "another"
+	clients.secrets["resource-server"] = "another"
+	if status := ask(); status != http.StatusUnauthorized {
+		t.Errorf("status %d after the secret was replaced, want 401", status)
+	}
+}
 
 func TestIntrospect_AnswersForTokensOfTheCallersTenant(t *testing.T) {
 	app, _, _ := newIntrospectionApp(t, map[string]string{"good": userToken})

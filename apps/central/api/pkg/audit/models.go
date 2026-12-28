@@ -16,6 +16,13 @@ const (
 	DetailUserID           = "user_id"
 )
 
+// Details of giving a role and taking it away, beside DetailUserID or
+// DetailGroupID; the webhook event carries them.
+const (
+	DetailRole    = "role"
+	DetailGroupID = "group_id"
+)
+
 const (
 	ActionUserCreated              AuditAction = "user.created"
 	ActionUserUpdated              AuditAction = "user.updated"
@@ -84,6 +91,14 @@ const (
 	ActionGroupDeleted                  AuditAction = "group.deleted"
 	ActionGroupMemberAdded              AuditAction = "group.member_added"
 	ActionGroupMemberRemoved            AuditAction = "group.member_removed"
+	ActionApplicationCreated            AuditAction = "application.created"
+	ActionApplicationUpdated            AuditAction = "application.updated"
+	ActionApplicationDeleted            AuditAction = "application.deleted"
+	ActionApplicationRolesDeclared      AuditAction = "application.roles_declared"
+	ActionApplicationClientAdded        AuditAction = "application.client_added"
+	ActionApplicationClientRemoved      AuditAction = "application.client_removed"
+	ActionRoleAssigned                  AuditAction = "role.assigned"
+	ActionRoleUnassigned                AuditAction = "role.unassigned"
 	ActionConsentGranted                AuditAction = "consent.granted"
 	ActionConsentRevoked                AuditAction = "consent.revoked"
 	ActionDelegationGranted             AuditAction = "delegation.granted"
@@ -186,6 +201,14 @@ var Actions = []struct {
 	{ActionGroupDeleted, "Group deleted"},
 	{ActionGroupMemberAdded, "User added to a group"},
 	{ActionGroupMemberRemoved, "User removed from a group"},
+	{ActionApplicationCreated, "Application created"},
+	{ActionApplicationUpdated, "Application renamed, described or given other resource servers"},
+	{ActionApplicationDeleted, "Application deleted, with its roles and who had them"},
+	{ActionApplicationRolesDeclared, "Roles of an application declared"},
+	{ActionApplicationClientAdded, "Client added to an application"},
+	{ActionApplicationClientRemoved, "Client removed from an application"},
+	{ActionRoleAssigned, "Role given to a user or a group"},
+	{ActionRoleUnassigned, "Role taken from a user or a group"},
 	{ActionConsentGranted, "Consent granted"},
 	{ActionConsentRevoked, "Consent revoked"},
 	{ActionDelegationGranted, "User let a client act for them while they are away"},

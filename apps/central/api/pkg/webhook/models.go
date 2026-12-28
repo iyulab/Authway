@@ -38,6 +38,11 @@ const (
 	EventGroupDeleted        EventType = "group.deleted"
 	EventGroupMemberAdded    EventType = "group.member_added"
 	EventGroupMemberRemoved  EventType = "group.member_removed"
+	EventApplicationCreated  EventType = "application.created"
+	EventApplicationUpdated  EventType = "application.updated"
+	EventApplicationDeleted  EventType = "application.deleted"
+	EventRoleAssigned        EventType = "role.assigned"
+	EventRoleUnassigned      EventType = "role.unassigned"
 	EventSignupRequested     EventType = "signup.requested"
 	EventTypeTest            EventType = "test"
 
@@ -70,6 +75,11 @@ var Events = []struct {
 	{EventGroupDeleted, "A group was deleted, and with it who was in it"},
 	{EventGroupMemberAdded, "A user was added to a group"},
 	{EventGroupMemberRemoved, "A user was removed from a group"},
+	{EventApplicationCreated, "An application was created"},
+	{EventApplicationUpdated, "An application, its roles or which clients are its were changed"},
+	{EventApplicationDeleted, "An application was deleted, and with it who had its roles"},
+	{EventRoleAssigned, "A user or a group was given a role in an application"},
+	{EventRoleUnassigned, "A role was taken from a user or a group"},
 	{EventSignupRequested, "Someone asked for an account that has to be approved"},
 	{EventTypeTest, "Sent by the test endpoint"},
 	{EventAll, "Every event"},

@@ -97,6 +97,7 @@
     "invalid_receipt": "This confirmation has expired. Start again.",
     "invalid_terms_challenge": "$t(auth:terms.expired)",
     "invalid_token": "This link has expired or is not valid.",
+    "group_carries_roles": "This group gives a role in an application. Only an administrator can add someone to it.",
     "groups_not_editable": "Only an administrator changes groups in this organization.",
     "invitation_not_acceptable": "This invitation can no longer be accepted.",
     "last_people_manager": "This is the only people manager. Name another first.",

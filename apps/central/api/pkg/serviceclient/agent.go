@@ -12,6 +12,17 @@ import (
 // AgentLocal holds the permissions an agent's request was let in by.
 const AgentLocal = "agent_permissions"
 
+// ScopesLocal holds the scopes of the service credential a request was let in
+// by.
+const ScopesLocal = "service_client_scopes"
+
+// HasScope reports whether the request is a service credential's that has the
+// scope, beside the one its route asks for.
+func HasScope(c *fiber.Ctx, scope string) bool {
+	scopes, _ := c.Locals(ScopesLocal).([]string)
+	return slices.Contains(scopes, scope)
+}
+
 // IsAgent reports whether the request is an agent's.
 func IsAgent(c *fiber.Ctx) bool {
 	_, ok := c.Locals(AgentLocal).([]string)

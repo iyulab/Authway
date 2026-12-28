@@ -41,6 +41,7 @@ covered in the CHANGELOG rather than a dedicated guide for now:
 - **[What Authway keeps about a user](./data-facts.md)** - What is stored, for how long, what leaves Authway, and what deleting an account removes
 - **[Errors](./api/errors.md)** - Problem details (RFC 9457): `detail` to show, `code` to branch on
 - **[Groups](./api/groups.md)** - Groups of a tenant's people, told to its applications
+- **[Roles of an application](./api/application-roles.md)** - An application declares its roles, administrators give them to people and groups, and it reads them in the token or asks
 - **[Access for an agent](./api/agent-access.md)** - One approval by a person, and an agent makes accounts, gets access tokens and registers applications by itself, in production too
 - **[Test accounts](./api/test-accounts.md)** - On a development installation, sign in as people with different permissions by choosing them on the login screen
 - **[Webhooks](./api/webhooks.md)** - Events, payloads, signatures, deliveries

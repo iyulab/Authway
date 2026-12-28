@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -14,7 +15,9 @@ import (
 	"time"
 
 	"authway/apps/central/api/internal/hydra"
+	"authway/apps/central/api/pkg/approle"
 	"authway/apps/central/api/pkg/audit"
+	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/delegation"
@@ -692,7 +695,8 @@ const TokenHookHeader = "X-Authway-Hook-Key"
 // (its OAUTH2_TOKEN_HOOK_URL). For the assertion grant — the token of a
 // delegation exchange — it decides whether the token may be issued and names
 // the client as the actor. A client's own token (client credentials) gets the
-// client's tenant, as a user's token carries the user's. Every other token it
+// client's tenant, as a user's token carries the user's. A user's token gets
+// their roles, when it was granted the scope for them. Every other token it
 // leaves as it is.
 type TokenHook struct {
 	keys     [][]byte
@@ -703,34 +707,33 @@ type TokenHook struct {
 	// outdated by then (RefusesOutdatedSignIns); nil refuses none.
 	users           user.Service
 	authentications *AuthenticationStore
-	// isTestAccount refuses test accounts' tokens (RefusesTestAccounts); nil
-	// refuses none.
-	isTestAccount func(ctx context.Context, id uuid.UUID) (bool, error)
-	// agents refuses what an agent holds once its access ended
-	// (RefusesEndedAgents); nil refuses none.
-	agents EndedAgents
+	// standing refuses what an agent holds once its access ended
+	// and test accounts' tokens where those are off (RefusesAccounts).
+	standing AccountStanding
+	// roles are what a token says of a user's roles (TellsRoles); nil says
+	// nothing.
+	roles RoleTeller
 }
 
-// EndedAgents tells whether the access behind a token ended
-// (serviceclient.Operated).
-type EndedAgents interface {
-	ClientEnded(ctx context.Context, clientID string) (bool, error)
-	AccountEnded(ctx context.Context, userID uuid.UUID) (bool, error)
+// RoleTeller reads what tokens say of a user's roles (approle.Store).
+type RoleTeller interface {
+	Tell(ctx context.Context, tenantID, userID uuid.UUID, clientID string, audience []string) (approle.Told, error)
 }
 
-// RefusesEndedAgents has the hook issue nothing to an agent whose access was
-// ended or ran out, nor to the accounts it operates, a refreshed token
-// included: what it signed in must not outlive what it was allowed.
-func (h *TokenHook) RefusesEndedAgents(agents EndedAgents) *TokenHook {
-	h.agents = agents
+// TellsRoles has the hook put a user's roles in the application of the client
+// into the tokens of a grant that has the scope roles, read anew for each, a
+// refreshed one included.
+func (h *TokenHook) TellsRoles(roles RoleTeller) *TokenHook {
+	h.roles = roles
 	return h
 }
 
-// RefusesTestAccounts has the hook issue nothing for a test account, a
-// refreshed token included: for an installation that has them off and may have
-// some from when they were on.
-func (h *TokenHook) RefusesTestAccounts(is func(ctx context.Context, id uuid.UUID) (bool, error)) *TokenHook {
-	h.isTestAccount = is
+// RefusesAccounts has the hook issue nothing for an account that standing
+// stops, a refreshed token included: what an agent signed in must not outlive
+// what it was allowed, and an installation that has test accounts off may have
+// some from when they were on. An agent whose own access ended gets none either.
+func (h *TokenHook) RefusesAccounts(standing AccountStanding) *TokenHook {
+	h.standing = standing
 	return h
 }
 
@@ -764,6 +767,11 @@ type tokenHookRequest struct {
 	Session struct {
 		IDToken struct {
 			Subject string `json:"subject"`
+			Claims  struct {
+				// Extra is what Authway put into the ID token, and what the
+				// authorization server added to it (sid).
+				Extra map[string]any `json:"ext"`
+			} `json:"id_token_claims"`
 		} `json:"id_token"`
 		// Extra is what Authway put into the access token (withSession).
 		Extra map[string]any `json:"extra"`
@@ -771,7 +779,10 @@ type tokenHookRequest struct {
 	Request struct {
 		ClientID   string   `json:"client_id"`
 		GrantTypes []string `json:"grant_types"`
-		// Audience is what the token about to be issued is for.
+		// Scopes are what the grant holds, and Audience what the token about to
+		// be issued is for. The authorization server names neither when a code
+		// is exchanged (firstTokensSayRoles).
+		Scopes   []string                   `json:"granted_scopes"`
 		Audience []string                   `json:"granted_audience"`
 		Payload  map[string]json.RawMessage `json:"payload"`
 	} `json:"request"`
@@ -784,20 +795,34 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusUnauthorized)
 	}
 	var call tokenHookRequest
-	if err := json.Unmarshal(c.Body(), &call); err != nil {
+	read := json.NewDecoder(bytes.NewReader(c.Body()))
+	// What is answered back is written as it came: a stored claim may be a
+	// number a float64 does not hold.
+	read.UseNumber()
+	if err := read.Decode(&call); err != nil {
 		return c.SendStatus(fiber.StatusBadRequest)
 	}
-	if h.agents != nil {
-		over, err := h.agents.ClientEnded(c.UserContext(), call.Request.ClientID)
-		if id, parsed := uuid.Parse(call.Session.IDToken.Subject); err == nil && !over && parsed == nil {
-			over, err = h.agents.AccountEnded(c.UserContext(), id)
-		}
+	if agents := h.standing.Agents; agents != nil {
+		over, err := agents.ClientEnded(c.UserContext(), call.Request.ClientID)
 		if err != nil {
 			h.logger.Error("Token hook could not tell whether an agent's access ended", zap.Error(err))
 			return c.SendStatus(fiber.StatusInternalServerError)
 		}
 		if over {
-			h.logger.Warn("Token hook refused a token: the agent's access ended", zap.String("client_id", call.Request.ClientID), zap.String("subject", call.Session.IDToken.Subject))
+			h.logger.Warn("Token hook refused a token: the agent's access ended", zap.String("client_id", call.Request.ClientID))
+			return c.SendStatus(fiber.StatusForbidden)
+		}
+	}
+	if id, err := uuid.Parse(call.Session.IDToken.Subject); err == nil {
+		why, err := h.standing.Stopped(c.UserContext(), id)
+		if err != nil {
+			// Not a refusal: an application would take that for the end of
+			// the session.
+			h.logger.Error("Token hook could not tell how an account stands", zap.String("user_id", id.String()), zap.Error(err))
+			return c.SendStatus(fiber.StatusInternalServerError)
+		}
+		if why != "" {
+			h.logger.Warn("Token hook refused a token: "+why, zap.String("client_id", call.Request.ClientID), zap.String("user_id", id.String()))
 			return c.SendStatus(fiber.StatusForbidden)
 		}
 	}
@@ -810,24 +835,30 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		h.logger.Warn("Token hook refused a token: the client's metadata document no longer vouches for it", zap.String("client_id", call.Request.ClientID))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
-	if id, err := uuid.Parse(call.Session.IDToken.Subject); err == nil && h.isTestAccount != nil {
-		is, err := h.isTestAccount(c.UserContext(), id)
-		if err != nil {
-			// Not a refusal: an application would take that for the end of
-			// the session.
-			h.logger.Error("Token hook could not tell whether the account is a test account", zap.Error(err))
-			return c.SendStatus(fiber.StatusInternalServerError)
-		}
-		if is {
-			h.logger.Warn("Token hook refused a token: test accounts are off", zap.String("user_id", id.String()))
-			return c.SendStatus(fiber.StatusForbidden)
-		}
-	}
 	if h.outdatedSignIn(call) {
 		return c.SendStatus(fiber.StatusForbidden)
 	}
+	asksRoles := h.roles != nil && (slices.Contains(call.Request.Scopes, approle.Scope) || call.firstTokensSayRoles())
+	var told approle.Told
+	if asksRoles {
+		var err error
+		if told, err = h.rolesFor(c.UserContext(), call); err != nil {
+			// Not left out and not repeated from before: the client tries
+			// again with the code or the refresh token it still has.
+			h.logger.Error("Token hook could not read a user's roles", zap.String("client_id", call.Request.ClientID), zap.String("subject", call.Session.IDToken.Subject), zap.Error(err))
+			return c.SendStatus(fiber.StatusInternalServerError)
+		}
+	}
 	if !slices.Contains(call.Request.GrantTypes, hydra.JWTBearerGrant) {
-		return c.SendStatus(fiber.StatusNoContent)
+		if !asksRoles && !call.saysRoles() {
+			return c.SendStatus(fiber.StatusNoContent)
+		}
+		// The answer replaces everything both tokens say, so all of it goes
+		// back.
+		return c.JSON(fiber.Map{"session": fiber.Map{
+			"access_token": withRoles(call.Session.Extra, told.Roles, told.InAccessToken),
+			"id_token":     withRoles(call.Session.IDToken.Claims.Extra, told.Roles, true),
+		}})
 	}
 	if h.exchange == nil {
 		return c.SendStatus(fiber.StatusForbidden)
@@ -837,7 +868,69 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		h.logger.Warn("Token hook refused an assertion grant", zap.String("client_id", call.Request.ClientID), zap.String("reason", answer.Refuse))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
+	// A program that acts for a person has not got the person's roles.
+	if _, acts := answer.Claims["act"]; asksRoles && !acts {
+		answer.Claims = withRoles(answer.Claims, told.Roles, told.InAccessToken)
+	}
 	return c.JSON(fiber.Map{"session": fiber.Map{"access_token": answer.Claims}})
+}
+
+// saysRoles reports whether the session holds a claim roles. Without the scope
+// that is one a backend stored before the claim was Authway's own, and nobody
+// gave the person those roles: it is taken out.
+func (r tokenHookRequest) saysRoles() bool {
+	_, access := r.Session.Extra[approle.Scope]
+	_, id := r.Session.IDToken.Claims.Extra[approle.Scope]
+	return access || id
+}
+
+// rolesFor reads the roles of the user a token is about to be issued for.
+// Nothing is told of a subject that is not a user of a tenant.
+func (h *TokenHook) rolesFor(ctx context.Context, call tokenHookRequest) (approle.Told, error) {
+	userID, err := uuid.Parse(call.Session.IDToken.Subject)
+	if err != nil {
+		return approle.Told{}, nil
+	}
+	tenantID, _, err := h.clients.Registration(call.Request.ClientID)
+	if err != nil {
+		return approle.Told{}, err
+	}
+	id, err := uuid.Parse(tenantID)
+	if err != nil {
+		return approle.Told{}, err
+	}
+	told, err := h.roles.Tell(ctx, id, userID, call.Request.ClientID, call.Request.Audience)
+	if call.firstTokensSayRoles() {
+		// The call names no audience to judge by; the consent did.
+		_, told.InAccessToken = call.Session.Extra[approle.Scope]
+	}
+	return told, err
+}
+
+// firstTokensSayRoles reports whether the call exchanges a code whose tokens
+// say the user's roles. The authorization server tells the hook neither the
+// scopes nor the audience granted then, so what the consent put into the
+// session says it (AuthHandler.TellsRoles); the roles themselves are read anew.
+func (r tokenHookRequest) firstTokensSayRoles() bool {
+	if len(r.Request.Scopes) > 0 || slices.Contains(r.Request.GrantTypes, "refresh_token") {
+		return false
+	}
+	_, says := r.Session.IDToken.Claims.Extra[approle.Scope]
+	return says
+}
+
+// withRoles returns claims with these roles in place of any they had; without
+// any when they are not to be said.
+func withRoles(said map[string]any, roles []string, say bool) map[string]any {
+	out := maps.Clone(said)
+	if out == nil {
+		out = map[string]any{}
+	}
+	delete(out, "roles")
+	if say && roles != nil {
+		out["roles"] = roles
+	}
+	return out
 }
 
 // outdatedSignIn reports whether the call exchanges the code of a sign-in that
@@ -893,7 +986,7 @@ func (h *TokenHook) clientToken(c *fiber.Ctx, clientID string, audience []string
 		h.logger.Warn("Token hook refused a client token for no resource server: it was asked for past the token endpoint discovery names", zap.String("client_id", clientID))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
-	claims := fiber.Map{"tenant_id": tenantID}
+	said := fiber.Map{"tenant_id": tenantID}
 	// A machine-to-machine client's token carries what the tenant's service
 	// attached to it (they nest under ext) — and is not issued once the client
 	// is revoked or past its end.
@@ -911,8 +1004,9 @@ func (h *TokenHook) clientToken(c *fiber.Ctx, clientID string, audience []string
 				return c.SendStatus(fiber.StatusForbidden)
 			}
 			for k, v := range mc.Metadata {
-				if _, taken := claims[k]; !taken {
-					claims[k] = v
+				// One attached before the name became Authway's own is not said.
+				if !claims.IsReserved(k) {
+					said[k] = v
 				}
 			}
 		case errors.Is(err, m2m.ErrNotFound):
@@ -921,7 +1015,7 @@ func (h *TokenHook) clientToken(c *fiber.Ctx, clientID string, audience []string
 			return c.SendStatus(fiber.StatusForbidden)
 		}
 	}
-	return c.JSON(fiber.Map{"session": fiber.Map{"access_token": claims}})
+	return c.JSON(fiber.Map{"session": fiber.Map{"access_token": said}})
 }
 
 // payloadValue reads a request parameter the authorization server passes on

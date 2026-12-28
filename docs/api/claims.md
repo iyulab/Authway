@@ -51,7 +51,7 @@ A patch is refused as a whole, changing nothing, when it:
 
 | Answer | `code` | Why |
 |---|---|---|
-| `400` | `reserved_claim` | It sets a claim Authway asserts (`tenant_id`, `email`, `name`, `email_verified`), one OAuth or OpenID Connect defines (`sub`, `aud`, `exp`, `auth_time`, `amr`, `scope`, …), or one starting with `_`. `keys` lists them. Removing such a claim (`null`) is allowed. |
+| `400` | `reserved_claim` | It sets a claim Authway asserts (`tenant_id`, `email`, `name`, `email_verified`, `roles`, …), one OAuth or OpenID Connect defines (`sub`, `aud`, `exp`, `auth_time`, `amr`, `scope`, …), or one starting with `_`. `keys` lists them. Removing such a claim (`null`) is allowed. |
 | `400` | `invalid_request` | A claim name is empty or longer than 255 characters, or the body has no `claims` object. |
 | `413` | `claims_too_large` | The user's claims would take more than 8 KB as JSON — they travel in every token. |
 
@@ -75,5 +75,6 @@ silent renewal use `prompt=none`.
   access token.
 
 Authway's own claims (`tenant_id`, `email`, `name`, `email_verified`,
-`account_kind`, `people_manager`, `groups`, `groups_overage`) are
-always Authway's: a stored claim never replaces them.
+`account_kind`, `people_manager`, `groups`, `groups_overage`, `roles`) are
+always Authway's: a stored claim never replaces them. For roles, see
+[application-roles.md](application-roles.md).

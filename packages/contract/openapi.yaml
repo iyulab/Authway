@@ -25,6 +25,8 @@ tags:
     description: Called by the login screens, unauthenticated.
   - name: account
     description: Called by an application on behalf of its signed-in user, with the user's access token.
+  - name: applications
+    description: Called by an application about itself and its people, authenticated as its confidential client.
   - name: admin
     description: |
       Administration, authenticated with the deployment's admin key (or an
@@ -1413,7 +1415,8 @@ paths:
       description: |
         Needs a recent sign-in (`401 insufficient_user_authentication`), as an
         application may give a group's members a great deal. Taking a person out
-        does not.
+        does not. A group that gives its members a role in an application is
+        `403 group_carries_roles`: an administrator puts people in it.
       security: [{ userToken: [] }]
       responses:
         '204': { description: They are in it }
@@ -2631,9 +2634,14 @@ paths:
         clients for the tenant's own APIs) and `admin.invitations:write`
         (invite people into the tenant, naming only its own applications, and
         list, read, resend and revoke the invitations), `admin.groups:read`
-        (the tenant's groups and the ids of who is in them) and
+        (the tenant's groups and the ids of who is in them),
         `admin.groups:write` (create, rename and delete groups, add and remove
-        members).
+        members; adding to a group that gives a role takes
+        `admin.role-assignments:write` too), `admin.applications:read` (the
+        tenant's applications, their roles and the ids of who has them),
+        `admin.applications:write` (create, change and delete applications and
+        declare their roles) and `admin.role-assignments:write` (give roles and
+        take them away).
         A call that names another tenant is answered as for one that does not
         exist (404 not_found). The secret is in this answer only.
       security: [{ adminKey: [] }]
@@ -2649,7 +2657,7 @@ paths:
                 scopes:
                   type: array
                   minItems: 1
-                  items: { type: string, enum: [admin.clients:write, admin.claims:write, admin.terms:write, admin.users:read, admin.users:write, admin.audit:read, admin.m2m-clients:write, admin.invitations:write, admin.groups:read, admin.groups:write] }
+                  items: { type: string, enum: [admin.clients:write, admin.claims:write, admin.terms:write, admin.users:read, admin.users:write, admin.audit:read, admin.m2m-clients:write, admin.invitations:write, admin.groups:read, admin.groups:write, admin.applications:read, admin.applications:write, admin.role-assignments:write] }
       responses:
         '201':
           description: Issued
@@ -3065,7 +3073,10 @@ paths:
       description: |
         An account that is in the group already answers 204 again and changes
         nothing, so the call can be repeated. An account of another tenant
-        answers 404.
+        answers 404. A group that gives its members a role in an application
+        takes the right to give roles: `403 group_carries_roles` for a
+        credential without the scope `admin.role-assignments:write`, and for an
+        agent.
       security: [{ adminKey: [] }]
       responses:
         '204': { description: The account is in the group }
@@ -3111,6 +3122,528 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications:
+    get:
+      tags: [admin]
+      operationId: listApplications
+      summary: The tenant's applications
+      description: |
+        An application is what several clients are ways into: its web screens, its
+        mobile app and its backend. It declares its roles, and the tenant's
+        administrators give them to people and groups. What a role may do with one
+        record of the application, and refusing a request, are the application's.
+        All of it is optional; a client that belongs to no application works as
+        before.
+
+        Callable by a service credential (scope `admin.applications:read`), which
+        acts in its own tenant, or by an administrator. Offered when
+        capabilities.application_roles is true.
+      security: [{ adminKey: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { name: q, in: query, required: false, schema: { type: string }, description: 'Only applications whose name holds this text, whatever its case.' }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: One page, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applications, total, limit, offset]
+                properties:
+                  applications: { type: array, items: { $ref: '#/components/schemas/Application' } }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin]
+      operationId: createApplication
+      summary: Create an application
+      description: |
+        A name is unique in the tenant regardless of case (`409
+        application_name_taken`), a resource server is of one application (`409
+        audience_taken`), and a tenant has at most 100 applications (`409
+        applications_full`). With the scope `admin.applications:write`, which is
+        an administrator's power over what every role of the tenant means.
+      security: [{ adminKey: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 500 }
+                audience:
+                  type: array
+                  maxItems: 50
+                  description: The resource servers that are the application's own, by the value they check in `aud`. The whole list; each is of one application of the tenant at most.
+                  items: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getApplication
+      summary: One application of the tenant
+      description: |
+        An application of another tenant answers 404, as one that does not exist.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: The application
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      operationId: updateApplication
+      summary: Rename or describe an application, or change its resource servers
+      description: |
+        What is left out stays as it is.
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 500 }
+                audience:
+                  type: array
+                  maxItems: 50
+                  description: The resource servers that are the application's own, by the value they check in `aud`. The whole list; each is of one application of the tenant at most.
+                  items: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: The application as it is now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: deleteApplication
+      summary: Delete an application
+      description: |
+        Its roles go, and with them who had them, which `application.deleted`
+        alone says: no `role.unassigned` is sent for each. Its clients stay.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications/{id}/roles:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: getApplicationRoles
+      summary: What an application declares
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: In the order they were declared
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleDeclaration' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      operationId: declareApplicationRoles
+      summary: Declare the roles of an application
+      description: |
+        The whole document each time, so that a deployment can send it every time.
+        A role somebody still has cannot be left out: `409 role_assigned` with
+        `roles` naming it, and nothing is changed. At most 50 roles and 500
+        permissions over all of them. A member or a condition the provider does
+        not know is refused (`400`, naming the `field`).
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleDeclaration' }
+      responses:
+        '200':
+          description: What is declared now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleDeclaration' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications/{id}/clients:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listApplicationClients
+      summary: The clients of an application
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: By name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clients]
+                properties:
+                  clients: { type: array, items: { $ref: '#/components/schemas/ApplicationClient' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications/{id}/clients/{client}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: client, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [admin]
+      operationId: addApplicationClient
+      summary: Say that a client is one of the application's
+      description: |
+        `client` is the `id` of a client of the tenant, not its `client_id`. One
+        that belongs to another application is `409 client_taken`: take it out of
+        that one first. Repeating the call changes nothing.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: It is one of them }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: removeApplicationClient
+      summary: Take a client out of an application
+      description: |
+        Its tokens say no roles from the next one on.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: It is not one of them }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications/{id}/assignments:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listRoleAssignments
+      summary: Who has the roles of an application
+      description: |
+        A service credential is answered the ids of people alone; who they are is
+        read with the scope `admin.users:read`.
+      security: [{ adminKey: [] }]
+      parameters:
+        - { name: role, in: query, required: false, schema: { type: string }, description: Only who has this role. }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: One page, by role, groups first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assignments, total, limit, offset]
+                properties:
+                  assignments: { type: array, items: { $ref: '#/components/schemas/RoleAssignment' } }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications/{id}/roles/{role}/users/{user_id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: role, in: path, required: true, schema: { type: string } }
+      - { name: user_id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [admin]
+      operationId: assignRoleToUser
+      summary: Give a user a role
+      description: |
+        With the scope `admin.role-assignments:write`. Repeating the call changes
+        nothing.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: They have it }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: unassignRoleFromUser
+      summary: Take a role from a user
+      description: |
+        A person may still have the role through a group.
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: They have not been given it }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/applications/{id}/roles/{role}/groups/{group_id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: role, in: path, required: true, schema: { type: string } }
+      - { name: group_id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [admin]
+      operationId: assignRoleToGroup
+      summary: Give a group a role
+      description: |
+        With the scope `admin.role-assignments:write`. Repeating the call changes
+        nothing.
+        It gives the role to whoever is in the group, now and later. From then on
+        only a caller that may give roles may add somebody to it (`403
+        group_carries_roles`).
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: They have it }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      operationId: unassignRoleFromGroup
+      summary: Take a role from a group
+      security: [{ adminKey: [] }]
+      responses:
+        '204': { description: They have not been given it }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/{id}/roles:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listUserRoles
+      summary: The roles an account has, by application
+      description: |
+        Its own and those of its groups. Callable as `listApplications` is.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: By name of the application
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applications]
+                properties:
+                  applications: { type: array, items: { $ref: '#/components/schemas/HeldRoles' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/groups/{id}/roles:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      operationId: listGroupRoles
+      summary: The roles a group gives its members, by application
+      description: |
+        Callable as `listApplications` is.
+      security: [{ adminKey: [] }]
+      responses:
+        '200':
+          description: By name of the application
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applications]
+                properties:
+                  applications: { type: array, items: { $ref: '#/components/schemas/HeldRoles' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/application/roles:
+    get:
+      tags: [applications]
+      operationId: getOwnRoles
+      summary: What the calling client's application declares
+      description: |
+        The caller is a confidential client of the application, with its id and
+        secret as HTTP Basic. A client of no application is `403 no_application`.
+      security: [{ clientSecret: [] }]
+      responses:
+        '200':
+          description: In the order they were declared
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleDeclaration' }
+        '403': { $ref: '#/components/responses/Error' }
+        '401':
+          description: The caller is not a confidential client with the right secret (error invalid_client)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+    put:
+      tags: [applications]
+      operationId: declareOwnRoles
+      summary: An application declares its own roles
+      description: |
+        The caller is a confidential client of the application, with its id and
+        secret as HTTP Basic. A client of no application is `403 no_application`.
+
+        For a deployment: it reaches that application and no other, and gives
+        nobody a role.
+        The whole document each time, so that a deployment can send it every time.
+        A role somebody still has cannot be left out: `409 role_assigned` with
+        `roles` naming it, and nothing is changed. At most 50 roles and 500
+        permissions over all of them. A member or a condition the provider does
+        not know is refused (`400`, naming the `field`).
+      security: [{ clientSecret: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleDeclaration' }
+      responses:
+        '200':
+          description: What is declared now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleDeclaration' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401':
+          description: The caller is not a confidential client with the right secret (error invalid_client)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+
+  /.well-known/authzen-configuration:
+    get:
+      tags: [applications]
+      operationId: getEvaluationMetadata
+      summary: Where to ask whether a person may do something (OpenID AuthZEN 1.0)
+      description: Offered when capabilities.access_evaluation is true.
+      security: []
+      responses:
+        '200':
+          description: The metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy_decision_point, access_evaluation_endpoint]
+                properties:
+                  policy_decision_point: { type: string }
+                  access_evaluation_endpoint: { type: string }
+
+  /access/v1/evaluation:
+    post:
+      tags: [applications]
+      operationId: evaluateAccess
+      summary: Whether a person may do something in the calling client's application
+      description: |
+        The question and the answer of the OpenID AuthZEN Authorization API 1.0.
+        The caller is a confidential client, with its id and secret as HTTP Basic,
+        and the question is about the application it belongs to (`403
+        no_application` for a client of none).
+
+        `true` when the account could be issued a token now and a role it has now
+        allows the action on this type of resource, with every condition met.
+        **`resource.id` is not judged**: the provider does not know the
+        application's records. `true` is what is needed, not all that is needed.
+
+        `subject.properties` carry `auth_time`, `amr` and, when it is there, `act`
+        as the application read them **in a token it verified** — never as a
+        browser sent them. A condition whose fact is missing, of another type or in
+        the future is not met. With `act` the answer is `false`: a program acting
+        for a person has not got the person's roles.
+
+        **No answer is no.** Anything but `200` is to be taken for `false`. The
+        answer is about now and carries `Cache-Control: no-store`. An
+        `X-Request-ID` comes back with it.
+      security: [{ clientSecret: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccessQuestion' }
+      responses:
+        '200':
+          description: The decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessDecision' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '401':
+          description: The caller is not a confidential client with the right secret (error invalid_client)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
 
   /api/v1/test-accounts:
     get:
@@ -6372,6 +6905,169 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
+    Application:
+      description: |
+        What several clients of a tenant are ways into. A client of it that is
+        registered for the scope `roles` and asks for it gets the claim `roles`
+        (see TokenClaims).
+      type: object
+      required: [id, name, description, audience, client_count, role_count, created_at, updated_at]
+      properties:
+        id: { type: string, description: Never changes and is never used again. }
+        name: { type: string }
+        description: { type: string }
+        audience:
+          type: array
+          items: { type: string }
+          description: Its own resource servers. An access token says the roles only when every resource server it is for is among them.
+        client_count: { type: integer }
+        role_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ApplicationClient:
+      type: object
+      required: [id, client_id, name]
+      properties:
+        id: { type: string }
+        client_id: { type: string }
+        name: { type: string }
+
+    RoleDeclaration:
+      type: object
+      required: [roles]
+      additionalProperties: false
+      properties:
+        roles: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/ApplicationRole' } }
+
+    ApplicationRole:
+      type: object
+      required: [key]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'
+          description: What tokens and code say. Two keys that differ only in case are refused.
+        name: { type: string, maxLength: 100, description: What people read; the key when it is left out. }
+        description: { type: string, maxLength: 500 }
+        permissions:
+          type: array
+          description: What the role allows, for asking (evaluateAccess). An application that only reads roles in tokens leaves them out.
+          items: { $ref: '#/components/schemas/RolePermission' }
+
+    RolePermission:
+      type: object
+      required: [resource, action]
+      additionalProperties: false
+      properties:
+        resource: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$', description: 'A type of the application''s resources.' }
+        action: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$' }
+        when:
+          description: Every condition that is named has to hold. A closed set; what needs the application's data is the application's to judge.
+          type: object
+          additionalProperties: false
+          properties:
+            max_age: { type: integer, minimum: 1, maximum: 2592000, description: The person signed in at most this many seconds ago. }
+            mfa: { type: boolean, description: 'true: the sign-in had a second factor, or a passkey (`mfa` in `amr`).' }
+            account_kind: { type: string, enum: [person, automation] }
+
+    RoleAssignment:
+      description: A role that a person or a group was given; `user` or `group` is there.
+      type: object
+      required: [role, assigned_at]
+      properties:
+        role: { type: string }
+        user:
+          type: object
+          required: [id]
+          properties:
+            id: { type: string }
+            email: { type: string }
+            name: { type: string }
+            suspended: { type: boolean }
+        group:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+        assigned_at: { type: string, format: date-time }
+
+    HeldRoles:
+      description: The roles somebody has in one application.
+      type: object
+      required: [id, name, roles]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        roles:
+          type: array
+          items:
+            type: object
+            required: [key, name, direct, groups]
+            properties:
+              key: { type: string }
+              name: { type: string }
+              direct: { type: boolean, description: It was given to the person or the group itself. }
+              groups:
+                description: The person's groups that have the role.
+                type: array
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+
+    AccessQuestion:
+      description: Members beside these are passed over.
+      type: object
+      required: [subject, action, resource]
+      properties:
+        subject:
+          type: object
+          required: [type, id]
+          properties:
+            type: { type: string, description: 'user; any other type is answered false.' }
+            id: { type: string, description: 'The user''s `sub`.' }
+            properties:
+              type: object
+              properties:
+                auth_time: { type: integer, description: As in the token. }
+                amr: { type: array, items: { type: string }, description: As in the token. }
+                act: { type: object, description: As in the token; send it whenever the token has it. }
+        action:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string }
+        resource:
+          type: object
+          required: [type, id]
+          properties:
+            type: { type: string }
+            id: { type: string }
+
+    AccessDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: boolean }
+        context:
+          description: With `false`, why.
+          type: object
+          required: [reason]
+          properties:
+            reason:
+              type: string
+              enum: [not_permitted, sign_in_too_old, second_factor_needed, account_kind, acting_for_user]
+              description: |
+                `not_permitted`: no role allows it, or there is no such account
+                that may sign in; the two are not told apart. The next three: a
+                role would, but for a condition — `sign_in_too_old` is cured by
+                signing in again, `second_factor_needed` by doing so with one.
+
     GroupMember:
       type: object
       required: [id, added_at]
@@ -6902,9 +7598,9 @@ components:
         OpenID Connect defines. Every other claim in a token is one the
         tenant's administrator or backend stored for the user
         (/api/v1/users/{id}/claims): the provider carries it and does not vouch
-        for what it means. Roles and permissions are not among the provider's
-        claims — what a user may do in an application is that application's
-        decision.
+        for what it means. The provider tells a user's `roles` where the
+        application left it to the tenant's administrators to give them; what a
+        role means, and refusing a request, are the application's.
 
         An application identifies a user by issuer and `sub`.
       type: object
@@ -6948,7 +7644,7 @@ components:
           type: array
           items: { type: string }
           description: |
-            In the ID token, how the user of the session signed in
+            How the user of the session signed in
             (Authentication Method Reference values): `pwd` for a password,
             `otp` for a one-time code from an authenticator, `mfa` when more
             than one factor was used — the values of RFC 8176 — and, where it
@@ -6958,6 +7654,19 @@ components:
             it describes the sign-in, not the token: a reused session keeps
             it. Absent when the provider does not know how the session was
             authenticated. The provider issues no `acr`.
+        roles:
+          type: array
+          items: { type: string }
+          description: |
+            The keys of the roles the user has in the application of the client
+            the token was issued to, their own and those of their groups, for a
+            client that was granted the scope `roles`. Read anew for every
+            token, a refreshed one included. An empty list is a user with none;
+            without the claim nothing is said, which is not the same. The ID
+            token and userinfo always say it; **an access token only when every
+            resource server it is for is the application's own**
+            (Application.audience). A token a program holds to act for a person
+            never does.
         account_kind:
           type: string
           const: automation
@@ -7209,6 +7918,7 @@ components:
              user.email_changed, user.mfa_enabled, user.mfa_disabled, user.suspended, user.reactivated,
              client.created, client.updated, client.deleted,
              group.created, group.updated, group.deleted, group.member_added, group.member_removed,
+             application.created, application.updated, application.deleted, role.assigned, role.unassigned,
              signup.requested, test, '*']
 
     WebhookEventPayload:
@@ -7239,6 +7949,18 @@ components:
             member:
               description: The account, in group.member_added and group.member_removed.
               $ref: '#/components/schemas/WebhookEventRef'
+            role:
+              description: |
+                In role.assigned and role.unassigned, the key and whom it was
+                given to or taken from; `resource` is the application. Who has a
+                role also changes with group.member_added, group.member_removed,
+                group.deleted, user.deleted and application.deleted, which say
+                nothing of roles.
+              type: object
+              required: [key, holder]
+              properties:
+                key: { type: string }
+                holder: { $ref: '#/components/schemas/WebhookEventRef' }
 
     WebhookEventRef:
       description: |
@@ -7250,8 +7972,8 @@ components:
         type:
           type: string
           description: |
-            For a resource, user, client, group or signup_request. For an actor, the audit log's
-            actor_type: user, api_key, admin_session, service_client or system.
+            For a resource, user, client, group, application or signup_request. For an actor, the audit log's
+            actor_type: user, api_key, admin_session, service_client, client or system.
         id: { type: string }
 
     WebhookDelivery:
@@ -7852,6 +8574,19 @@ components:
             that asks for the scope `groups` gets a person's in the tokens.
             Absent means false.
           type: boolean
+        application_roles:
+          description: |
+            An application declares its roles and the tenant's administrators
+            give them to people and groups (/api/v1/applications); a client that
+            asks for the scope `roles` gets a person's in the tokens. Absent
+            means false.
+          type: boolean
+        access_evaluation:
+          description: |
+            An application asks whether a person may do something
+            (POST /access/v1/evaluation, OpenID AuthZEN 1.0). Absent means
+            false.
+          type: boolean
         client_provider_apps:
           description: |
             An application carries the credentials of its own social-provider
@@ -7886,6 +8621,15 @@ components:
         email: { type: string }
         name: { type: ['null', string] }
         auth_time: { type: integer }
+        amr: { type: array, items: { type: string } }
+        roles:
+          description: |
+            For a token granted the scope `roles`: the keys of the roles the
+            user has now in **the application of the client that asks**, whatever
+            application the token was issued to. Absent when that client belongs
+            to none.
+          type: array
+          items: { type: string }
         ext:
           description: Claims stored for the user by an administrator or a service credential.
           type: object
@@ -7930,6 +8674,8 @@ components:
             not_allowed, m2m_client_limit, tenant_required,
             user_already_member, invitation_already_pending,
             invitation_not_pending, email_domain_not_allowed,
+            application_name_taken, applications_full, audience_taken, client_taken,
+            role_assigned, group_carries_roles, no_application,
             password_too_short, password_too_long, password_breached, system_client,
             unknown_client, account_unavailable, invalid_current_password,
             email_change_off, no_email_change, address_unchanged, address_not_allowed,

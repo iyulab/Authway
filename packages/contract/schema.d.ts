@@ -1081,7 +1081,8 @@ export interface paths {
          * Put a person in a group of the tenant
          * @description Needs a recent sign-in (`401 insufficient_user_authentication`), as an
          *     application may give a group's members a great deal. Taking a person out
-         *     does not.
+         *     does not. A group that gives its members a role in an application is
+         *     `403 group_carries_roles`: an administrator puts people in it.
          */
         put: operations["addPersonToGroup"];
         post?: never;
@@ -2016,9 +2017,14 @@ export interface paths {
          *     clients for the tenant's own APIs) and `admin.invitations:write`
          *     (invite people into the tenant, naming only its own applications, and
          *     list, read, resend and revoke the invitations), `admin.groups:read`
-         *     (the tenant's groups and the ids of who is in them) and
+         *     (the tenant's groups and the ids of who is in them),
          *     `admin.groups:write` (create, rename and delete groups, add and remove
-         *     members).
+         *     members; adding to a group that gives a role takes
+         *     `admin.role-assignments:write` too), `admin.applications:read` (the
+         *     tenant's applications, their roles and the ids of who has them),
+         *     `admin.applications:write` (create, change and delete applications and
+         *     declare their roles) and `admin.role-assignments:write` (give roles and
+         *     take them away).
          *     A call that names another tenant is answered as for one that does not
          *     exist (404 not_found). The secret is in this answer only.
          */
@@ -2280,7 +2286,10 @@ export interface paths {
          * Add an account to a group
          * @description An account that is in the group already answers 204 again and changes
          *     nothing, so the call can be repeated. An account of another tenant
-         *     answers 404.
+         *     answers 404. A group that gives its members a role in an application
+         *     takes the right to give roles: `403 group_carries_roles` for a
+         *     credential without the scope `admin.role-assignments:write`, and for an
+         *     agent.
          */
         put: operations["addGroupMember"];
         post?: never;
@@ -2311,6 +2320,366 @@ export interface paths {
         get: operations["listUserGroups"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's applications
+         * @description An application is what several clients are ways into: its web screens, its
+         *     mobile app and its backend. It declares its roles, and the tenant's
+         *     administrators give them to people and groups. What a role may do with one
+         *     record of the application, and refusing a request, are the application's.
+         *     All of it is optional; a client that belongs to no application works as
+         *     before.
+         *
+         *     Callable by a service credential (scope `admin.applications:read`), which
+         *     acts in its own tenant, or by an administrator. Offered when
+         *     capabilities.application_roles is true.
+         */
+        get: operations["listApplications"];
+        put?: never;
+        /**
+         * Create an application
+         * @description A name is unique in the tenant regardless of case (`409
+         *     application_name_taken`), a resource server is of one application (`409
+         *     audience_taken`), and a tenant has at most 100 applications (`409
+         *     applications_full`). With the scope `admin.applications:write`, which is
+         *     an administrator's power over what every role of the tenant means.
+         */
+        post: operations["createApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One application of the tenant
+         * @description An application of another tenant answers 404, as one that does not exist.
+         */
+        get: operations["getApplication"];
+        /**
+         * Rename or describe an application, or change its resource servers
+         * @description What is left out stays as it is.
+         */
+        put: operations["updateApplication"];
+        post?: never;
+        /**
+         * Delete an application
+         * @description Its roles go, and with them who had them, which `application.deleted`
+         *     alone says: no `role.unassigned` is sent for each. Its clients stay.
+         */
+        delete: operations["deleteApplication"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** What an application declares */
+        get: operations["getApplicationRoles"];
+        /**
+         * Declare the roles of an application
+         * @description The whole document each time, so that a deployment can send it every time.
+         *     A role somebody still has cannot be left out: `409 role_assigned` with
+         *     `roles` naming it, and nothing is changed. At most 50 roles and 500
+         *     permissions over all of them. A member or a condition the provider does
+         *     not know is refused (`400`, naming the `field`).
+         */
+        put: operations["declareApplicationRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** The clients of an application */
+        get: operations["listApplicationClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/clients/{client}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                client: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say that a client is one of the application's
+         * @description `client` is the `id` of a client of the tenant, not its `client_id`. One
+         *     that belongs to another application is `409 client_taken`: take it out of
+         *     that one first. Repeating the call changes nothing.
+         */
+        put: operations["addApplicationClient"];
+        post?: never;
+        /**
+         * Take a client out of an application
+         * @description Its tokens say no roles from the next one on.
+         */
+        delete: operations["removeApplicationClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Who has the roles of an application
+         * @description A service credential is answered the ids of people alone; who they are is
+         *     read with the scope `admin.users:read`.
+         */
+        get: operations["listRoleAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/roles/{role}/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                role: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a user a role
+         * @description With the scope `admin.role-assignments:write`. Repeating the call changes
+         *     nothing.
+         */
+        put: operations["assignRoleToUser"];
+        post?: never;
+        /**
+         * Take a role from a user
+         * @description A person may still have the role through a group.
+         */
+        delete: operations["unassignRoleFromUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/roles/{role}/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                role: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a group a role
+         * @description With the scope `admin.role-assignments:write`. Repeating the call changes
+         *     nothing.
+         *     It gives the role to whoever is in the group, now and later. From then on
+         *     only a caller that may give roles may add somebody to it (`403
+         *     group_carries_roles`).
+         */
+        put: operations["assignRoleToGroup"];
+        post?: never;
+        /** Take a role from a group */
+        delete: operations["unassignRoleFromGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The roles an account has, by application
+         * @description Its own and those of its groups. Callable as `listApplications` is.
+         */
+        get: operations["listUserRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The roles a group gives its members, by application
+         * @description Callable as `listApplications` is.
+         */
+        get: operations["listGroupRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/application/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the calling client's application declares
+         * @description The caller is a confidential client of the application, with its id and
+         *     secret as HTTP Basic. A client of no application is `403 no_application`.
+         */
+        get: operations["getOwnRoles"];
+        /**
+         * An application declares its own roles
+         * @description The caller is a confidential client of the application, with its id and
+         *     secret as HTTP Basic. A client of no application is `403 no_application`.
+         *
+         *     For a deployment: it reaches that application and no other, and gives
+         *     nobody a role.
+         *     The whole document each time, so that a deployment can send it every time.
+         *     A role somebody still has cannot be left out: `409 role_assigned` with
+         *     `roles` naming it, and nothing is changed. At most 50 roles and 500
+         *     permissions over all of them. A member or a condition the provider does
+         *     not know is refused (`400`, naming the `field`).
+         */
+        put: operations["declareOwnRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/authzen-configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where to ask whether a person may do something (OpenID AuthZEN 1.0)
+         * @description Offered when capabilities.access_evaluation is true.
+         */
+        get: operations["getEvaluationMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/access/v1/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Whether a person may do something in the calling client's application
+         * @description The question and the answer of the OpenID AuthZEN Authorization API 1.0.
+         *     The caller is a confidential client, with its id and secret as HTTP Basic,
+         *     and the question is about the application it belongs to (`403
+         *     no_application` for a client of none).
+         *
+         *     `true` when the account could be issued a token now and a role it has now
+         *     allows the action on this type of resource, with every condition met.
+         *     **`resource.id` is not judged**: the provider does not know the
+         *     application's records. `true` is what is needed, not all that is needed.
+         *
+         *     `subject.properties` carry `auth_time`, `amr` and, when it is there, `act`
+         *     as the application read them **in a token it verified** — never as a
+         *     browser sent them. A condition whose fact is missing, of another type or in
+         *     the future is not met. With `act` the answer is `false`: a program acting
+         *     for a person has not got the person's roles.
+         *
+         *     **No answer is no.** Anything but `200` is to be taken for `false`. The
+         *     answer is about now and carries `Cache-Control: no-store`. An
+         *     `X-Request-ID` comes back with it.
+         */
+        post: operations["evaluateAccess"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4001,6 +4370,126 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description What several clients of a tenant are ways into. A client of it that is
+         *     registered for the scope `roles` and asks for it gets the claim `roles`
+         *     (see TokenClaims).
+         */
+        Application: {
+            /** @description Never changes and is never used again. */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Its own resource servers. An access token says the roles only when every resource server it is for is among them. */
+            audience: string[];
+            client_count: number;
+            role_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ApplicationClient: {
+            id: string;
+            client_id: string;
+            name: string;
+        };
+        RoleDeclaration: {
+            roles: components["schemas"]["ApplicationRole"][];
+        };
+        ApplicationRole: {
+            /** @description What tokens and code say. Two keys that differ only in case are refused. */
+            key: string;
+            /** @description What people read; the key when it is left out. */
+            name?: string;
+            description?: string;
+            /** @description What the role allows, for asking (evaluateAccess). An application that only reads roles in tokens leaves them out. */
+            permissions?: components["schemas"]["RolePermission"][];
+        };
+        RolePermission: {
+            /** @description A type of the application's resources. */
+            resource: string;
+            action: string;
+            /** @description Every condition that is named has to hold. A closed set; what needs the application's data is the application's to judge. */
+            when?: {
+                /** @description The person signed in at most this many seconds ago. */
+                max_age?: number;
+                /** @description true: the sign-in had a second factor, or a passkey (`mfa` in `amr`). */
+                mfa?: boolean;
+                /** @enum {string} */
+                account_kind?: "person" | "automation";
+            };
+        };
+        /** @description A role that a person or a group was given; `user` or `group` is there. */
+        RoleAssignment: {
+            role: string;
+            user?: {
+                id: string;
+                email?: string;
+                name?: string;
+                suspended?: boolean;
+            };
+            group?: {
+                id: string;
+                name: string;
+            };
+            /** Format: date-time */
+            assigned_at: string;
+        };
+        /** @description The roles somebody has in one application. */
+        HeldRoles: {
+            id: string;
+            name: string;
+            roles: {
+                key: string;
+                name: string;
+                /** @description It was given to the person or the group itself. */
+                direct: boolean;
+                /** @description The person's groups that have the role. */
+                groups: {
+                    id: string;
+                    name: string;
+                }[];
+            }[];
+        };
+        /** @description Members beside these are passed over. */
+        AccessQuestion: {
+            subject: {
+                /** @description user; any other type is answered false. */
+                type: string;
+                /** @description The user's `sub`. */
+                id: string;
+                properties?: {
+                    /** @description As in the token. */
+                    auth_time?: number;
+                    /** @description As in the token. */
+                    amr?: string[];
+                    /** @description As in the token; send it whenever the token has it. */
+                    act?: Record<string, never>;
+                };
+            };
+            action: {
+                name: string;
+            };
+            resource: {
+                type: string;
+                id: string;
+            };
+        };
+        AccessDecision: {
+            decision: boolean;
+            /** @description With `false`, why. */
+            context?: {
+                /**
+                 * @description `not_permitted`: no role allows it, or there is no such account
+                 *     that may sign in; the two are not told apart. The next three: a
+                 *     role would, but for a condition — `sign_in_too_old` is cured by
+                 *     signing in again, `second_factor_needed` by doing so with one.
+                 * @enum {string}
+                 */
+                reason: "not_permitted" | "sign_in_too_old" | "second_factor_needed" | "account_kind" | "acting_for_user";
+            };
+        };
         GroupMember: {
             /** @description The account's id. */
             id: string;
@@ -4458,9 +4947,9 @@ export interface components {
          *     OpenID Connect defines. Every other claim in a token is one the
          *     tenant's administrator or backend stored for the user
          *     (/api/v1/users/{id}/claims): the provider carries it and does not vouch
-         *     for what it means. Roles and permissions are not among the provider's
-         *     claims — what a user may do in an application is that application's
-         *     decision.
+         *     for what it means. The provider tells a user's `roles` where the
+         *     application left it to the tenant's administrators to give them; what a
+         *     role means, and refusing a request, are the application's.
          *
          *     An application identifies a user by issuer and `sub`.
          */
@@ -4499,7 +4988,7 @@ export interface components {
              */
             sid?: string;
             /**
-             * @description In the ID token, how the user of the session signed in
+             * @description How the user of the session signed in
              *     (Authentication Method Reference values): `pwd` for a password,
              *     `otp` for a one-time code from an authenticator, `mfa` when more
              *     than one factor was used — the values of RFC 8176 — and, where it
@@ -4511,6 +5000,18 @@ export interface components {
              *     authenticated. The provider issues no `acr`.
              */
             amr?: string[];
+            /**
+             * @description The keys of the roles the user has in the application of the client
+             *     the token was issued to, their own and those of their groups, for a
+             *     client that was granted the scope `roles`. Read anew for every
+             *     token, a refreshed one included. An empty list is a user with none;
+             *     without the claim nothing is said, which is not the same. The ID
+             *     token and userinfo always say it; **an access token only when every
+             *     resource server it is for is the application's own**
+             *     (Application.audience). A token a program holds to act for a person
+             *     never does.
+             */
+            roles?: string[];
             /**
              * @description Present only on the tokens of an account a program operates: an
              *     application may refuse or label such a user. Absent for a person.
@@ -4754,7 +5255,7 @@ export interface components {
          *     lists only the events it sends.
          * @enum {string}
          */
-        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.email_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "group.created" | "group.updated" | "group.deleted" | "group.member_added" | "group.member_removed" | "signup.requested" | "test" | "*";
+        WebhookEvent: "user.created" | "user.updated" | "user.deleted" | "user.login" | "user.logout" | "user.password_changed" | "user.email_changed" | "user.mfa_enabled" | "user.mfa_disabled" | "user.suspended" | "user.reactivated" | "client.created" | "client.updated" | "client.deleted" | "group.created" | "group.updated" | "group.deleted" | "group.member_added" | "group.member_removed" | "application.created" | "application.updated" | "application.deleted" | "role.assigned" | "role.unassigned" | "signup.requested" | "test" | "*";
         /**
          * @description The JSON body of a delivery. `id` is unique per event and the same on
          *     every retry of it. `data` names what the event is about and who caused
@@ -4777,6 +5278,17 @@ export interface components {
                 };
                 /** @description The account, in group.member_added and group.member_removed. */
                 member?: components["schemas"]["WebhookEventRef"];
+                /**
+                 * @description In role.assigned and role.unassigned, the key and whom it was
+                 *     given to or taken from; `resource` is the application. Who has a
+                 *     role also changes with group.member_added, group.member_removed,
+                 *     group.deleted, user.deleted and application.deleted, which say
+                 *     nothing of roles.
+                 */
+                role?: {
+                    key: string;
+                    holder: components["schemas"]["WebhookEventRef"];
+                };
             };
         };
         /**
@@ -4785,8 +5297,8 @@ export interface components {
          */
         WebhookEventRef: {
             /**
-             * @description For a resource, user, client, group or signup_request. For an actor, the audit log's
-             *     actor_type: user, api_key, admin_session, service_client or system.
+             * @description For a resource, user, client, group, application or signup_request. For an actor, the audit log's
+             *     actor_type: user, api_key, admin_session, service_client, client or system.
              */
             type: string;
             id?: string;
@@ -5338,6 +5850,19 @@ export interface components {
              */
             groups?: boolean;
             /**
+             * @description An application declares its roles and the tenant's administrators
+             *     give them to people and groups (/api/v1/applications); a client that
+             *     asks for the scope `roles` gets a person's in the tokens. Absent
+             *     means false.
+             */
+            application_roles?: boolean;
+            /**
+             * @description An application asks whether a person may do something
+             *     (POST /access/v1/evaluation, OpenID AuthZEN 1.0). Absent means
+             *     false.
+             */
+            access_evaluation?: boolean;
+            /**
              * @description An application carries the credentials of its own social-provider
              *     apps (`google_oauth_enabled`, `google_client_id`, … on the client),
              *     so its people sign in with the application's own Google or GitHub
@@ -5370,6 +5895,14 @@ export interface components {
             email?: string;
             name?: null | string;
             auth_time?: number;
+            amr?: string[];
+            /**
+             * @description For a token granted the scope `roles`: the keys of the roles the
+             *     user has now in **the application of the client that asks**, whatever
+             *     application the token was issued to. Absent when that client belongs
+             *     to none.
+             */
+            roles?: string[];
             /** @description Claims stored for the user by an administrator or a service credential. */
             ext?: Record<string, never>;
         };
@@ -5409,6 +5942,8 @@ export interface components {
              *     not_allowed, m2m_client_limit, tenant_required,
              *     user_already_member, invitation_already_pending,
              *     invitation_not_pending, email_domain_not_allowed,
+             *     application_name_taken, applications_full, audience_taken, client_taken,
+             *     role_assigned, group_carries_roles, no_application,
              *     password_too_short, password_too_long, password_breached, system_client,
              *     unknown_client, account_unavailable, invalid_current_password,
              *     email_change_off, no_email_change, address_unchanged, address_not_allowed,
@@ -8348,7 +8883,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write" | "admin.invitations:write" | "admin.groups:read" | "admin.groups:write")[];
+                    scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write" | "admin.invitations:write" | "admin.groups:read" | "admin.groups:write" | "admin.applications:read" | "admin.applications:write" | "admin.role-assignments:write")[];
                 };
             };
         };
@@ -8830,6 +9365,623 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listApplications: {
+        parameters: {
+            query?: {
+                /** @description Only applications whose name holds this text, whatever its case. */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        applications: components["schemas"]["Application"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createApplication: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The tenant the call acts on. The tenant_id query parameter says the same. */
+                "X-Tenant-ID"?: components["parameters"]["TenantHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string;
+                    /** @description The resource servers that are the application's own, by the value they check in `aud`. The whole list; each is of one application of the tenant at most. */
+                    audience?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The application */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    /** @description The resource servers that are the application's own, by the value they check in `aud`. The whole list; each is of one application of the tenant at most. */
+                    audience?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The application as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getApplicationRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In the order they were declared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDeclaration"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    declareApplicationRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleDeclaration"];
+            };
+        };
+        responses: {
+            /** @description What is declared now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDeclaration"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listApplicationClients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        clients: components["schemas"]["ApplicationClient"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addApplicationClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                client: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is one of them */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    removeApplicationClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                client: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is not one of them */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listRoleAssignments: {
+        parameters: {
+            query?: {
+                /** @description Only who has this role. */
+                role?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page, by role, groups first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        assignments: components["schemas"]["RoleAssignment"][];
+                        total: number;
+                        limit: number;
+                        offset: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    assignRoleToUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                role: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They have it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    unassignRoleFromUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                role: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They have not been given it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    assignRoleToGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                role: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They have it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    unassignRoleFromGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                role: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They have not been given it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUserRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name of the application */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        applications: components["schemas"]["HeldRoles"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listGroupRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name of the application */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        applications: components["schemas"]["HeldRoles"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getOwnRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In the order they were declared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDeclaration"];
+                };
+            };
+            /** @description The caller is not a confidential client with the right secret (error invalid_client) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthError"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    declareOwnRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleDeclaration"];
+            };
+        };
+        responses: {
+            /** @description What is declared now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDeclaration"];
+                };
+            };
+            400: components["responses"]["Error"];
+            /** @description The caller is not a confidential client with the right secret (error invalid_client) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthError"];
+                };
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getEvaluationMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        policy_decision_point: string;
+                        access_evaluation_endpoint: string;
+                    };
+                };
+            };
+        };
+    };
+    evaluateAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessQuestion"];
+            };
+        };
+        responses: {
+            /** @description The decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessDecision"];
+                };
+            };
+            400: components["responses"]["Error"];
+            /** @description The caller is not a confidential client with the right secret (error invalid_client) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthError"];
+                };
+            };
+            403: components["responses"]["Error"];
+            500: components["responses"]["Error"];
         };
     };
     listTestAccounts: {

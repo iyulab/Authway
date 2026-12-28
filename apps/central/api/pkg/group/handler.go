@@ -27,11 +27,18 @@ type Handler struct {
 	tenants TenantFinder
 	audit   audit.Service
 	logger  *zap.Logger
+	mayAdd  func(c *fiber.Ctx, tenantID, id uuid.UUID) error
 }
 
 // NewHandler returns a Handler. auditService may be nil.
 func NewHandler(store *Store, tenants TenantFinder, auditService audit.Service, logger *zap.Logger) *Handler {
 	return &Handler{store: store, tenants: tenants, audit: auditService, logger: logger}
+}
+
+// GuardsAdding asks mayAdd before somebody is put in a group; an error is the
+// answer. A group may stand for more than the right to change groups covers.
+func (h *Handler) GuardsAdding(mayAdd func(c *fiber.Ctx, tenantID, id uuid.UUID) error) {
+	h.mayAdd = mayAdd
 }
 
 func (h *Handler) tenantOf(c *fiber.Ctx) (uuid.UUID, error) {
@@ -246,6 +253,11 @@ func (h *Handler) SetMember(c *fiber.Ctx, tenantID, id, userID uuid.UUID, in boo
 	act, action := h.store.Remove, audit.ActionGroupMemberRemoved
 	if in {
 		act, action = h.store.Add, audit.ActionGroupMemberAdded
+		if h.mayAdd != nil {
+			if err := h.mayAdd(c, tenantID, id); err != nil {
+				return err
+			}
+		}
 	}
 	changed, err := act(c.Context(), tenantID, id, userID)
 	if err != nil {

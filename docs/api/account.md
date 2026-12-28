@@ -598,7 +598,9 @@ present only for a manager, tells your application whether to show the link.
 - The page shows the [groups](groups.md) a person is in. A manager changes them
   only where the tenant's setting `people_managers_edit_groups` is on (console:
   Settings); it is off by default, since an application may give a group a great
-  deal.
+  deal. A group that carries a [role of an application](application-roles.md) is
+  not for them to add to (`403 group_carries_roles`): giving roles is an
+  administrator's.
 - An installation that sends no mail shows the manager the invitation's link
   once, to hand over. An account made from such a link has
   `email_verified: false`: nobody proved the address.

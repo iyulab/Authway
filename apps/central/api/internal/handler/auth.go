@@ -9,6 +9,7 @@ import (
 
 	"authway/apps/central/api/internal/hydra"
 	"authway/apps/central/api/pkg/apierror"
+	"authway/apps/central/api/pkg/approle"
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
@@ -75,7 +76,16 @@ type AuthHandler struct {
 	// groupClaims are what a token says of an account's groups (TellsGroups);
 	// nil says nothing.
 	groupClaims func(ctx context.Context, tenantID, userID uuid.UUID) (map[string]any, error)
+	// roles are what a token says of an account's roles (TellsRoles); nil says
+	// nothing.
+	roles RoleTeller
 }
+
+// TellsRoles puts a person's roles in the application of the client in the
+// first tokens of a client granted the scope for them. Which of the two tokens
+// says them is settled here, where the scopes and the audience are known; the
+// token hook reads the roles again when each token is issued.
+func (h *AuthHandler) TellsRoles(roles RoleTeller) { h.roles = roles }
 
 // TellsGroups puts a person's groups in the tokens of a client granted the
 // scope for them.
@@ -564,10 +574,12 @@ func (h *AuthHandler) storedClaims(c *fiber.Ctx, u *user.User) claims.ClaimMap {
 }
 
 // consentSession is what the tokens of a consent say about u: the stored
-// claims, the issuer's on top, and u's groups when their scope is granted. When
-// the groups cannot be read the tokens do not mention them, which an
-// application can tell from a person who is in none.
-func (h *AuthHandler) consentSession(c *fiber.Ctx, consentReq *hydra.ConsentRequest, u *user.User, granted []string, handle string) *hydra.ConsentSession {
+// claims, the issuer's on top, and u's groups and roles when their scopes are
+// granted. When the groups cannot be read the tokens do not mention them, which
+// an application can tell from a person who is in none. When the roles cannot,
+// there is no consent and the person tries again: a token that keeps silent
+// about them would be taken for one that was not asked to say them.
+func (h *AuthHandler) consentSession(c *fiber.Ctx, consentReq *hydra.ConsentRequest, u *user.User, granted []string, handle string) (*hydra.ConsentSession, error) {
 	stored, issued := h.storedClaims(c, u), issuedFor(u)
 	access, id := issued.AccessToken(stored), issued.IDToken(stored)
 	if h.groupClaims != nil && slices.Contains(granted, group.Scope) {
@@ -578,10 +590,18 @@ func (h *AuthHandler) consentSession(c *fiber.Ctx, consentReq *hydra.ConsentRequ
 		maps.Copy(access, groups)
 		maps.Copy(id, groups)
 	}
+	if h.roles != nil && consentReq.Client != nil && slices.Contains(granted, approle.Scope) {
+		told, err := h.roles.Tell(c.UserContext(), u.TenantID, u.ID, consentReq.Client.ClientID, grantedAudience(consentReq))
+		if err != nil {
+			return nil, fmt.Errorf("read a user's roles for consent: %w", err)
+		}
+		access = withRoles(access, told.Roles, told.InAccessToken)
+		id = withRoles(id, told.Roles, true)
+	}
 	return &hydra.ConsentSession{
 		AccessToken: withSession(access, h.authentications, consentReq.LoginSessionID, consentReq.Subject),
 		IDToken:     idTokenWith(id, handle),
-	}
+	}, nil
 }
 
 // GetConsentFlow tells the consent screen what to do with a consent flow:
@@ -708,12 +728,16 @@ func (h *AuthHandler) consentWithoutQuestion(c *fiber.Ctx, challenge string, con
 	if session, ok := h.authentications.Lookup(consentReq.LoginSessionID, consentReq.Subject); ok && session.Slides > 0 {
 		rememberFor = longestSlidingSession
 	}
+	session, err := h.consentSession(c, consentReq, user, granted, handle)
+	if err != nil {
+		return "", false, err
+	}
 	resp, err := h.hydraClient.AcceptConsentRequest(challenge, &hydra.AcceptConsentRequest{
 		GrantScope:               granted,
 		GrantAccessTokenAudience: grantedAudience(consentReq),
 		Remember:                 true,
 		RememberFor:              int(rememberFor.Seconds()),
-		Session:                  h.consentSession(c, consentReq, user, granted, handle),
+		Session:                  session,
 	})
 	if err != nil {
 		return "", false, err
@@ -764,6 +788,12 @@ func (h *AuthHandler) AcceptConsent(c *fiber.Ctx) error {
 		return apierror.Refuse(c, 500, apierror.CodeForStatus(500), "Failed to record the consent")
 	}
 
+	session, err := h.consentSession(c, consentReq, user, granted, handle)
+	if err != nil {
+		h.logger.Error("Failed to say what the tokens of a consent hold", zap.Error(err))
+		return apierror.Refuse(c, 500, apierror.CodeForStatus(500), "Failed to record the consent")
+	}
+
 	// Accept consent request
 	audience := grantedAudience(consentReq)
 	acceptBody := &hydra.AcceptConsentRequest{
@@ -771,7 +801,7 @@ func (h *AuthHandler) AcceptConsent(c *fiber.Ctx) error {
 		GrantAccessTokenAudience: audience,
 		Remember:                 req.Remember,
 		RememberFor:              0, // until revoked
-		Session:                  h.consentSession(c, consentReq, user, granted, handle),
+		Session:                  session,
 	}
 
 	// Log detailed consent request data

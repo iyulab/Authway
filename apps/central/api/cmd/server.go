@@ -18,6 +18,7 @@ import (
 	"authway/apps/central/api/internal/telemetry"
 	"authway/apps/central/api/pkg/admin"
 	"authway/apps/central/api/pkg/agentaccess"
+	"authway/apps/central/api/pkg/approle"
 	"authway/apps/central/api/pkg/audit"
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
@@ -440,6 +441,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	groups := group.NewStore(db)
 	groupHandler := group.NewHandler(groups, tenantService, newFeatureServices.AuditService, zapLogger)
 	authHandler.TellsGroups(groups.Claims)
+	applicationRoles := approle.NewStore(db)
+	applicationHandler := approle.NewHandler(applicationRoles, tenantService, newFeatureServices.AuditService, zapLogger)
+	groupHandler.GuardsAdding(applicationHandler.GuardGroup)
 	userHandler := handler.NewUserHandler(services, hydraClient, zapLogger, newFeatureServices.AuditService).NamesPeopleManagers(people)
 	peopleHandler := handler.NewPeopleHandler(people, userService, clientService, newFeatureServices.InvitationHandler, emailHandler, hydraClient, tenantService.Name, handler.PeopleGroups{Groups: groupHandler, Editable: tenantService.PeopleManagersEditGroups}, newFeatureServices.AuditService, zapLogger)
 	addresses := user.NewAddresses(db, totpCipher)
@@ -538,17 +542,27 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	discovery := handler.NewDiscovery(cfg.Hydra.EngineURL(), cfg.App.BaseURL, exchanger != nil, exchanger.OffersApprovals(), zapLogger)
 	app.Get("/.well-known/openid-configuration", discovery.Serve)
 	app.Get("/.well-known/oauth-authorization-server", discovery.Serve)
+	accountStanding := handler.AccountStanding{Agents: operated}
+	if !cfg.TestAccounts.Enabled {
+		accountStanding.IsTestAccount = testAccounts.Has
+	}
+	// Whether a person may do something in an application: the application asks
+	// (OpenID AuthZEN Authorization API 1.0, dev-docs/application-roles.md).
+	evaluation := &handler.EvaluationHandler{
+		Callers: handler.NewClientCallers(clientService), Roles: applicationRoles, Users: userService,
+		Standing: accountStanding, AutomationAccounts: tenantService.AutomationAccounts, BaseURL: cfg.App.BaseURL, Logger: zapLogger,
+	}
+	app.Get("/.well-known/authzen-configuration", evaluation.Metadata)
+	app.Post("/access/v1/evaluation", ratelimitmw.LoginRateLimit(signInState), evaluation.Evaluate)
 	// The authorization server calls this before it issues a token. Served
 	// only when the deployment set the key the authorization server presents.
 	if len(cfg.Hydra.TokenHookKeys) > 0 {
+		authHandler.TellsRoles(applicationRoles)
 		// A ticket is used up by the hook, so without one none is exchanged.
 		if exchanger != nil {
 			exchanger.ExchangesTickets(handler.NewTicketExchange(authHandler, signInTickets, clientService, zapLogger))
 		}
-		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesEndedAgents(operated)
-		if !cfg.TestAccounts.Enabled {
-			hook.RefusesTestAccounts(testAccounts.Has)
-		}
+		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesAccounts(accountStanding).TellsRoles(applicationRoles)
 		app.Post("/internal/token-hook", hook.Hook)
 	}
 
@@ -581,6 +595,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	if exchanger.OffersApprovals() {
 		capabilities.TakesApprovalRequests()
 	}
+	if len(cfg.Hydra.TokenHookKeys) > 0 {
+		capabilities.TellsApplicationRoles()
+	}
 	if cfg.TestAccounts.Enabled {
 		capabilities.OffersTestAccounts()
 	}
@@ -591,7 +608,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// caller is a confidential client, not a user and not an administrator.
 	// Wrong credentials count against the caller's address like failed
 	// sign-ins do: each one costs a deliberately slow secret check.
-	v1.Post("/oauth2/introspect", ratelimitmw.LoginRateLimit(signInState), handler.NewIntrospectionHandler(clientService, hydraClient, zapLogger).WithMachineClients(m2mIssuer).Introspect)
+	v1.Post("/oauth2/introspect", ratelimitmw.LoginRateLimit(signInState), handler.NewIntrospectionHandler(clientService, hydraClient, zapLogger).WithMachineClients(m2mIssuer).TellsRoles(applicationRoles).Introspect)
 
 	// What the sign-in screen should do with a login flow: show the form (and
 	// which sign-in methods the client allows) or redirect.
@@ -801,6 +818,33 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Put("/groups/:id/members/:user", groupMemberAuth, agentAccountsAuth("user"), groupHandler.AddMember)
 	v1.Delete("/groups/:id/members/:user", groupMemberAuth, agentAccountsAuth("user"), groupHandler.RemoveMember)
 	v1.Get("/users/:id/groups", groupsNamedAuth, agentAccountsAuth("id"), groupHandler.OfUser)
+
+	// The applications of a tenant, their roles and who has them
+	// (dev-docs/application-roles.md).
+	applicationsRead := adminHandler.GetClientAuth(hydraClient, serviceClientService, approle.ScopeRead)
+	applicationsWrite := adminHandler.GetClientAuth(hydraClient, serviceClientService, approle.ScopeWrite)
+	rolesAssign := adminHandler.GetClientAuth(hydraClient, serviceClientService, approle.ScopeAssign)
+	v1.Get("/applications", applicationsRead, applicationHandler.List)
+	v1.Post("/applications", applicationsWrite, applicationHandler.Create)
+	v1.Get("/applications/:id", applicationsRead, applicationHandler.Get)
+	v1.Put("/applications/:id", applicationsWrite, applicationHandler.Update)
+	v1.Delete("/applications/:id", applicationsWrite, applicationHandler.Delete)
+	v1.Get("/applications/:id/roles", applicationsRead, applicationHandler.Roles)
+	v1.Put("/applications/:id/roles", applicationsWrite, applicationHandler.Declare)
+	v1.Get("/applications/:id/clients", applicationsRead, applicationHandler.Clients)
+	v1.Put("/applications/:id/clients/:client", applicationsWrite, applicationHandler.AddClient)
+	v1.Delete("/applications/:id/clients/:client", applicationsWrite, applicationHandler.RemoveClient)
+	v1.Get("/applications/:id/assignments", applicationsRead, applicationHandler.Assignments)
+	v1.Put("/applications/:id/roles/:role/users/:user", rolesAssign, applicationHandler.Assign)
+	v1.Delete("/applications/:id/roles/:role/users/:user", rolesAssign, applicationHandler.Unassign)
+	v1.Put("/applications/:id/roles/:role/groups/:group", rolesAssign, applicationHandler.Assign)
+	v1.Delete("/applications/:id/roles/:role/groups/:group", rolesAssign, applicationHandler.Unassign)
+	// An application declares its own roles, as the client it signs people in by.
+	ownApplication := handler.NewClientCallers(clientService)
+	v1.Get("/application/roles", ratelimitmw.LoginRateLimit(signInState), ownApplication.Require("application"), applicationHandler.OwnRoles)
+	v1.Put("/application/roles", ratelimitmw.LoginRateLimit(signInState), ownApplication.Require("application"), applicationHandler.DeclareOwn)
+	v1.Get("/users/:id/roles", applicationsRead, applicationHandler.OfUser)
+	v1.Get("/groups/:id/roles", applicationsRead, applicationHandler.OfGroup)
 
 	// Accounts for trying applications; nothing is there where they are off.
 	if cfg.TestAccounts.Enabled {

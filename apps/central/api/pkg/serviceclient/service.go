@@ -53,6 +53,16 @@ var allowedScopes = map[string]bool{
 	// Create, rename and delete the tenant's groups, and add and remove their
 	// members.
 	"admin.groups:write": true,
+	// Read the tenant's applications, their roles and who has them
+	// (GET /api/v1/applications/*).
+	"admin.applications:read": true,
+	// Create, change and delete applications, say which clients and resource
+	// servers are theirs, and declare their roles: an administrator's power
+	// over what every role of the tenant means.
+	"admin.applications:write": true,
+	// Give a role to a person or a group, and take it away. Also what it takes
+	// to put somebody in a group that carries a role.
+	"admin.role-assignments:write": true,
 }
 
 // The grant_types a scoped-service-authenticated client-creation request may
@@ -65,7 +75,7 @@ var allowedScopes = map[string]bool{
 
 type CreateServiceClientRequest struct {
 	Name   string   `json:"name" validate:"required"`
-	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write admin.invitations:write admin.groups:read admin.groups:write"`
+	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write admin.invitations:write admin.groups:read admin.groups:write admin.applications:read admin.applications:write admin.role-assignments:write"`
 }
 
 type ClientCredentials struct {

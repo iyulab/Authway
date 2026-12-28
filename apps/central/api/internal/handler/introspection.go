@@ -1,11 +1,8 @@
 package handler
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
-	"net/url"
+	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -13,8 +10,8 @@ import (
 	"go.uber.org/zap"
 
 	"authway/apps/central/api/internal/hydra"
+	"authway/apps/central/api/pkg/approle"
 	"authway/apps/central/api/pkg/client"
-	"authway/apps/central/api/pkg/middleware"
 )
 
 // IntrospectionHandler answers whether a token is still good (RFC 7662), for
@@ -25,19 +22,29 @@ type IntrospectionHandler struct {
 	clients  client.Service
 	hydra    *hydra.Client
 	logger   *zap.Logger
-	callers  *knownCallers
+	callers  *ClientCallers
 	machines MachineClients
+	roles    RoleTeller
+}
+
+// TellsRoles has an answer say the user's roles in the application of the
+// client that asks, as they are now, when the token was granted the scope for
+// them. What the token was issued with speaks of the application it was issued
+// to, which the caller must not take for its own.
+func (h *IntrospectionHandler) TellsRoles(roles RoleTeller) *IntrospectionHandler {
+	h.roles = roles
+	return h
 }
 
 func NewIntrospectionHandler(clients client.Service, hydraClient *hydra.Client, logger *zap.Logger) *IntrospectionHandler {
-	return &IntrospectionHandler{clients: clients, hydra: hydraClient, logger: logger, callers: newKnownCallers(time.Minute)}
+	return &IntrospectionHandler{clients: clients, hydra: hydraClient, logger: logger, callers: NewClientCallers(clients)}
 }
 
 // contractClaims are the claims of the token contract; they are answered at
 // the top level, as they are in a JWT access token. act names the client that
 // acts for the user in a token exchanged for a delegation (RFC 8693 section
 // 4.1).
-var contractClaims = []string{"tenant_id", "email", "name", "auth_time", "act"}
+var contractClaims = []string{"tenant_id", "email", "name", "auth_time", "amr", "act"}
 
 // Introspect serves POST /api/v1/oauth2/introspect.
 //
@@ -57,15 +64,14 @@ func (h *IntrospectionHandler) Introspect(c *fiber.Ctx) error {
 	_ = c.BodyParser(&form)
 	id, secret, ok := clientCredentials(c, form)
 	if !ok {
-		return refuseCaller(c)
+		return refuseIntrospection(c)
 	}
-	tenantID, ok := h.callerTenant(id, secret)
-	if !ok {
-		// Counts against the caller's address, as a failed sign-in does.
-		middleware.IncrementRateLimitOnFailure(c)
-		return refuseCaller(c)
+	caller, err := h.callers.check(id, secret)
+	if err != nil {
+		return notCaller(c, err, func() error { return refuseIntrospection(c) })
 	}
 
+	tenantID := caller.TenantID
 	token := form.Token
 	if token == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
@@ -125,33 +131,31 @@ func (h *IntrospectionHandler) Introspect(c *fiber.Ctx) error {
 			delete(rest, name)
 		}
 	}
+	delete(rest, "roles")
+	if roles := h.rolesFor(c, tenantID, id, found, answer["act"] != nil); roles != nil {
+		answer["roles"] = roles
+	}
 	put("ext", rest, len(rest) > 0)
 	return c.JSON(answer)
 }
 
-// callerTenant returns the tenant of the confidential client the credentials
-// belong to. Checking a secret is deliberately slow, and a resource server
-// asks about every request it serves, so a pair that was just checked is
-// remembered briefly.
-func (h *IntrospectionHandler) callerTenant(id, secret string) (uuid.UUID, bool) {
-	if tenantID, ok := h.callers.get(id, secret); ok {
-		return tenantID, true
+// rolesFor reads the user's roles in the application of the client that asks;
+// nil when there is nothing to tell, or they cannot be read.
+func (h *IntrospectionHandler) rolesFor(c *fiber.Ctx, tenantID uuid.UUID, caller string, token *hydra.IntrospectResponse, acts bool) []string {
+	userID, err := uuid.Parse(token.Subject)
+	if h.roles == nil || acts || err != nil || token.Subject == token.ClientID || !slices.Contains(strings.Fields(token.Scope), approle.Scope) {
+		return nil
 	}
-	caller, err := h.clients.ValidateClient(id, secret)
-	// A public client has no secret to prove who it is.
-	if err != nil || caller == nil || caller.Public {
-		return uuid.Nil, false
+	told, err := h.roles.Tell(c.UserContext(), tenantID, userID, caller, nil)
+	if err != nil {
+		h.logger.Error("Token introspection could not read a user's roles", zap.String("client_id", caller), zap.Error(err))
+		return nil
 	}
-	h.callers.put(id, secret, caller.TenantID)
-	return caller.TenantID, true
+	return told.Roles
 }
 
-func refuseCaller(c *fiber.Ctx) error {
-	c.Set(fiber.HeaderWWWAuthenticate, `Basic realm="introspection"`)
-	return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-		"error":             "invalid_client",
-		"error_description": "authenticate as a confidential client: its id and secret, as HTTP Basic or in the form",
-	})
+func refuseIntrospection(c *fiber.Ctx) error {
+	return refuseCaller(c, "introspection", "authenticate as a confidential client: its id and secret, as HTTP Basic or in the form")
 }
 
 // IntrospectionRequest is the form an introspection request carries. The
@@ -162,73 +166,6 @@ type IntrospectionRequest struct {
 	TokenTypeHint string `form:"token_type_hint"`
 	ClientID      string `form:"client_id"`
 	ClientSecret  string `form:"client_secret"`
-}
-
-// clientCredentials reads a client's id and secret from the Authorization
-// header (client_secret_basic — both parts form-encoded, RFC 6749 §2.3.1) or
-// from the form (client_secret_post).
-func clientCredentials(c *fiber.Ctx, form IntrospectionRequest) (id, secret string, ok bool) {
-	if header := c.Get(fiber.HeaderAuthorization); strings.HasPrefix(header, "Basic ") {
-		raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(header, "Basic "))
-		if err != nil {
-			return "", "", false
-		}
-		idPart, secretPart, found := strings.Cut(string(raw), ":")
-		if !found {
-			return "", "", false
-		}
-		if id, err = url.QueryUnescape(idPart); err != nil {
-			return "", "", false
-		}
-		if secret, err = url.QueryUnescape(secretPart); err != nil {
-			return "", "", false
-		}
-	} else {
-		id, secret = form.ClientID, form.ClientSecret
-	}
-	return id, secret, id != "" && secret != ""
-}
-
-// knownCallers remembers, for a short time, credentials that were checked and
-// found right. Only a digest of the pair is kept. A secret that has just been
-// replaced therefore keeps answering here for up to ttl.
-type knownCallers struct {
-	mu      sync.Mutex
-	ttl     time.Duration
-	entries map[[sha256.Size]byte]knownCaller
-}
-
-type knownCaller struct {
-	tenantID uuid.UUID
-	until    time.Time
-}
-
-func newKnownCallers(ttl time.Duration) *knownCallers {
-	return &knownCallers{ttl: ttl, entries: map[[sha256.Size]byte]knownCaller{}}
-}
-
-func callerKey(id, secret string) [sha256.Size]byte {
-	return sha256.Sum256([]byte(id + "\x00" + secret))
-}
-
-func (k *knownCallers) get(id, secret string) (uuid.UUID, bool) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	entry, ok := k.entries[callerKey(id, secret)]
-	if !ok || time.Now().After(entry.until) {
-		return uuid.Nil, false
-	}
-	return entry.tenantID, true
-}
-
-func (k *knownCallers) put(id, secret string, tenantID uuid.UUID) {
-	const maxRemembered = 1024
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if len(k.entries) >= maxRemembered {
-		k.entries = map[[sha256.Size]byte]knownCaller{}
-	}
-	k.entries[callerKey(id, secret)] = knownCaller{tenantID: tenantID, until: time.Now().Add(k.ttl)}
 }
 
 // WithMachineClients lets the handler answer for the tokens of the tenant's

@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"authway/apps/central/api/pkg/approle"
 	"authway/apps/central/api/pkg/claims"
 	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/clientdoc"
@@ -91,6 +92,11 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"POST /api/v1/m2m-clients", m2m.IssueRequest{}},
 		{"POST /api/v1/groups", group.CreateRequest{}},
 		{"PUT /api/v1/groups/{id}", group.UpdateRequest{}},
+		{"POST /api/v1/applications", approle.CreateRequest{}},
+		{"PUT /api/v1/applications/{id}", approle.UpdateRequest{}},
+		{"PUT /api/v1/applications/{id}/roles", approle.Declaration{}},
+		{"PUT /api/v1/application/roles", approle.Declaration{}},
+		{"POST /access/v1/evaluation", EvaluationRequest{}},
 		{"POST /api/v1/clients", client.CreateClientRequest{}},
 		{"PUT /api/v1/clients/{id}", client.UpdateClientRequest{}},
 		{"POST /api/v1/webhooks", webhook.CreateWebhookRequest{}},
