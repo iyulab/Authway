@@ -60,7 +60,8 @@ memberships of the tenants the caller administers (`?tenant_id=` narrows it),
 each with its account's address, name and whether it is in force (`account`);
 `DELETE /api/v1/console/memberships/{id}` removes one, at once. A console
 account cannot remove the last operator in force, nor suspend or delete that
-account, its own included (`409 last_operator`); the admin key can. `GET
+account, its own included (`409 last_operator`), nor can a service credential of
+the system tenant; the admin key can. `GET
 /api/v1/console/me` answers who the caller is and its memberships — what a
 console offers to pick from.
 

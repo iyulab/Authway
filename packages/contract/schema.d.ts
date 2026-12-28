@@ -4180,8 +4180,8 @@ export interface paths {
         put: operations["updateUser"];
         post?: never;
         /**
-         * @description A console account cannot delete the only operator of the console
-         *     (`409 last_operator`); the admin key can.
+         * @description Only the admin key can delete the only operator of the console; anybody
+         *     else is refused (`409 last_operator`).
          */
         delete: operations["deleteUser"];
         options?: never;
@@ -13245,9 +13245,9 @@ export interface operations {
                      *     already issued are refused at once by Authway's endpoints,
                      *     userinfo and introspection; only a resource server that
                      *     verifies a JWT itself accepts one until it expires. Sent as
-                     *     `user.suspended` / `user.reactivated` events. A console
-                     *     account cannot suspend the only operator of the console
-                     *     (`409 last_operator`); the admin key can.
+                     *     `user.suspended` / `user.reactivated` events. Only the
+                     *     admin key can suspend the only operator of the console;
+                     *     anybody else is refused (`409 last_operator`).
                      */
                     active?: boolean;
                     /**

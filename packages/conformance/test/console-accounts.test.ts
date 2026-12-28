@@ -340,6 +340,23 @@ describe.skipIf(!(await provider.offers('multi_tenant')))('console accounts: a s
       expect(res.status, await res.clone().text()).toBe(409)
       expect(await code(res)).toBe('last_operator')
     }
+    // Nor by a program of the system tenant.
+    const issued = await asOperatorKey(`/api/v1/tenants/${systemTenant}/service-clients`, {
+      method: 'POST',
+      body: JSON.stringify({ name: `conformance-console-${randomToken(4)}`, scopes: ['admin.users:write'] }),
+    })
+    expect(issued.status, await issued.clone().text()).toBe(201)
+    const { service_client: program, credentials } = (await issued.json()) as { service_client: { id: string }; credentials: Record<string, string> }
+    try {
+      const { token_endpoint } = await provider.discovery()
+      const granted = await fetch(token_endpoint, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', ...credentials }) })
+      const programs = ((await granted.json()) as { access_token: string }).access_token
+      const res = await asAccount(programs, `/api/v1/users/${sub}`, { method: 'PUT', body: JSON.stringify({ active: false }) })
+      expect(res.status, await res.clone().text()).toBe(409)
+      expect(await code(res)).toBe('last_operator')
+    } finally {
+      await asOperatorKey(`/api/v1/tenants/${systemTenant}/service-clients/${program.id}`, { method: 'DELETE' })
+    }
     const { support_access } = (await inside.json()) as { support_access: { id: string } }
     expect((await asAccount(token, `/api/v1/console/support-access/${support_access.id}`, { method: 'DELETE' })).ok).toBe(true)
     // An operator sees the invitations with no support access open.

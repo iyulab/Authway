@@ -6536,9 +6536,9 @@ paths:
                     already issued are refused at once by Authway's endpoints,
                     userinfo and introspection; only a resource server that
                     verifies a JWT itself accepts one until it expires. Sent as
-                    `user.suspended` / `user.reactivated` events. A console
-                    account cannot suspend the only operator of the console
-                    (`409 last_operator`); the admin key can.
+                    `user.suspended` / `user.reactivated` events. Only the
+                    admin key can suspend the only operator of the console;
+                    anybody else is refused (`409 last_operator`).
                   type: boolean
                 people_manager:
                   description: |
@@ -6573,8 +6573,8 @@ paths:
       tags: [admin]
       operationId: deleteUser
       description: |
-        A console account cannot delete the only operator of the console
-        (`409 last_operator`); the admin key can.
+        Only the admin key can delete the only operator of the console; anybody
+        else is refused (`409 last_operator`).
       security: [{ adminKey: [] }]
       responses:
         '200':

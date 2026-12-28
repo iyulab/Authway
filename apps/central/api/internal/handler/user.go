@@ -29,14 +29,16 @@ type UserHandler struct {
 	operators    *console.Service
 }
 
-// KeepsAnOperator refuses a console account that suspends or deletes the last
-// operator. The admin key may: it needs none to come back in.
+// KeepsAnOperator refuses whoever suspends or deletes the last operator, but the
+// admin key: it needs none to come back in.
 func (h *UserHandler) KeepsAnOperator(operators *console.Service) { h.operators = operators }
 
 // endingAccount runs end, which suspends or deletes the account id for the
 // caller of c, unless KeepsAnOperator says no.
 func (h *UserHandler) endingAccount(c *fiber.Ctx, id uuid.UUID, end func() error) error {
-	if _, account := c.Locals(console.AccountLocal).(uuid.UUID); !account || h.operators == nil {
+	_, account := c.Locals(console.AccountLocal).(uuid.UUID)
+	scope, _ := tenantscope.ScopeOf(c)
+	if adminKey := scope.IsPlatform() && !account; adminKey || h.operators == nil {
 		return end()
 	}
 	return h.operators.EndingAccount(c.Context(), id, end)
