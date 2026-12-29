@@ -22,6 +22,7 @@ import (
 	"authway/apps/central/api/pkg/clientdoc"
 	"authway/apps/central/api/pkg/delegation"
 	"authway/apps/central/api/pkg/ephemeral"
+	"authway/apps/central/api/pkg/group"
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/serviceclient"
 	"authway/apps/central/api/pkg/user"
@@ -696,8 +697,8 @@ const TokenHookHeader = "X-Authway-Hook-Key"
 // delegation exchange — it decides whether the token may be issued and names
 // the client as the actor. A client's own token (client credentials) gets the
 // client's tenant, as a user's token carries the user's. A user's token gets
-// their roles, when it was granted the scope for them. Every other token it
-// leaves as it is.
+// their roles and their groups, when it was granted the scope for them. Every
+// other token it leaves as it is.
 type TokenHook struct {
 	keys     [][]byte
 	exchange *delegation.Exchanger
@@ -713,6 +714,9 @@ type TokenHook struct {
 	// roles are what a token says of a user's roles (TellsRoles); nil says
 	// nothing.
 	roles RoleTeller
+	// groups are what a token says of a user's groups (TellsGroups); nil says
+	// nothing.
+	groups func(ctx context.Context, tenantID, userID uuid.UUID) (map[string]any, error)
 }
 
 // RoleTeller reads what tokens say of a user's roles (approle.Store).
@@ -725,6 +729,13 @@ type RoleTeller interface {
 // refreshed one included.
 func (h *TokenHook) TellsRoles(roles RoleTeller) *TokenHook {
 	h.roles = roles
+	return h
+}
+
+// TellsGroups has the hook read a user's groups anew for the tokens of a grant
+// that has the scope groups (group.Store.Claims), a refreshed one included.
+func (h *TokenHook) TellsGroups(claimsOf func(ctx context.Context, tenantID, userID uuid.UUID) (map[string]any, error)) *TokenHook {
+	h.groups = claimsOf
 	return h
 }
 
@@ -850,14 +861,19 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		}
 	}
 	if !slices.Contains(call.Request.GrantTypes, hydra.JWTBearerGrant) {
-		if !asksRoles && !call.saysRoles() {
+		asksGroups := h.groups != nil && (slices.Contains(call.Request.Scopes, group.Scope) || call.firstTokensSayGroups())
+		if !asksRoles && !call.saysRoles() && !asksGroups && !call.saysGroups() {
 			return c.SendStatus(fiber.StatusNoContent)
+		}
+		var groups map[string]any
+		if asksGroups {
+			groups = h.groupsFor(c.UserContext(), call)
 		}
 		// The answer replaces everything both tokens say, so all of it goes
 		// back.
 		return c.JSON(fiber.Map{"session": fiber.Map{
-			"access_token": withRoles(call.Session.Extra, told.Roles, told.InAccessToken),
-			"id_token":     withRoles(call.Session.IDToken.Claims.Extra, told.Roles, true),
+			"access_token": withGroups(withRoles(call.Session.Extra, told.Roles, told.InAccessToken), groups),
+			"id_token":     withGroups(withRoles(call.Session.IDToken.Claims.Extra, told.Roles, true), groups),
 		}})
 	}
 	if h.exchange == nil {
@@ -891,11 +907,7 @@ func (h *TokenHook) rolesFor(ctx context.Context, call tokenHookRequest) (approl
 	if err != nil {
 		return approle.Told{}, nil
 	}
-	tenantID, _, err := h.clients.Registration(call.Request.ClientID)
-	if err != nil {
-		return approle.Told{}, err
-	}
-	id, err := uuid.Parse(tenantID)
+	id, err := h.tenantOf(call.Request.ClientID)
 	if err != nil {
 		return approle.Told{}, err
 	}
@@ -905,6 +917,75 @@ func (h *TokenHook) rolesFor(ctx context.Context, call tokenHookRequest) (approl
 		_, told.InAccessToken = call.Session.Extra[approle.Scope]
 	}
 	return told, err
+}
+
+// tenantOf is the tenant the client is registered in, whose accounts it signs in.
+func (h *TokenHook) tenantOf(clientID string) (uuid.UUID, error) {
+	tenantID, _, err := h.clients.Registration(clientID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return uuid.Parse(tenantID)
+}
+
+// groupsFor reads what a token about to be issued says of the user's groups.
+// When they cannot be read it says nothing of them, as a sign-in does: an
+// application can tell that from a person who is in none, and groups from
+// before are not repeated.
+func (h *TokenHook) groupsFor(ctx context.Context, call tokenHookRequest) map[string]any {
+	userID, err := uuid.Parse(call.Session.IDToken.Subject)
+	if err != nil {
+		return nil
+	}
+	tenantID, err := h.tenantOf(call.Request.ClientID)
+	var groups map[string]any
+	if err == nil {
+		groups, err = h.groups(ctx, tenantID, userID)
+	}
+	if err != nil {
+		h.logger.Error("Token hook could not read a user's groups", zap.String("client_id", call.Request.ClientID), zap.String("user_id", userID.String()), zap.Error(err))
+		return nil
+	}
+	return groups
+}
+
+// saysGroups reports whether the session says anything of the user's groups.
+// Without the scope that is a claim a backend stored before the names were
+// Authway's own: it is taken out.
+func (r tokenHookRequest) saysGroups() bool {
+	for _, name := range groupClaimNames {
+		if _, says := r.Session.Extra[name]; says {
+			return true
+		}
+		if _, says := r.Session.IDToken.Claims.Extra[name]; says {
+			return true
+		}
+	}
+	return false
+}
+
+// firstTokensSayGroups is firstTokensSayRoles for the user's groups, which the
+// consent puts into both tokens.
+func (r tokenHookRequest) firstTokensSayGroups() bool {
+	return len(r.Request.Scopes) == 0 && !slices.Contains(r.Request.GrantTypes, "refresh_token") && r.saysGroups()
+}
+
+// groupClaimNames are the claims that speak of a user's groups; a token has
+// one of them or neither (group.Store.Claims).
+var groupClaimNames = []string{"groups", "groups_overage"}
+
+// withGroups returns claims that say this of the user's groups, and nothing
+// they said before.
+func withGroups(said, groups map[string]any) map[string]any {
+	out := maps.Clone(said)
+	if out == nil {
+		out = map[string]any{}
+	}
+	for _, name := range groupClaimNames {
+		delete(out, name)
+	}
+	maps.Copy(out, groups)
+	return out
 }
 
 // firstTokensSayRoles reports whether the call exchanges a code whose tokens

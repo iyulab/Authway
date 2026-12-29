@@ -4453,8 +4453,8 @@ export interface components {
          * @description A named set of the tenant's accounts. An application whose client is
          *     registered for the scope `groups` and asks for it gets the claim
          *     `groups` in the ID token, the access token and userinfo: the ids of
-         *     the person's groups at the authorization, an empty list for a person
-         *     in none. A person in more than 50 gets `groups_overage: true` instead,
+         *     the person's groups when the token was issued, a refreshed one
+         *     included, an empty list for a person in none. A person in more than 50 gets `groups_overage: true` instead,
          *     and the application's backend reads them (listUserGroups).
          */
         Group: {

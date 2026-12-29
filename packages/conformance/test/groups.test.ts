@@ -81,7 +81,7 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
 
   beforeAll(async () => {
     tenant = await provider.tenantId()
-    asking = await provider.createPublicClient({ scopes: ['openid', 'email', 'groups'], jwtAccessTokens: true })
+    asking = await provider.createPublicClient({ scopes: ['openid', 'email', 'groups', 'offline_access'], jwtAccessTokens: true })
     silent = await provider.createPublicClient({ scopes: ['openid', 'email'] })
     mina = await provider.inviteAndAccept()
     minaSub = (await signIn(silent, ['openid'])).sub
@@ -158,6 +158,25 @@ describe.skipIf(!(await provider.offers('groups')))('groups of a tenant’s peop
     // A client whose registration does not allow the scope cannot ask for it.
     const refused = await provider.refusedAuthorization(silent, {}, ['openid', 'groups'])
     expect(refused.searchParams.get('error')).toBe('invalid_scope')
+  })
+
+  it('says what is so now in a refreshed token', async () => {
+    const { tokens } = await signIn(asking, ['openid', 'offline_access', 'groups'])
+    const first = claimsOf(tokens.id_token!)
+    const was = first.groups as string[]
+    const other = await create(`Later ${randomToken(4)}`)
+    expect((await membership('PUT', other.id, minaSub)).status).toBe(204)
+    const renewed = await provider.refresh(asking, tokens.refresh_token!)
+    expect(renewed.status, JSON.stringify(renewed)).toBe(200)
+    const id = claimsOf(renewed.tokens!.id_token!)
+    expect([...(id.groups as string[])].sort()).toEqual([...was, other.id].sort())
+    expect(claimsOf(renewed.tokens!.access_token).groups).toEqual(id.groups)
+    for (const name of ['sub', 'sid', 'auth_time', 'tenant_id']) expect(id[name], name).toEqual(first[name])
+
+    expect((await membership('DELETE', other.id, minaSub)).status).toBe(204)
+    const after = await provider.refresh(asking, renewed.tokens!.refresh_token!)
+    expect(claimsOf(after.tokens!.id_token!).groups).toEqual(was)
+    expect(claimsOf(after.tokens!.access_token).groups).toEqual(was)
   })
 
   it('says there are too many rather than cut the list', async () => {

@@ -558,7 +558,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		if exchanger != nil {
 			exchanger.ExchangesTickets(handler.NewTicketExchange(authHandler, signInTickets, clientService, zapLogger))
 		}
-		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesAccounts(accountStanding).TellsRoles(applicationRoles)
+		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesAccounts(accountStanding).TellsRoles(applicationRoles).TellsGroups(groups.Claims)
 		app.Post("/internal/token-hook", hook.Hook)
 	}
 

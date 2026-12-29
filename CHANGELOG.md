@@ -306,6 +306,10 @@
 
 ### Changed
 
+- **A refreshed token says the groups of now** — `groups` kept what was so at the
+  sign-in for as long as an application refreshed, so somebody taken out of a
+  group stayed in it there until they signed in again. The groups are now read
+  whenever a token is issued, as roles are and as Authway.NET does.
 - A console account can no longer take away the last operator in force, nor
   suspend or delete that account, its own included (`409 last_operator`); the
   admin key still can.

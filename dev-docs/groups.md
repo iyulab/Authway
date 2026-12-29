@@ -85,10 +85,12 @@ flowchart LR
 - **At most 50.** A person in more gets no `groups` but `groups_overage: true`,
   and the application's backend reads them from the API. A cut list would look
   whole, and an application would refuse a person for a group they are in.
-- The claim says what was so at the authorization. Tokens refreshed later keep
-  it, like stored claims. An application that has to know sooner listens to the
-  events. The single-tenant edition has no events and issues its tokens itself,
-  so there each refresh, and user info, says what is so then.
+- The groups are read each time a token is issued, a refreshed one included, as
+  roles are ([application-roles.md](application-roles.md)): in an access token
+  they are as old as the token at most. Stored claims stay as they were at the
+  authorization. An application that has to know sooner listens to the events.
+  User info says what the access token does; the single-tenant edition, which has
+  no events, says what is so then.
 - When the groups cannot be read, the tokens carry neither claim: not told, which
   is not the same as in no group.
 - `groups` and `groups_overage` become reserved: a stored claim of that name is

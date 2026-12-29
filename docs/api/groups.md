@@ -55,9 +55,11 @@ The ID token, the access token and `userinfo` then carry one of:
 | `"groups_overage": true` | More than 50. Read them with `GET /api/v1/users/{id}/groups` |
 | neither | Not told: the scope was not granted, or the groups could not be read. Do not take it for "in no group" |
 
-The claims say what was so at the authorization, and tokens refreshed later keep
-them. To act sooner, listen to the events. Authway.NET, which sends no events,
-reads the groups again at each refresh and for user info. In a token got by exchanging a
+The groups are read again at every refresh, so in an access token they are as old
+as the token at most; `userinfo` says what the access token does. An application
+that copies them into a session of its own and never refreshes has no such bound.
+To act sooner, listen to the events. Authway.NET, which sends no events, reads
+the groups anew for `userinfo` too. In a token got by exchanging a
 [delegation](delegation.md) there is no `groups`.
 
 On a screen, an administrator changes groups in the console, and the tenant's
