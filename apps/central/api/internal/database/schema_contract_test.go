@@ -371,10 +371,7 @@ func TestEveryMigratedTableIsMapped(t *testing.T) {
 // next migration. The code goes first and the drop follows in a deployment of
 // its own, because a dropped table cannot be rolled back with the binary. An
 // entry here is a debt with a due date: it leaves with that migration.
-var awaitingDrop = map[string]bool{
-	// Sessions of the console's shared password, which is gone.
-	"admin_sessions": true,
-}
+var awaitingDrop = map[string]bool{}
 
 // writtenInSQL names tables a store reads and writes with SQL of its own, whose
 // tests run against the migrated schema (pkg/approle): there is no model that

@@ -11,7 +11,8 @@
   deployment that signs in with the password, set `AUTHWAY_APP_CONSOLE_URL`;
   after it, invite the first operator with the admin key (below; on premises
   `sh first-operator.sh you@example.com`). Take the setting out of your
-  configuration. The table `admin_sessions` is dropped in a later migration.
+  configuration. Migration 082 drops the table `admin_sessions`: after it, an
+  image from before this version does not work with the database.
 
 ### Added
 

@@ -256,13 +256,11 @@ try {
     # shared key it used to check is obsolete. Removed only after the new image
     # is in place: older images refuse to start without it. The rest are
     # settings the API no longer reads at all: JWT secrets from before tokens
-    # came from the authorization server, and the retired Azure mail path.
-    #
-    # TODO: with the migration that drops admin_sessions, add
-    # AUTHWAY_ADMIN_PASSWORD here and admin-password to $staleSecrets. Until then
-    # the previous image can be put back, and it does not start without them.
+    # came from the authorization server, the retired Azure mail path, and the
+    # console's shared password.
     $staleEnv = @(
         'AUTHWAY_ADMIN_INTERNAL_API_KEY',
+        'AUTHWAY_ADMIN_PASSWORD',
         'AUTHWAY_JWT_ACCESS_TOKEN_SECRET',
         'AUTHWAY_JWT_REFRESH_TOKEN_SECRET',
         'AUTHWAY_EMAIL_USE_AZURE',
@@ -287,7 +285,7 @@ try {
     if (-not $envVars['AUTHWAY_DATABASE_MAX_OPEN_CONNS']) {
         $staleEnv += 'AUTHWAY_DATABASE_MAX_OPEN_CONNS'
     }
-    $staleSecrets = @('authway-admin-api-key')
+    $staleSecrets = @('authway-admin-api-key', 'admin-password')
     if (-not $envVars['AUTHWAY_TOTP_ENCRYPTION_PREVIOUS_KEYS']) {
         $staleEnv += 'AUTHWAY_TOTP_ENCRYPTION_PREVIOUS_KEYS'
         $staleSecrets += 'totp-encryption-previous-keys'

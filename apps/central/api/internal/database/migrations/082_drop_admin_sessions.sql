@@ -1,0 +1,22 @@
+-- ============================================================
+-- Migration 082: Drop admin_sessions
+-- ============================================================
+-- Sessions of the console's shared password. The password and everything that
+-- read or wrote this table went in the deployment of migration 080: people sign
+-- in to the console with an account of their own.
+--
+-- What it deletes: digests of session tokens that lasted 24 hours and that no
+-- application accepts any more. Look at the target first, if at all:
+--   SELECT count(*), max(expires_at) FROM admin_sessions;
+--
+-- Destructive, so it ships in a deployment of its own. Once it is applied, do
+-- not go back to an image from before migration 080: it still uses the table.
+--
+-- There are no down migrations. To have the table back as it was defined, see
+-- migrations 000 and 010.
+--
+-- NOTE: No BEGIN/COMMIT here. RunMigrations wraps the whole run in a single
+-- outer transaction.
+-- ============================================================
+
+DROP TABLE IF EXISTS admin_sessions;
