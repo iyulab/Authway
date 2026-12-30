@@ -593,7 +593,8 @@ export class AuthwayClient {
   }
 
   private async requestRefresh(): Promise<void> {
-    if (!this.cache.refreshToken) {
+    const { refreshToken } = this.cache
+    if (!refreshToken) {
       throw new MissingRefreshTokenError()
     }
 
@@ -613,9 +614,13 @@ export class AuthwayClient {
 
     const response = await postForm<any>(url, {
       grant_type: 'refresh_token',
-      refresh_token: this.cache.refreshToken,
+      refresh_token: refreshToken,
       client_id: this.config.clientId
     }, headers)
+
+    // Signed out, or in again, while the answer was on its way: it renews
+    // tokens this page no longer has.
+    if (this.cache.refreshToken !== refreshToken) return
 
     // An answer without an ID token leaves the user as they were.
     const idToken: string = response.id_token ?? previous
@@ -638,7 +643,7 @@ export class AuthwayClient {
     const result: AuthResult = {
       accessToken: response.access_token,
       idToken,
-      refreshToken: response.refresh_token || this.cache.refreshToken,
+      refreshToken: response.refresh_token || refreshToken,
       expiresIn: response.expires_in,
       user: extractUser(idToken)
     }

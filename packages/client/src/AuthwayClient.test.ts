@@ -680,6 +680,22 @@ describe('renewing tokens', () => {
     expect(refreshes()).toHaveLength(1)
   })
 
+  it('does not bring back the tokens of a user who signed out while it was on its way', async () => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+    rotating.answerAfterMs = 2000
+
+    const call = client.getAccessToken().catch((e) => e)
+    await vi.advanceTimersByTimeAsync(1000)
+    await client.logout({ localOnly: true })
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(await call).toBeInstanceOf(LoginRequiredError)
+    expect(await client.getUser()).toBeNull()
+    expect(JSON.stringify(browser.sessionStorage)).not.toContain('access-token')
+  })
+
   it('in localstorage, a tab whose refresh token another tab has spent takes that tab\'s tokens', async () => {
     const browser = fakeBrowser()
     fakeLocks()

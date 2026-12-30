@@ -47,6 +47,8 @@
   takes the answer of the redirect URI's origin and of no other, and an error as
   much as a code has to carry the login's `state`; anything else is left alone and
   the login goes on waiting.
+- **`@authway/client`: signing out is not undone by a renewal on its way** — an
+  answer that arrived after the sign-out put the tokens back.
 - **Changing a password ended only some of the other devices** — with it, turning
   on a second factor and every other act that signs out the other sessions. A
   device that had signed in without being asked for consent, its answer being
