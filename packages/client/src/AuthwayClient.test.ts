@@ -473,6 +473,122 @@ describe('the ID token', () => {
   })
 })
 
+describe('loginWithPopup', () => {
+  /** A login waiting for its popup, and the ways an answer can reach it. */
+  async function waiting(options: Record<string, unknown> = {}) {
+    const browser = fakeBrowser()
+    const popup = { closed: false, close: () => void (popup.closed = true) }
+    let listener: ((event: unknown) => void) | undefined
+    let sentTo: URL | undefined
+    Object.assign(browser, {
+      open: (url: string) => {
+        sentTo = new URL(url)
+        lastNonce = sentTo.searchParams.get('nonce')
+        return popup
+      },
+      addEventListener: (_: string, l: typeof listener) => void (listener = l),
+      removeEventListener: () => void (listener = undefined),
+      setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+      setInterval: (...args: Parameters<typeof setInterval>) => setInterval(...args),
+    })
+    vi.useFakeTimers()
+    const client = await load('sessionstorage')
+    let outcome: unknown
+    const login = client.loginWithPopup(options).then((r) => (outcome = r), (e) => (outcome = e))
+    await vi.waitFor(() => expect(listener).toBeDefined())
+    return {
+      browser,
+      popup,
+      login,
+      state: sentTo!.searchParams.get('state')!,
+      outcome: () => outcome,
+      post: async (origin: string, data: Record<string, unknown>) => {
+        listener?.({ origin, data: { type: 'authway-callback', ...data } })
+        await vi.advanceTimersByTimeAsync(0)
+      },
+    }
+  }
+
+  it('takes the answer of the page it asked the popup to come back to', async () => {
+    const { login, outcome, popup, post, state } = await waiting()
+    await post(APP, { code: 'the-code', state })
+    await login
+    expect((outcome() as { user: { sub: string } }).user.sub).toBe('user-1')
+    expect(popup.closed).toBe(true)
+  })
+
+  it("takes it from the redirect URI's origin, and from no other", async () => {
+    const { login, outcome, post, state } = await waiting({ redirectUri: 'http://localhost:3000/callback' })
+    await post(APP, { code: 'the-code', state })
+    expect(outcome()).toBeUndefined()
+    await post('http://localhost:3000', { code: 'the-code', state })
+    await login
+    expect(outcome()).toHaveProperty('accessToken', 'access-token')
+  })
+
+  it.each(['https://attacker.example', 'https://localhost.attacker.example', 'https://127.0.0.1.attacker.example', 'http://localhost:3000'])(
+    'goes on waiting when %s says it failed',
+    async (origin) => {
+      const { login, outcome, popup, post, state } = await waiting()
+      await post(origin, { error: 'access_denied', error_description: 'forged', state })
+      expect(outcome()).toBeUndefined()
+      expect(popup.closed).toBe(false)
+      await post(APP, { code: 'the-code', state })
+      await login
+      expect(outcome()).toHaveProperty('accessToken', 'access-token')
+    },
+  )
+
+  it.each<[string, Record<string, unknown>]>([
+    ['an error without a state', { error: 'access_denied' }],
+    ['an error with another state', { error: 'access_denied', state: 'made-up' }],
+    ['a code with another state', { code: 'theirs', state: 'made-up' }],
+  ])('goes on waiting when %s arrives', async (_, data) => {
+    const { login, outcome, post, state } = await waiting()
+    await post(APP, data)
+    expect(outcome()).toBeUndefined()
+    await post(APP, { code: 'the-code', state })
+    await login
+    expect(outcome()).toHaveProperty('accessToken', 'access-token')
+  })
+
+  it("fails with the provider's error when it answers this login", async () => {
+    const { login, outcome, post, state } = await waiting()
+    await post(APP, { error: 'access_denied', error_description: 'no account', state })
+    await login
+    expect(outcome()).toBeInstanceOf(AuthenticationError)
+    expect(outcome()).toMatchObject({ code: 'access_denied', message: 'no account' })
+  })
+
+  it("takes an answer left in localStorage when it is this login's, and leaves another login's there", async () => {
+    const { browser, login, outcome, state } = await waiting()
+    const leave = (data: Record<string, unknown>) =>
+      browser.localStorage.setItem('authway_popup_result', JSON.stringify({ type: 'authway-callback', timestamp: Date.now(), ...data }))
+
+    leave({ error: 'access_denied', state: 'another-tab' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(outcome()).toBeUndefined()
+    expect(browser.localStorage.getItem('authway_popup_result')).toContain('another-tab')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(browser.localStorage.getItem('authway_popup_result')).toBeNull()
+
+    leave({ code: 'the-code', state })
+    await vi.advanceTimersByTimeAsync(1000)
+    await login
+    expect(outcome()).toHaveProperty('accessToken', 'access-token')
+    expect(browser.localStorage.getItem('authway_popup_result')).toBeNull()
+  })
+
+  it('refuses an ID token that does not answer it, and keeps nothing', async () => {
+    const { browser, login, outcome, post, state } = await waiting()
+    alter = (c) => ({ ...c, nonce: 'made-up' })
+    await post(APP, { code: 'the-code', state })
+    await login
+    expect(outcome()).toMatchObject({ code: 'invalid_id_token' })
+    expect(JSON.stringify(browser.sessionStorage)).not.toContain('access-token')
+  })
+})
+
 describe('audience', () => {
   const requested = async (overrides: Partial<AuthwayConfig>, login: Record<string, string> = {}) => {
     const browser = fakeBrowser()

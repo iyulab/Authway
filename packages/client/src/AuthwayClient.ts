@@ -356,6 +356,12 @@ export class AuthwayClient {
     // Build authorization URL
     const authUrl = await this.buildAuthorizationUrl(pkce, options)
 
+    // The page the popup comes back to is where the answer comes from.
+    const answerOrigin = new URL(
+      options.redirectUri || this.config.redirectUri || window.location.origin,
+      window.location.href
+    ).origin
+
     // Open popup window
     const popup = window.open(
       authUrl,
@@ -389,91 +395,72 @@ export class AuthwayClient {
         reject(new PopupTimeoutError('Login timeout', popup))
       }, 300000) // 5 minutes
 
+      // An answer is this login's when it carries this login's state — an
+      // error as much as a code: anything else that says it is one is left
+      // alone, and the login goes on waiting.
+      const isOurs = (data: any): boolean =>
+        data?.type === 'authway-callback' && typeof data.state === 'string' && verifyState(data.state, pkce.state)
+
+      const settle = async ({ code, error, error_description }: any) => {
+        cleanup()
+
+        try {
+          popup.close()
+        } catch {
+          // Ignore COOP error
+        }
+
+        this.sessionStorage.remove('pkce_popup')
+
+        if (error) {
+          return reject(new AuthenticationError(error_description || error, error))
+        }
+
+        if (!code) {
+          return reject(new AuthenticationError('Missing code parameter'))
+        }
+
+        try {
+          // Exchange code for tokens
+          const result = await this.exchangeCodeForTokens(
+            code,
+            pkce,
+            options.redirectUri || this.config.redirectUri
+          )
+
+          // Save tokens
+          this.saveTokens(result)
+
+          resolve(result)
+        } catch (err) {
+          reject(err)
+        }
+      }
+
       // Message handler for postMessage communication (COOP-safe)
-      const messageHandler = async (event: MessageEvent) => {
-        // Security: Verify origin
-        // Allow localhost for development
-        const isLocalhost = event.origin.includes('localhost') || event.origin.includes('127.0.0.1')
-        const isConfiguredOrigin = event.origin === window.location.origin
-
-        if (!isLocalhost && !isConfiguredOrigin) {
-          return // Ignore messages from unknown origins
-        }
-
-        // Check if this is an Authway callback message
-        if (event.data && event.data.type === 'authway-callback') {
-          cleanup()
-
-          try {
-            popup.close()
-          } catch {
-            // Ignore COOP error
-          }
-
-          this.sessionStorage.remove('pkce_popup')
-
-          const { code, state, error, error_description } = event.data
-
-          // Handle errors
-          if (error) {
-            return reject(new AuthenticationError(
-              error_description || error,
-              error
-            ))
-          }
-
-          if (!code || !state) {
-            return reject(new AuthenticationError('Missing code or state parameter'))
-          }
-
-          // Verify state
-          if (!verifyState(state, pkce.state)) {
-            return reject(new AuthenticationError('State mismatch'))
-          }
-
-          try {
-            // Exchange code for tokens
-            const result = await this.exchangeCodeForTokens(
-              code,
-              pkce,
-              options.redirectUri || this.config.redirectUri
-            )
-
-            // Save tokens
-            this.saveTokens(result)
-
-            resolve(result)
-          } catch (err) {
-            reject(err)
-          }
-        }
+      const messageHandler = (event: MessageEvent) => {
+        if (event.origin === answerOrigin && isOurs(event.data)) void settle(event.data)
       }
 
       // Listen for postMessage from popup
       window.addEventListener('message', messageHandler)
 
       // Fallback: Check if popup is closed or localStorage fallback result
-      const intervalId = window.setInterval(async () => {
+      const intervalId = window.setInterval(() => {
         // Check localStorage fallback (for COOP-blocked scenarios)
         try {
           const fallbackResult = localStorage.getItem('authway_popup_result')
           if (fallbackResult) {
             const data = JSON.parse(fallbackResult)
-            // Check if result is recent (within 30 seconds)
-            if (Date.now() - data.timestamp < 30000) {
+            const ours = isOurs(data)
+            // Another tab's login may be waiting for its own; one that nobody
+            // took within 30 seconds is left over.
+            if (ours || !(Date.now() - data.timestamp < 30000)) {
               localStorage.removeItem('authway_popup_result')
-
-              // Create a synthetic MessageEvent-like object
-              const syntheticEvent = {
-                data,
-                origin: window.location.origin
-              } as MessageEvent
-
-              messageHandler(syntheticEvent)
+            }
+            if (ours) {
+              void settle(data)
               return
-            } else {
-              // Old result, remove it
-              localStorage.removeItem('authway_popup_result')
             }
           }
         } catch {

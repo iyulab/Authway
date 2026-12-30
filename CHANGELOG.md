@@ -40,6 +40,13 @@
     options no longer replaces them.
   - A renewal whose answer carries no ID token keeps the one there was, instead of
     failing.
+- **`@authway/client`: a popup login takes only its own answer** — it took a
+  message from any origin that contained `localhost` or `127.0.0.1`, such as
+  `https://localhost.attacker.example`, and an error without comparing the `state`:
+  another site could end a login on its way and choose the words shown for it. It
+  takes the answer of the redirect URI's origin and of no other, and an error as
+  much as a code has to carry the login's `state`; anything else is left alone and
+  the login goes on waiting.
 - **Changing a password ended only some of the other devices** — with it, turning
   on a second factor and every other act that signs out the other sessions. A
   device that had signed in without being asked for consent, its answer being
