@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Changed
+
+- **The login screens and the console check who a sign-in is for** — both use
+  `@authway/client` 0.7.0, so an ID token whose issuer, audience, lifetime or
+  nonce is not that of the request is refused before anything is stored.
+
 ## [0.21.0] - 2026-12-31
 
 > Minor. The people of a company are looked after on a page of their own, by
