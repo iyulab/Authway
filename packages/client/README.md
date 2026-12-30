@@ -173,7 +173,6 @@ const client = new AuthwayClient({
   scope: 'openid profile email',
   audience: 'https://api.example.com',
   cacheLocation: 'sessionstorage',  // 'sessionstorage' (기본값) | 'localstorage' | 'memory'
-  useDPoP: false,  // DPoP (RFC 9449) 사용 여부
 
   // OIDC issuer 직접 지정 (authway-config 조회 생략, 엔드포인트는 여전히 discovery 로)
   // issuer: 'http://localhost:4444'

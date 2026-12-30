@@ -86,19 +86,6 @@ export interface AuthwayConfig {
    * @default 60
    */
   leeway?: number
-
-  /**
-   * Maximum token age for silent refresh (seconds)
-   * @default 86400 (24 hours)
-   */
-  maxAge?: number
-
-  /**
-   * Enable DPoP (Demonstrating Proof-of-Possession) RFC 9449
-   * Adds an extra layer of security by binding tokens to a cryptographic key
-   * @default false
-   */
-  useDPoP?: boolean
 }
 
 /**

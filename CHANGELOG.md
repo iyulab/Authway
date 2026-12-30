@@ -59,6 +59,12 @@
 
 ### Removed
 
+- **`@authway/client`: the options `useDPoP` and `maxAge`** — neither did what it
+  said. `useDPoP` sent a proof that the authorization server does not bind tokens
+  to, and took the ordinary bearer token that came back without a word: **tokens
+  of an application that set it were never bound to a key**. `maxAge` was read by
+  nothing. Leave both out of the configuration; what the application does stays
+  the same.
 - **The console's shared password** — whoever knew it administered every tenant,
   and no record said who that was. People sign in to the console with an account
   of their own; `POST /admin/login`, `/admin/logout`, `/admin/validate`,

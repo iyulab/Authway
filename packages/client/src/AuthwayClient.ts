@@ -36,8 +36,6 @@ import {
   createSessionStorage,
   createSessionHint,
   SessionHint,
-  getDPoPKeyPair,
-  createDPoPProof,
   resolveProvider,
   ResolvedProvider,
   ProviderEndpoints
@@ -70,7 +68,6 @@ export class AuthwayClient {
   private tokenRefreshTimer?: number
   // The refresh on its way, which every caller until it lands shares.
   private refreshing: Promise<void> | null = null
-  private dpopKeyPair: CryptoKeyPair | null = null
 
   // In-memory cache
   private cache = {
@@ -168,11 +165,6 @@ export class AuthwayClient {
     this.dropUnscopedTokens()
     this.loadFromStorage()
 
-    // Initialize DPoP if enabled
-    if (this.config.useDPoP) {
-      this.initializeDPoP()
-    }
-    
     // Discover the provider's endpoints. Methods that need them await this;
     // the no-op catch only keeps an unobserved failure from being reported
     // as an unhandled rejection before anyone asks.
@@ -185,17 +177,6 @@ export class AuthwayClient {
    */
   async waitForReady(): Promise<void> {
     await this.configReady
-  }
-
-  /**
-   * Initialize DPoP key pair
-   */
-  private async initializeDPoP() {
-    try {
-      this.dpopKeyPair = await getDPoPKeyPair(this.storage)
-    } catch (err) {
-      console.error('Failed to initialize DPoP:', err)
-    }
   }
 
   // ==========================================
@@ -238,9 +219,7 @@ export class AuthwayClient {
       useRefreshTokens: config.useRefreshTokens ?? false,
       cacheLocation: config.cacheLocation || 'sessionstorage',
       tenantId: config.tenantId,
-      leeway: config.leeway ?? 60,
-      maxAge: config.maxAge || 86400,
-      useDPoP: config.useDPoP || false
+      leeway: config.leeway ?? 60
     }
   }
 
@@ -601,22 +580,11 @@ export class AuthwayClient {
     const previous = this.cache.idToken
     const { issuer, tokenEndpoint: url } = await this.endpoints()
 
-    // Add DPoP header if enabled
-    const headers: Record<string, string> = {}
-    if (this.config.useDPoP && this.dpopKeyPair) {
-      const dpopProof = await createDPoPProof(
-        this.dpopKeyPair,
-        'POST',
-        url
-      )
-      headers['DPoP'] = dpopProof
-    }
-
     const response = await postForm<any>(url, {
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
       client_id: this.config.clientId
-    }, headers)
+    })
 
     // Signed out, or in again, while the answer was on its way: it renews
     // tokens this page no longer has.
@@ -860,24 +828,13 @@ export class AuthwayClient {
   private async exchangeCodeForTokens(code: string, pkce: PKCEChallenge, redirectUri?: string): Promise<AuthResult> {
     const { issuer, tokenEndpoint: url } = await this.endpoints()
 
-    // Add DPoP header if enabled
-    const headers: Record<string, string> = {}
-    if (this.config.useDPoP && this.dpopKeyPair) {
-      const dpopProof = await createDPoPProof(
-        this.dpopKeyPair,
-        'POST',
-        url
-      )
-      headers['DPoP'] = dpopProof
-    }
-
     const response = await postForm<any>(url, {
       grant_type: 'authorization_code',
       code,
       code_verifier: pkce.codeVerifier,
       client_id: this.config.clientId,
       redirect_uri: redirectUri || this.config.redirectUri
-    }, headers)
+    })
     checkIdToken(response.id_token, {
       issuer,
       clientId: this.config.clientId,

@@ -411,7 +411,6 @@ function CustomAuth() {
     scope: 'openid profile email',
     audience: 'https://api.example.com',
     cacheLocation: 'sessionstorage',  // 기본값 | 'localstorage' | 'memory'
-    useDPoP: false,
   }}
 
   // OAuth 콜백 자동 처리 비활성화 (기본값 false)

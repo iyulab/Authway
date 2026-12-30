@@ -1,7 +1,7 @@
 {
   "name": "@authway/client",
   "version": "0.6.1",
-  "description": "Framework-agnostic authentication client for Authway - OAuth 2.0 / OIDC with PKCE, DPoP, and multi-tenant support",
+  "description": "Framework-agnostic authentication client for Authway - OAuth 2.0 / OIDC with PKCE and multi-tenant support",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -50,7 +50,6 @@
     "openid",
     "authentication",
     "pkce",
-    "dpop",
     "multi-tenant",
     "jwt",
     "auth",
