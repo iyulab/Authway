@@ -89,6 +89,11 @@
 
 ### Added
 
+- **The images say what they are licensed under** — none of the three carried
+  Authway's license or those of the software in it. `/licenses` now holds both:
+  `LICENSE`, and one `third-party-….txt` for the server and for each screen,
+  written from what is in the image when it is built. The screens' builds have
+  theirs as `third-party-licenses.txt` too.
 - **Invite somebody to administer in one call** — making a person an operator took
   four, the last of them after they had accepted. `POST /api/v1/console/invitations`
   takes an address and a role, and accepting the invitation gives the role; the
@@ -428,6 +433,10 @@
 
 ### Fixed
 
+- **Authway.NET's image holds no Windows files** — it was published for every
+  platform at once, and so brought native libraries for Windows that nothing in
+  it can load, under terms of their own. It is built for its own platform now;
+  PostgreSQL and SQL Server are connected to as before.
 - **`@authway/client`: a sign-in that is over is given up** — when the provider
   refused a renewal for good (`invalid_grant`, `access_denied`), `getAccessToken()`
   threw `ApiError` and sent the same refresh token at every call. It forgets the

@@ -1,7 +1,9 @@
 # Context for deploy/dotnet/Dockerfile (BuildKit reads this instead of the
 # root .dockerignore): the server, the message files built into it, the login
-# UI and the script that builds it, nothing else.
+# UI and the script that builds it, the licenses, nothing else.
 *
+!LICENSE
+!deploy/dotnet/notices.cs
 !apps/dotnet/global.json
 !apps/dotnet/nuget.config
 !apps/dotnet/.editorconfig

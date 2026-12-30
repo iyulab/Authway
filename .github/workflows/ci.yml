@@ -394,7 +394,7 @@ jobs:
   # The Authway.NET image (deploy/dotnet) as an installation runs it: built from
   # this commit, started outside development behind a proxy, as its
   # unprivileged user on a read-only root file system, on a fresh PostgreSQL
-  # (deploy/dotnet/smoke.sh). The server is the apps/dotnet submodule.
+  # and a fresh SQL Server (deploy/dotnet/smoke.sh). The server is the apps/dotnet submodule.
   dotnet-image:
     name: Authway.NET image
     runs-on: ubuntu-latest
@@ -408,7 +408,10 @@ jobs:
         run: docker build -t authway-dotnet:local -f deploy/dotnet/Dockerfile .
 
       - name: Start it and check what people and applications reach
-        run: sh deploy/dotnet/smoke.sh authway-dotnet:local
+        run: sh deploy/dotnet/smoke.sh authway-dotnet:local postgres
+
+      - name: The same on SQL Server
+        run: sh deploy/dotnet/smoke.sh authway-dotnet:local sqlserver
 
   # The two Vite apps live outside the pnpm workspace (each has its own
   # package-lock.json), so they were invisible to CI — their test suites only ever

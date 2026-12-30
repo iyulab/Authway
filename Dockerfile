@@ -32,6 +32,11 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags="-w -s -X main.version=${APP_VERSION:-$(date +%Y%m%d-%H%M%S)}" \
     -o authway-api authway/apps/central/api/cmd
 
+# What the modules in it are licensed under. A module without a license file
+# stops the build.
+COPY deploy/licenses-go.sh ./deploy/licenses-go.sh
+RUN CGO_ENABLED=0 GOOS=linux sh deploy/licenses-go.sh authway/apps/central/api/cmd > third-party-server.txt
+
 # Production stage
 FROM alpine:latest AS production
 
@@ -46,6 +51,10 @@ WORKDIR /home/authway
 
 # Copy binary from builder stage
 COPY --from=builder /app/authway-api ./app
+
+# This program's license and those of the software built into it
+COPY LICENSE /licenses/LICENSE
+COPY --from=builder /app/third-party-server.txt /licenses/third-party-server.txt
 
 # Create logs directory and set ownership
 RUN mkdir -p logs && chown -R authway:authway logs

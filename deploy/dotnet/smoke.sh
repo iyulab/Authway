@@ -1,10 +1,11 @@
 #!/usr/bin/env sh
 # Starts the Authway.NET image the way an installation runs it — outside
 # development, behind a proxy that ends TLS, as its unprivileged user on a
-# read-only root file system — on a fresh PostgreSQL, and checks what a person
+# read-only root file system — on a fresh database, and checks what a person
 # and an application reach:
 #
-#   sh deploy/dotnet/smoke.sh [image]        (default authway-dotnet:local)
+#   sh deploy/dotnet/smoke.sh [image] [postgres|sqlserver]
+#                                  (default authway-dotnet:local postgres)
 #
 # Among the checks: the server publishes a signing key outside development.
 # The proxy is played by the requests' X-Forwarded-* headers. Everything it
@@ -12,6 +13,7 @@
 set -eu
 
 image=${1:-authway-dotnet:local}
+database=${2:-postgres}
 name=authway-dotnet-smoke-$$
 port=${AUTHWAY_SMOKE_PORT:-18080}
 key=smoke-admin-key-$$
@@ -29,18 +31,38 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 docker network create "$name" >/dev/null
-docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=authway -e POSTGRES_PASSWORD=authway \
-	-e POSTGRES_DB=authway postgres:17-alpine >/dev/null
+# MSYS_NO_PATHCONV keeps Git Bash on Windows from turning /tmp into a Windows path.
+case $database in
+postgres)
+	docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=authway -e POSTGRES_PASSWORD=authway \
+		-e POSTGRES_DB=authway postgres:17-alpine >/dev/null
+	provider=PostgreSql ready=
+	connection="Host=$name-db;Database=authway;Username=authway;Password=authway"
+	query() { docker exec "$name-db" psql -U authway -d authway -Atc "$1"; }
+	;;
+sqlserver)
+	docker run -d --name "$name-db" --network "$name" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=Smoke-test-1 \
+		mcr.microsoft.com/mssql/server:2022-latest >/dev/null
+	provider=SqlServer ready=master
+	connection="Server=$name-db;Database=authway;User Id=sa;Password=Smoke-test-1;TrustServerCertificate=true"
+	# -I: quoted names, as in the other database.
+	query() {
+		MSYS_NO_PATHCONV=1 docker exec "$name-db" /opt/mssql-tools18/bin/sqlcmd -C -b -I -h -1 -W \
+			-U sa -P Smoke-test-1 -d "${2:-authway}" -Q "SET NOCOUNT ON; $1"
+	}
+	;;
+*) echo "unknown database: $database"; exit 2 ;;
+esac
 i=0
-until docker exec "$name-db" pg_isready -U authway -d authway >/dev/null 2>&1; do
-	i=$((i + 1)); [ "$i" -lt 60 ] || { echo "the database did not start"; exit 1; }; sleep 1
+until query 'SELECT 1' "$ready" >/dev/null 2>&1; do
+	i=$((i + 1)); [ "$i" -lt 90 ] || { echo "the database did not start"; exit 1; }; sleep 1
 done
 
-# MSYS_NO_PATHCONV keeps Git Bash on Windows from turning /tmp into a Windows path.
 start() { # more arguments of docker run
 	MSYS_NO_PATHCONV=1 docker run -d --name "$name" --network "$name" --read-only --tmpfs /tmp -p "$port:8080" \
 		-e ASPNETCORE_ENVIRONMENT=Production \
-		-e "ConnectionStrings__Authway=Host=$name-db;Database=authway;Username=authway;Password=authway" \
+		-e "Authway__Database__Provider=$provider" \
+		-e "ConnectionStrings__Authway=$connection" \
 		-e "Authway__Admin__ApiKey=$key" \
 		-e "Authway__Ui__BaseUrl=https://$host" \
 		-e Authway__Proxy__ForwardedHeaders=true \
@@ -61,6 +83,10 @@ https() { curl -s -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: $host" "$@
 
 expect "runs as its unprivileged user" yes "$([ "$(docker exec "$name" id -u)" != 0 ] && echo yes || echo no)"
 expect "cannot write its files" no "$(docker exec "$name" sh -c 'touch /app/probe 2>/dev/null && echo yes || echo no')"
+expect "it carries its license and those of what is in it" "LICENSE third-party-screens.txt third-party-server.txt" \
+	"$(MSYS_NO_PATHCONV=1 docker exec "$name" sh -c 'cd /licenses && find . -type f -size +1k | sort | sed "s|^./||" | xargs')"
+expect "it carries no files of another platform" "" \
+	"$(MSYS_NO_PATHCONV=1 docker exec "$name" sh -c 'find /app -path "*/runtimes/*" -o -iname "*sni*.dll" | xargs')"
 expect "a page over http goes to https" "308 https://$host/sign-in" \
 	"$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'X-Forwarded-Proto: http' -H "X-Forwarded-Host: $host" "$base/sign-in")"
 expect "a page over https is the login screen" 200 "$(https -o /dev/null -w '%{http_code}' "$base/sign-in")"
@@ -75,7 +101,7 @@ expect "the administration key works" 200 "$(https -o /dev/null -w '%{http_code}
 expect "the first start logged no failure" 0 "$(docker logs "$name" 2>&1 | grep -c -E '^(fail|crit):' || true)"
 
 # Started again with a certificate for its keys, it brings the ones it has under it and goes on with them.
-ring() { docker exec "$name-db" psql -U authway -d authway -Atc "SELECT count(*) FROM data_protection_keys WHERE \"Xml\" $1 LIKE '%encryptedSecret%'"; }
+ring() { query "SELECT count(*) FROM data_protection_keys WHERE \"Xml\" $1 LIKE '%encryptedSecret%'"; }
 kids() { https "$base$jwks" | grep -o '"kid": *"[^"]*"' | sort; }
 before=$(kids)
 expect "without a certificate the key ring is stored as it is" 0 "$(ring '')"

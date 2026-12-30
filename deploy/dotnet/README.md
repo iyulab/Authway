@@ -42,10 +42,25 @@ Outside development a page asked for over plain http is sent to https; the
 API, the protocol endpoints and `/health` answer where they are called, so the
 proxy's or orchestrator's probe asks `GET /health` on port 8080.
 
+## Licenses
+
+`/licenses` in the image holds Authway's own license (`LICENSE`) and those of
+what the image adds to its base: the server's NuGet packages
+(`third-party-server.txt`) and the packages the sign-in screens are bundled from
+(`third-party-screens.txt`). .NET's own are in `/usr/share/dotnet`.
+
+```sh
+docker run --rm --entrypoint cat ghcr.io/iyulab/authway-dotnet:<version> /licenses/third-party-server.txt
+```
+
+They are written when the image is built, from the packages that are in it; a
+package under a license `deploy/dotnet/notices.cs` has no text for stops the
+build. The image holds the files of its own platform only.
+
 ## Checking an image
 
-`sh deploy/dotnet/smoke.sh [image]` starts it the way above on a fresh
-PostgreSQL and checks the sign-in screen, the redirect to https, HSTS, the
+`sh deploy/dotnet/smoke.sh [image] [postgres|sqlserver]` starts it the way above
+on a fresh database (PostgreSQL unless told) and checks the licenses it carries, the sign-in screen, the redirect to https, HSTS, the
 issuer, the published signing key, the administration key, that it cannot write its files and that its
 first start logged no failure, and that a certificate named later takes its
-keys under it; CI runs it on every change.
+keys under it; CI runs it on both databases on every change.

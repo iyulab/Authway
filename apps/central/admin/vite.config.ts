@@ -8,6 +8,8 @@ export default defineConfig({
   // an origin with the login UI and the API (deploy/onprem).
   base: process.env.ADMIN_BASE_PATH || '/',
   plugins: [react()],
+  // The licenses of what the bundle contains, served and shipped beside it.
+  build: { license: { fileName: 'third-party-licenses.txt' } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),

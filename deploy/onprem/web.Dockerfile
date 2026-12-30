@@ -26,3 +26,7 @@ FROM caddy:2.10-alpine
 COPY --from=screens /src/packages/ui/login /srv/ui
 COPY --from=screens /src/packages/ui/console /srv/console
 COPY deploy/onprem/Caddyfile /etc/caddy/Caddyfile
+# This program's license and those of what the two screens are bundled from.
+COPY LICENSE /licenses/LICENSE
+COPY --from=screens /src/packages/ui/login/third-party-licenses.txt /licenses/third-party-login.txt
+COPY --from=screens /src/packages/ui/console/third-party-licenses.txt /licenses/third-party-console.txt

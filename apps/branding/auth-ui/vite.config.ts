@@ -20,6 +20,8 @@ function connectToApiEarly(apiUrl: string | undefined): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   plugins: [react(), connectToApiEarly(loadEnv(mode, __dirname, 'VITE_').VITE_API_URL)],
+  // The licenses of what the bundle contains, served and shipped beside it.
+  build: { license: { fileName: 'third-party-licenses.txt' } },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

@@ -1,8 +1,9 @@
 # Context for web.Dockerfile (BuildKit reads this instead of the root
 # .dockerignore, which is shaped for the API image): the two Vite apps and the
-# build script that turns them into the two screens and the Caddyfile,
+# build script that turns them into the two screens, the Caddyfile and the license,
 # nothing else.
 *
+!LICENSE
 !apps/branding/auth-ui/
 !apps/central/admin/
 !packages/ui/

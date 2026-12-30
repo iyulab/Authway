@@ -73,6 +73,12 @@ The first start takes a minute: the API applies its database migrations.
   Applications read everything else from
   `https://<AUTHWAY_DOMAIN>/.well-known/openid-configuration`.
 
+## Licenses
+
+`/licenses` in the `authway-api` and `authway-web` images holds Authway's own
+license and those of what is built into them: `docker compose exec web ls /licenses`.
+The database, cache, authorization server and base images are their publishers'.
+
 ## Upgrade and back up
 
 - **Upgrade**: load (or pull) the new images and `docker compose up -d`.
