@@ -149,28 +149,6 @@ export function createStorage(cacheLocation: 'memory' | 'sessionstorage' | 'loca
 }
 
 /**
- * Versions before 0.5.0 kept tokens in localStorage under keys that named no
- * client. This removes them and returns the ID token that was among them, if
- * any — nothing else about them is of use: whose they were is not known
- * until that token is read.
- *
- * TODO: remove in 0.7.0, by when a browser that last ran 0.4.x has little
- * left to clean up — what remains then has expired.
- */
-export function removeUnscopedTokens(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const idToken = window.localStorage.getItem('authway.idToken')
-    for (const key of ['accessToken', 'idToken', 'refreshToken', 'expiresAt', 'authway_dpop_key']) {
-      window.localStorage.removeItem(`authway.${key}`)
-    }
-    return idToken
-  } catch {
-    return null
-  }
-}
-
-/**
  * Remembers, on this browser, that a user has signed in to a client — and
  * nothing else about them. A page that holds no tokens (a reload with tokens
  * kept in memory, a new tab) uses it to decide whether asking the provider

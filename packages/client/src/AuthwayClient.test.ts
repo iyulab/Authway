@@ -221,42 +221,6 @@ describe('whose tokens they are', () => {
       expect(await first.isAuthenticated()).toBe(true)
     },
   )
-
-  describe('tokens an earlier version left in localStorage', () => {
-    const leave = (browser: ReturnType<typeof fakeBrowser>, audience: string) => {
-      browser.localStorage.setItem('authway.accessToken', 'old-access-token')
-      browser.localStorage.setItem('authway.idToken', jwt({ sub: 'user-1', aud: audience }))
-      browser.localStorage.setItem('authway.refreshToken', 'old-refresh-token')
-      browser.localStorage.setItem('authway.expiresAt', String(Date.now() + 3_600_000))
-    }
-
-    it('are removed, and are not a sign-in', async () => {
-      const browser = fakeBrowser()
-      leave(browser, 'client-1')
-
-      const client = await open('client-1')
-
-      expect(JSON.stringify(browser.localStorage)).not.toContain('old-')
-      expect(browser.localStorage.getItem('authway.idToken')).toBeNull()
-      expect(await client.isAuthenticated()).toBe(false)
-    })
-
-    it('send the application they were issued to to look for its session, once', async () => {
-      const browser = fakeBrowser()
-      leave(browser, 'client-1')
-
-      expect(await (await open('client-1')).checkSession()).toBe(true)
-      expect(browser.location.sentTo!.searchParams.get('prompt')).toBe('none')
-    })
-
-    it('do not send another application to look for a session', async () => {
-      const browser = fakeBrowser()
-      leave(browser, 'client-1')
-
-      expect(await (await open('client-2')).checkSession()).toBe(false)
-      expect(JSON.stringify(browser.localStorage)).not.toContain('old-')
-    })
-  })
 })
 
 describe('checkSession', () => {

@@ -25,10 +25,8 @@ import {
   decodeToken,
   extractUser,
   getTokenExpiration,
-  verifyAudience,
   checkIdToken,
   createStorage,
-  removeUnscopedTokens,
   IStorage,
   buildUrl,
   parseCallbackUrl,
@@ -165,7 +163,6 @@ export class AuthwayClient {
     this.storage = createStorage(this.config.cacheLocation, this.config.clientId)
     this.sessionStorage = createSessionStorage()
     this.sessionHint = createSessionHint(this.config.clientId)
-    this.dropUnscopedTokens()
     this.loadFromStorage()
 
     // Discover the provider's endpoints. Methods that need them await this;
@@ -924,18 +921,6 @@ export class AuthwayClient {
     this.cache.expiresAt = null
 
     this.storage.clear()
-  }
-
-  /**
-   * Tokens kept by a version that did not say whose they were are not used:
-   * they are removed, and if they were this client's, the user's session is
-   * what brings them back (`checkSession`).
-   */
-  private dropUnscopedTokens(): void {
-    const idToken = removeUnscopedTokens()
-    if (idToken && verifyAudience(idToken, this.config.clientId)) {
-      this.sessionHint.set()
-    }
   }
 
   private loadFromStorage(): void {

@@ -71,37 +71,11 @@ export function extractUser(idToken: string): User {
 }
 
 /**
- * Check if token is expired
- */
-export function isTokenExpired(token: string, leeway: number = 60): boolean {
-  try {
-    const claims = decodeToken(token)
-    const now = Math.floor(Date.now() / 1000)
-    return claims.exp < (now + leeway)
-  } catch {
-    return true
-  }
-}
-
-/**
  * Get token expiration time
  */
 export function getTokenExpiration(token: string): number {
   const claims = decodeToken(token)
   return claims.exp * 1000 // Convert to milliseconds
-}
-
-/**
- * Verify token audience
- */
-export function verifyAudience(token: string, expectedAudience: string): boolean {
-  try {
-    const claims = decodeToken(token)
-    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
-    return aud.includes(expectedAudience)
-  } catch {
-    return false
-  }
 }
 
 /** What an ID token has to agree with to be the answer to a request of this client. */

@@ -68,6 +68,9 @@
   of an application that set it were never bound to a key**. `maxAge` was read by
   nothing. Leave both out of the configuration; what the application does stays
   the same.
+- **`@authway/client`: the clean-up of what versions before 0.5.0 left** — those
+  kept tokens in `localStorage` under keys that named no client; a browser that
+  last ran one has nothing there that still works.
 - **The console's shared password** — whoever knew it administered every tenant,
   and no record said who that was. People sign in to the console with an account
   of their own; `POST /admin/login`, `/admin/logout`, `/admin/validate`,
