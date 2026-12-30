@@ -1712,8 +1712,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Ends the session and revokes the user's tokens; the authorization
-         *     server decides the destination. A sign-out that no application asked
+         * @description Ends the browser's session and the tokens the user was given in this
+         *     browser, also in an earlier session of theirs; the authorization server
+         *     decides the destination. The user's sessions on other devices go on, and so does an application installed on the device
+         *     (a public client whose every redirect URI stays on it) unless it is the
+         *     one that asks: `POST /api/v1/logout` ends them all. Sends
+         *     `user.logout`. A sign-out that no application asked
          *     for with the user's ID token (`id_token_hint`) is answered `confirm`
          *     and ends nothing: any page can send a browser to one. Ask the user,
          *     then send `confirmed`.

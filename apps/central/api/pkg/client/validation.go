@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	"authway/apps/central/api/internal/hydra"
@@ -189,6 +190,28 @@ func usesBrowserRedirect(redirectURIs []string) bool {
 		}
 	}
 	return false
+}
+
+// OnDevice reports whether the client is an application installed on a person's
+// device — a command-line tool, a desktop or mobile app: a public client whose
+// every redirect URI stays on the device, or that needs none because it shows a
+// code (deviceCodeGrant). It borrows a browser to sign in and keeps its tokens
+// itself. `localhost` counts here, unlike in usesBrowserRedirect: such tools use
+// it, and a page there is one under development.
+func (c *Client) OnDevice() bool {
+	if !c.Public {
+		return false
+	}
+	for _, raw := range c.RedirectURIs {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || strings.EqualFold(u.Scheme, "https") {
+			return false
+		}
+		if ip := net.ParseIP(u.Hostname()); strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback()) {
+			return false
+		}
+	}
+	return len(c.RedirectURIs) > 0 || slices.Contains(c.GrantTypes, deviceCodeGrant)
 }
 
 // deviceCodeGrant is the device authorization grant (RFC 8628): a device

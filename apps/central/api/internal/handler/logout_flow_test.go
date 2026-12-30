@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,22 +20,26 @@ import (
 // fakeHydraLogout serves the Hydra admin calls a logout makes and records the
 // session revocations.
 type fakeHydraLogout struct {
-	mu             sync.Mutex
-	revokeStatus   int
-	unnamed        bool // no application asked for the sign-out
-	acceptBody     string
-	acceptCalls    int
-	revokedLogin   string
-	revokedConsent string
-	consentQuery   string
-	signOuts       recordedSignOuts
+	mu           sync.Mutex
+	revokeStatus int
+	unnamed      bool   // no application asked for the sign-out
+	asking       string // the one that did; "app" when not set
+	acceptBody   string
+	acceptCalls  int
+	revokedLogin string
+	bySubject    bool     // a call named the whole subject
+	revoked      []string // consents, by id
+	signOuts     recordedSignOuts
 }
 
 // recordedSignOuts keeps the subjects a logout recorded as signed out.
-type recordedSignOuts struct{ subjects []string }
+type recordedSignOuts struct{ subjects, clients []string }
 
-func (r *recordedSignOuts) RecordSignOut(_ *fiber.Ctx, subject string) {
-	r.subjects = append(r.subjects, subject)
+func (r *recordedSignOuts) RecordSignOut(_ *fiber.Ctx, subject, clientID string, everywhere bool) {
+	if everywhere {
+		clientID += " everywhere"
+	}
+	r.subjects, r.clients = append(r.subjects, subject), append(r.clients, clientID)
 }
 
 func (f *fakeHydraLogout) server(t *testing.T) *httptest.Server {
@@ -48,7 +54,7 @@ func (f *fakeHydraLogout) server(t *testing.T) *httptest.Server {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"challenge":"chal-1=","subject":"user-123","rp_initiated":` + strconv.FormatBool(!f.unnamed) + `,"client":{"client_id":"app"}}`))
+			_, _ = w.Write([]byte(`{"challenge":"chal-1=","subject":"user-123","sid":"here","rp_initiated":` + strconv.FormatBool(!f.unnamed) + `,"client":{"client_id":"` + cmp.Or(f.asking, "app") + `"}}`))
 		case r.Method == http.MethodPut && r.URL.Path == "/admin/oauth2/auth/requests/logout/accept":
 			f.acceptCalls++
 			if r.Body != nil {
@@ -67,19 +73,33 @@ func (f *fakeHydraLogout) server(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(`{"redirect_to":"https://example.com/logged-out"}`))
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/sessions/consent"):
 			// The subject's sessions are listed before they are ended.
-			_, _ = w.Write([]byte("[]"))
+			_, _ = w.Write([]byte(`[
+				{"consent_request_id":"c-app","consent_request":{"login_session_id":"here","client":{"client_id":"app"}}},
+				{"consent_request_id":"c-other-app","consent_request":{"login_session_id":"here","client":{"client_id":"other-app"}}},
+				{"consent_request_id":"c-tool","consent_request":{"login_session_id":"here","client":{"client_id":"tool"}}},
+				{"consent_request_id":"c-phone","consent_request":{"login_session_id":"elsewhere","client":{"client_id":"app"}}}
+			]`))
 		case r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/sessions/login"):
-			f.revokedLogin = r.URL.Query().Get("subject")
+			f.revokedLogin += r.URL.Query().Get("sid")
+			f.bySubject = f.bySubject || r.URL.Query().Has("subject")
 			w.WriteHeader(f.revokeStatus)
 		case r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/sessions/consent"):
-			f.revokedConsent = r.URL.Query().Get("subject")
-			f.consentQuery = r.URL.RawQuery
+			f.revoked = append(f.revoked, r.URL.Query().Get("consent_request_id"))
+			f.bySubject = f.bySubject || r.URL.Query().Has("subject")
 			w.WriteHeader(f.revokeStatus)
 		default:
 			t.Errorf("unexpected Hydra call: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
+}
+
+// installedTools are the clients installed on a device.
+type installedTools []string
+
+func (installedTools) Registration(string) (string, []string, error) { return "", nil, nil }
+func (i installedTools) OnDevice(clientID string) (bool, error) {
+	return slices.Contains(i, clientID), nil
 }
 
 func runLogout(t *testing.T, f *fakeHydraLogout, flow string) (int, map[string]any) {
@@ -91,7 +111,7 @@ func runLogoutWith(t *testing.T, f *fakeHydraLogout, flow, sent string) (int, ma
 	t.Helper()
 	srv := f.server(t)
 	t.Cleanup(srv.Close)
-	h := NewLogoutFlowHandler(hydra.NewClient(srv.URL), &f.signOuts, zap.NewNop())
+	h := NewLogoutFlowHandler(hydra.NewClient(srv.URL), &f.signOuts, installedTools{"tool"}, zap.NewNop())
 	app := fiber.New()
 	app.Post("/logout-flows/:flow", h.CompleteLogout)
 	req := httptest.NewRequest("POST", "/logout-flows/"+flow, strings.NewReader(sent))
@@ -106,20 +126,19 @@ func runLogoutWith(t *testing.T, f *fakeHydraLogout, flow, sent string) (int, ma
 }
 
 // Accepting a logout only ends the browser session; tokens issued before it
-// must also stop working, so every session of the subject is revoked. Where
-// the browser goes next is Hydra's answer, passed through unchanged.
-func TestLogoutFlow_RevokesSessionsAfterAccept(t *testing.T) {
+// in it must also stop working. The user's other sessions go on — a sign-out in
+// one browser signed every other device out too — and so does a tool installed
+// on the device, which only borrowed the browser to sign in. Where the browser
+// goes next is Hydra's answer, passed through unchanged.
+func TestLogoutFlow_EndsWhatWasGivenInTheSessionAfterAccept(t *testing.T) {
 	f := &fakeHydraLogout{revokeStatus: http.StatusNoContent}
 	status, body := runLogout(t, f, "chal-1%3D")
 
 	if status != fiber.StatusOK || body["next"] != "redirect" || body["redirect_to"] != "https://example.com/logged-out" {
 		t.Fatalf("status %d body %v, want next=redirect to Hydra's redirect_to", status, body)
 	}
-	if f.revokedLogin != "user-123" || f.revokedConsent != "user-123" {
-		t.Errorf("revoked login=%q consent=%q, want user-123 for both", f.revokedLogin, f.revokedConsent)
-	}
-	if !strings.Contains(f.consentQuery, "all=true") {
-		t.Errorf("consent revoke query %q, want all=true (every client)", f.consentQuery)
+	if got := strings.Join(f.revoked, " "); f.revokedLogin != "here" || got != "c-app c-other-app" || f.bySubject {
+		t.Errorf("ended the session %q and the consents %q, by subject: %v", f.revokedLogin, got, f.bySubject)
 	}
 	if f.acceptBody != "" {
 		t.Errorf("accept sent body %q; Hydra takes none and decides the destination itself", f.acceptBody)
@@ -128,6 +147,18 @@ func TestLogoutFlow_RevokesSessionsAfterAccept(t *testing.T) {
 	// it was audited (and announced to webhooks) only on the API.
 	if len(f.signOuts.subjects) != 1 || f.signOuts.subjects[0] != "user-123" {
 		t.Errorf("recorded sign-outs %v, want [user-123]", f.signOuts.subjects)
+	}
+	if f.signOuts.clients[0] != "app" {
+		t.Errorf("recorded as asked for by %q", f.signOuts.clients[0])
+	}
+}
+
+// The tool that signs out is signed out.
+func TestLogoutFlow_AnInstalledToolThatSignsOutDoesNotStay(t *testing.T) {
+	f := &fakeHydraLogout{revokeStatus: http.StatusNoContent, asking: "tool"}
+	runLogout(t, f, "chal-1%3D")
+	if got := strings.Join(f.revoked, " "); got != "c-app c-other-app c-tool" {
+		t.Errorf("ended the consents %q", got)
 	}
 }
 
@@ -142,7 +173,7 @@ func TestLogoutFlow_AsksFirstWhenNoApplicationSignsOut(t *testing.T) {
 		}
 	}
 	f := &fakeHydraLogout{revokeStatus: http.StatusNoContent, unnamed: true}
-	if _, body := runLogoutWith(t, f, "chal-1%3D", `{"confirmed":true}`); body["next"] != "redirect" || f.revokedLogin != "user-123" {
+	if _, body := runLogoutWith(t, f, "chal-1%3D", `{"confirmed":true}`); body["next"] != "redirect" || f.revokedLogin != "here" {
 		t.Errorf("confirmed: body %v, revoked %q", body, f.revokedLogin)
 	}
 }

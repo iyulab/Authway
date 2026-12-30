@@ -1,13 +1,16 @@
 package hydra
 
 import (
+	"authway/apps/central/api/pkg/sessiongrant"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -84,6 +87,26 @@ type Client struct {
 	// yet, so ending those there are does not end it: this is where it is
 	// noted.
 	SessionsEnding func(subject, keep string) error
+
+	// SessionEnding, when set, is the same for one session that ends alone, at
+	// the request of the application asking, "" for none.
+	SessionEnding func(sessionID, asking string) error
+
+	// BrowserOf, when set, names the browser a session is in, "" for one it does
+	// not know. A person who signs in again gets a new session in the same
+	// browser; without it, signing out reaches the last one only.
+	BrowserOf func(sessionID string) (string, error)
+
+	// Grants, when set, knows the consents the authorization server does not
+	// list. Without it their tokens outlive the session they were given in.
+	Grants SessionGrants
+}
+
+// SessionGrants is where each consent whose tokens may still work is written
+// down with the login session it was given in (sessiongrant.Store).
+type SessionGrants interface {
+	Of(ctx context.Context, subject string) ([]sessiongrant.Grant, error)
+	Forget(ctx context.Context, consentIDs []string) error
 }
 
 // noteSessionsEnding tells SessionsEnding. The sessions are ended whatever it
@@ -717,15 +740,9 @@ func (c *Client) RevokeUserSessions(subject string) error {
 	escapedSubject := url.QueryEscape(subject)
 	noted := c.noteSessionsEnding(subject, "")
 
-	var notifyErr error
-	sessionIDs, err := c.loginSessionIDs(escapedSubject)
-	if err != nil {
+	consents, notifyErr := c.grantedConsents(subject)
+	if err := c.endLoginSessions(consents); err != nil {
 		notifyErr = err
-	}
-	for _, id := range sessionIDs {
-		if err := c.deleteSessions("login?sid=" + url.QueryEscape(id)); err != nil {
-			notifyErr = err
-		}
 	}
 
 	if err := c.deleteSessions("login?subject=" + escapedSubject); err != nil {
@@ -734,6 +751,7 @@ func (c *Client) RevokeUserSessions(subject string) error {
 	if err := c.deleteSessions("consent?subject=" + escapedSubject + "&all=true"); err != nil {
 		return fmt.Errorf("failed to revoke consent sessions: %w", err)
 	}
+	c.forgetGrants(consents)
 	if noted != nil {
 		return noted
 	}
@@ -746,6 +764,105 @@ func (c *Client) RevokeUserSessions(subject string) error {
 // EndSession ends one login session, telling the applications signed in on it.
 func (c *Client) EndSession(sessionID string) error {
 	return c.deleteSessions("login?sid=" + url.QueryEscape(sessionID))
+}
+
+// SignOutSession signs a user out of the browser one of their login sessions is
+// in, at the request of the application asking ("" for none): it ends that
+// session and those the user had in the browser before it, tells the
+// applications signed in on them, and ends the tokens given in them. What was
+// given on another browser or device goes on, and so does what stays names by
+// its client; nil names none. Where that cannot be told the tokens are left, and
+// the error says so: SessionEnding has noted that they are not to be renewed.
+//
+// Without a session id there is nothing to tell apart: it is RevokeUserSessions.
+func (c *Client) SignOutSession(subject, sessionID, asking string, stays func(clientID string) (bool, error)) error {
+	if sessionID == "" {
+		return c.RevokeUserSessions(subject)
+	}
+	noted := c.noteSessionEnding(sessionID, asking)
+	sessions, unknown := c.sessionsOfBrowser(subject, sessionID)
+	for _, id := range sessions[1:] {
+		if err := c.noteSessionEnding(id, asking); err != nil {
+			noted = err
+		}
+	}
+	// Read once they are noted: a token given meanwhile is found here, or
+	// refused by the note. What could be read is ended also when not all of it
+	// could.
+	granted, unread := c.grantedConsents(subject)
+	unread = errors.Join(unknown, unread)
+	ending := granted[:0]
+	for _, consent := range granted {
+		if !slices.Contains(sessions, consent.LoginSessionID) {
+			continue
+		}
+		if stays != nil {
+			spared, err := stays(consent.ClientID)
+			unread = errors.Join(unread, err)
+			if spared || err != nil {
+				continue
+			}
+		}
+		ending = append(ending, consent)
+	}
+	var notifyErr error
+	for _, id := range sessions {
+		if err := c.EndSession(id); err != nil {
+			notifyErr = err
+		}
+	}
+	if err := c.revokeConsents(ending); err != nil {
+		return err
+	}
+	if unread != nil {
+		return fmt.Errorf("session ended, but tokens given in it may still work: %w", unread)
+	}
+	if noted != nil {
+		return noted
+	}
+	if notifyErr != nil {
+		return fmt.Errorf("%w: %v", ErrApplicationsNotNotified, notifyErr)
+	}
+	return nil
+}
+
+func (c *Client) noteSessionEnding(sessionID, asking string) error {
+	if c.SessionEnding == nil {
+		return nil
+	}
+	if err := c.SessionEnding(sessionID, asking); err != nil {
+		return fmt.Errorf("session ended, but a sign-in on its way may still finish: %w", err)
+	}
+	return nil
+}
+
+// sessionsOfBrowser returns sessionID, first, and the other sessions of the user
+// that were in the same browser and may still have tokens. An error comes with
+// what could be told.
+func (c *Client) sessionsOfBrowser(subject, sessionID string) ([]string, error) {
+	sessions := []string{sessionID}
+	if c.Grants == nil {
+		return sessions, nil
+	}
+	browser, unknown := "", error(nil)
+	if c.BrowserOf != nil {
+		browser, unknown = c.BrowserOf(sessionID)
+	}
+	grants, err := c.Grants.Of(context.Background(), subject)
+	if err != nil {
+		return sessions, errors.Join(unknown, err)
+	}
+	for _, g := range grants {
+		if browser == "" && g.SessionID == sessionID {
+			browser = g.BrowserID
+		}
+	}
+	for _, g := range grants {
+		if browser != "" && g.BrowserID == browser && !slices.Contains(sessions, g.SessionID) {
+			sessions = append(sessions, g.SessionID)
+		}
+	}
+	return sessions, unknown
 }
 
 // RevokeOtherSessions ends every session of a user except the one named, and
@@ -764,30 +881,100 @@ func (c *Client) RevokeOtherSessions(subject, keep string) error {
 		return c.RevokeUserSessions(subject)
 	}
 	noted := c.noteSessionsEnding(subject, keep)
-	consents, err := c.consentSessions(url.QueryEscape(subject))
-	if err != nil {
+	granted, unread := c.grantedConsents(subject)
+	ending := granted[:0]
+	for _, consent := range granted {
+		if consent.LoginSessionID != keep {
+			ending = append(ending, consent)
+		}
+	}
+	notifyErr := c.endLoginSessions(ending)
+	if err := c.revokeConsents(ending); err != nil {
 		return err
 	}
-	var firstErr error
-	ended := map[string]bool{}
-	for _, consent := range consents {
-		if consent.LoginSessionID == keep {
-			continue
-		}
-		if id := consent.LoginSessionID; id != "" && !ended[id] {
-			ended[id] = true
-			if err := c.deleteSessions("login?sid=" + url.QueryEscape(id)); err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("%w: %v", ErrApplicationsNotNotified, err)
-			}
-		}
-		if err := c.deleteSessions("consent?consent_request_id=" + url.QueryEscape(consent.RequestID)); err != nil {
-			return fmt.Errorf("failed to revoke a consent session: %w", err)
-		}
+	if unread != nil {
+		return unread
 	}
 	if noted != nil {
 		return noted
 	}
-	return firstErr
+	if notifyErr != nil {
+		return fmt.Errorf("%w: %v", ErrApplicationsNotNotified, notifyErr)
+	}
+	return nil
+}
+
+// endLoginSessions ends the login session of each consent, by its id. All are
+// tried; the error is that of the last that failed.
+func (c *Client) endLoginSessions(consents []consentSession) error {
+	var failed error
+	ended := map[string]bool{"": true}
+	for _, consent := range consents {
+		if ended[consent.LoginSessionID] {
+			continue
+		}
+		ended[consent.LoginSessionID] = true
+		if err := c.EndSession(consent.LoginSessionID); err != nil {
+			failed = err
+		}
+	}
+	return failed
+}
+
+// revokeConsents ends the tokens of each consent. One that fails does not keep
+// the others: what is left standing is somebody's access.
+func (c *Client) revokeConsents(consents []consentSession) error {
+	var failed error
+	revoked := consents[:0:0]
+	for _, consent := range consents {
+		if err := c.deleteSessions("consent?consent_request_id=" + url.QueryEscape(consent.RequestID)); err != nil {
+			failed = fmt.Errorf("failed to revoke a consent session: %w", err)
+			continue
+		}
+		revoked = append(revoked, consent)
+	}
+	c.forgetGrants(revoked)
+	return failed
+}
+
+// forgetGrants removes ended consents from Grants. One that stays behind is
+// ended again next time, which changes nothing.
+func (c *Client) forgetGrants(consents []consentSession) {
+	if c.Grants == nil {
+		return
+	}
+	ids := make([]string, 0, len(consents))
+	for _, consent := range consents {
+		ids = append(ids, consent.RequestID)
+	}
+	_ = c.Grants.Forget(context.Background(), ids)
+}
+
+// grantedConsents returns the consents of a user whose tokens may still work:
+// those the authorization server lists, and those it does not — it leaves out
+// every one it remembered — from Grants. An error comes with what could be read.
+func (c *Client) grantedConsents(subject string) ([]consentSession, error) {
+	consents, listErr := c.consentSessions(url.QueryEscape(subject))
+	if c.Grants == nil {
+		return consents, listErr
+	}
+	grants, err := c.Grants.Of(context.Background(), subject)
+	if err != nil {
+		return consents, errors.Join(listErr, err)
+	}
+	at := make(map[string]int, len(consents))
+	for i, consent := range consents {
+		at[consent.RequestID] = i
+	}
+	for _, g := range grants {
+		if i, listed := at[g.ConsentID]; listed {
+			// The list no longer names a session that has ended.
+			consents[i].LoginSessionID = g.SessionID
+			continue
+		}
+		consents = append(consents, consentSession{RequestID: g.ConsentID, LoginSessionID: g.SessionID, ClientID: g.ClientID})
+	}
+	return consents, listErr
 }
 
 // RevokeClientConsent revokes what a subject granted one client, and with it
@@ -803,9 +990,10 @@ func (c *Client) RevokeClientConsent(subject, clientID string) error {
 type consentSession struct {
 	RequestID      string
 	LoginSessionID string
+	ClientID       string
 }
 
-// consentSessions lists the consents a subject has granted.
+// consentSessions lists the consents a subject was asked for and granted.
 func (c *Client) consentSessions(escapedSubject string) ([]consentSession, error) {
 	resp, err := c.client.Get(c.AdminURL + "/admin/oauth2/auth/sessions/consent?page_size=500&subject=" + escapedSubject)
 	if err != nil {
@@ -820,6 +1008,9 @@ func (c *Client) consentSessions(escapedSubject string) ([]consentSession, error
 		RequestID      string `json:"consent_request_id"`
 		ConsentRequest struct {
 			LoginSessionID string `json:"login_session_id"`
+			Client         struct {
+				ClientID string `json:"client_id"`
+			} `json:"client"`
 		} `json:"consent_request"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&listed); err != nil {
@@ -827,7 +1018,7 @@ func (c *Client) consentSessions(escapedSubject string) ([]consentSession, error
 	}
 	sessions := make([]consentSession, 0, len(listed))
 	for _, l := range listed {
-		sessions = append(sessions, consentSession{RequestID: l.RequestID, LoginSessionID: l.ConsentRequest.LoginSessionID})
+		sessions = append(sessions, consentSession{RequestID: l.RequestID, LoginSessionID: l.ConsentRequest.LoginSessionID, ClientID: l.ConsentRequest.Client.ClientID})
 	}
 	return sessions, nil
 }
@@ -849,38 +1040,6 @@ func (c *Client) deleteSessions(pathAndQuery string) error {
 		return fmt.Errorf("status=%d body=%s", resp.StatusCode, string(body))
 	}
 	return nil
-}
-
-// loginSessionIDs returns the ids of the login sessions the subject has used
-// with an application. The authorization server offers no list of login
-// sessions; the consent sessions name the login session each was granted in.
-func (c *Client) loginSessionIDs(escapedSubject string) ([]string, error) {
-	resp, err := c.client.Get(c.AdminURL + "/admin/oauth2/auth/sessions/consent?page_size=500&subject=" + escapedSubject)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list sessions: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("failed to list sessions: status=%d body=%s", resp.StatusCode, string(body))
-	}
-	var consents []struct {
-		ConsentRequest struct {
-			LoginSessionID string `json:"login_session_id"`
-		} `json:"consent_request"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&consents); err != nil {
-		return nil, fmt.Errorf("failed to read the session list: %w", err)
-	}
-	seen := map[string]bool{}
-	var ids []string
-	for _, consent := range consents {
-		if id := consent.ConsentRequest.LoginSessionID; id != "" && !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-	return ids, nil
 }
 
 // Token Introspection

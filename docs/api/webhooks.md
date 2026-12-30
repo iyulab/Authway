@@ -118,7 +118,7 @@ refused sign-in, for one) sends nothing.
 | `user.updated` | An administrator changes an account |
 | `user.deleted` | An account is deleted |
 | `user.login` | A user signs in |
-| `user.logout` | A user signs out |
+| `user.logout` | A user signs out — of one browser, or [everywhere](../FEATURES.md#logout-flow); the audit entry says which |
 | `user.password_changed` | A user sets a new password |
 | `user.email_changed` | A user [moves their account to another address](account.md#8-changing-the-address), the old address takes it back, or an administrator gives an automation account another one. Read the account for the address it has |
 | `user.mfa_enabled`, `user.mfa_disabled` | A user turns a second factor on or off, or an administrator turns off one the user has lost |

@@ -17,7 +17,11 @@ type FlowEntryHandler struct {
 	frontendURL string
 	settle      FlowSettler
 	screens     ScreenFinder
+	browsers    *Browsers
 }
+
+// KnowsBrowsersWith has a login flow note the browser it is in.
+func (h *FlowEntryHandler) KnowsBrowsersWith(browsers *Browsers) { h.browsers = browsers }
 
 // ScreenFinder says at which host a flow's screen opens: a login domain the
 // flow's client named and its tenant proved, or "" for the deployment's own
@@ -52,6 +56,8 @@ func NewFlowEntryHandler(frontendURL string, settle FlowSettler) *FlowEntryHandl
 
 // Login serves GET /flows/login?login_challenge=… (Hydra's URLS_LOGIN).
 func (h *FlowEntryHandler) Login(c *fiber.Ctx) error {
+	// First: a flow that is settled can no longer be read.
+	h.browsers.Note(c, c.Query("login_challenge"))
 	var settle func(*fiber.Ctx, string) (string, bool)
 	if h.settle != nil {
 		settle = h.settle.LoginWithoutScreen

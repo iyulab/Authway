@@ -8,10 +8,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
+
+	"authway/apps/central/api/pkg/sessiongrant"
+	"authway/apps/central/api/pkg/user"
 )
 
 func askHookForGroups(t *testing.T, now map[string]any, failure error, body string) (status int, answer string, asked int) {
@@ -85,6 +89,72 @@ func TestARefreshWithoutTheScopeSaysNothingOfGroups(t *testing.T) {
 	}
 	if status, _, _ := askHookForGroups(t, nil, nil, strings.ReplaceAll(without, `,"groups":["old"]`, ``)); status != 204 {
 		t.Errorf("nothing to take out: status %d", status)
+	}
+}
+
+type recordedGrants struct {
+	grants []sessiongrant.Grant
+	err    error
+}
+
+func (r *recordedGrants) Record(_ context.Context, g sessiongrant.Grant) error {
+	r.grants = append(r.grants, g)
+	return r.err
+}
+
+// In which session a grant was made is written down as its tokens are issued,
+// with when the last of them runs out; tokens nobody could end later are not
+// issued.
+func TestAGrantIsWrittenDownWithItsSession(t *testing.T) {
+	store := newTestRedisClient(t)
+	sessions := NewAuthenticationStore(store)
+	if err := sessions.RecordBrowser("s-1", "b-1"); err != nil {
+		t.Fatal(err)
+	}
+	person, access, refresh := uuid.New(), time.Now().Add(time.Hour).UTC().Truncate(time.Second), time.Now().Add(720*time.Hour).UTC().Truncate(time.Second)
+	session := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
+	sessions.Record("s-1", person.String(), Authentication{At: time.Now(), Ends: session})
+	ask := func(grants *recordedGrants, consent, scopes, extra, idExtra string) int {
+		app := fiber.New()
+		app.Post("/hook", NewTokenHook([]string{"k"}, nil, nil, zap.NewNop()).RefusesOutdatedSignIns(newFakeUserService(&user.User{ID: person, Active: true}), store).RecordsGrants(grants).Hook)
+		req := httptest.NewRequest("POST", "/hook", strings.NewReader(`{"session":{"id_token":{"subject":"`+person.String()+`",
+			"expires_at":{"access_token":"`+access.Format(time.RFC3339)+`","refresh_token":"`+refresh.Format(time.RFC3339)+`"},
+			"id_token_claims":{"ext":`+idExtra+`}},"extra":`+extra+`,"consent_challenge":"`+consent+`"},
+			"request":{"client_id":"app","requested_scopes":`+scopes+`,"granted_scopes":[],"grant_types":["authorization_code"]}}`))
+		req.Header.Set(TokenHookHeader, "k")
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	for name, tc := range map[string]struct {
+		consent, scopes, extra, idExtra string
+		ends                            time.Time
+	}{
+		"with a refresh token":         {"c-1", `["openid","offline_access"]`, `{"sid":"s-1"}`, `{}`, refresh},
+		"without one":                  {"c-1", `["openid"]`, `{"sid":"s-1"}`, `{}`, session},
+		"named in the ID token alone":  {"c-1", `["openid"]`, `{}`, `{"sid":"s-1"}`, session},
+		"under no consent":             {"", `["openid"]`, `{"sid":"s-1"}`, `{}`, time.Time{}},
+		"in no session of the browser": {"c-1", `["openid"]`, `{}`, `{}`, time.Time{}},
+	} {
+		grants := &recordedGrants{}
+		if status := ask(grants, tc.consent, tc.scopes, tc.extra, tc.idExtra); status != 204 {
+			t.Errorf("%s: status %d", name, status)
+		}
+		if tc.ends.IsZero() {
+			if len(grants.grants) != 0 {
+				t.Errorf("%s: wrote down %v", name, grants.grants)
+			}
+			continue
+		}
+		want := sessiongrant.Grant{ConsentID: "c-1", SessionID: "s-1", BrowserID: "b-1", UserID: person, ClientID: "app", EndsAt: tc.ends}
+		if len(grants.grants) != 1 || !grants.grants[0].EndsAt.Equal(want.EndsAt) || grants.grants[0].SessionID != want.SessionID || grants.grants[0].BrowserID != want.BrowserID || grants.grants[0].ConsentID != want.ConsentID || grants.grants[0].UserID != want.UserID || grants.grants[0].ClientID != want.ClientID {
+			t.Errorf("%s: wrote down %v, want %v", name, grants.grants, want)
+		}
+	}
+	if status := ask(&recordedGrants{err: errors.New("unreachable")}, "c-1", `["openid"]`, `{"sid":"s-1"}`, `{}`); status != 500 {
+		t.Errorf("not written down: status %d, want 500", status)
 	}
 }
 

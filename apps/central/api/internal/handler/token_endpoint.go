@@ -25,6 +25,7 @@ import (
 	"authway/apps/central/api/pkg/group"
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/serviceclient"
+	"authway/apps/central/api/pkg/sessiongrant"
 	"authway/apps/central/api/pkg/user"
 
 	"github.com/gofiber/fiber/v2"
@@ -85,6 +86,19 @@ func (r registeredClients) IsPublic(clientID string) bool {
 // refresh token is all it takes to use it — from one that has them.
 type publicClients interface {
 	IsPublic(clientID string) bool
+}
+
+// OnDevice reports whether clientID is registered as an application installed
+// on a person's device.
+func (r registeredClients) OnDevice(clientID string) (bool, error) {
+	cl, err := r.clients.GetByClientID(clientID)
+	if errors.Is(err, client.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return cl.OnDevice(), nil
 }
 
 func (r registeredClients) Registration(clientID string) (string, []string, error) {
@@ -717,6 +731,21 @@ type TokenHook struct {
 	// groups are what a token says of a user's groups (TellsGroups); nil says
 	// nothing.
 	groups func(ctx context.Context, tenantID, userID uuid.UUID) (map[string]any, error)
+	// grants keeps in which session each grant was made (RecordsGrants).
+	grants GrantRecorder
+}
+
+// GrantRecorder writes down a grant whose tokens are about to be issued
+// (sessiongrant.Store).
+type GrantRecorder interface {
+	Record(ctx context.Context, g sessiongrant.Grant) error
+}
+
+// RecordsGrants has the hook write down in which login session each grant was
+// made, for signing out of one session to end what was given in it.
+func (h *TokenHook) RecordsGrants(grants GrantRecorder) *TokenHook {
+	h.grants = grants
+	return h
 }
 
 // RoleTeller reads what tokens say of a user's roles (approle.Store).
@@ -750,8 +779,8 @@ func (h *TokenHook) RefusesAccounts(standing AccountStanding) *TokenHook {
 
 // RefusesOutdatedSignIns has the hook refuse to exchange a code whose user was
 // suspended, or replaced the credentials they signed in with, before the
-// exchange (AuthenticationStore.Outdated). Refreshing needs no such check: the
-// refresh token ended with the session.
+// exchange, or whose session ended (AuthenticationStore.Outdated), and to
+// refresh what was given in a session that ended (refreshesEnded).
 func (h *TokenHook) RefusesOutdatedSignIns(users user.Service, store ephemeral.Store) *TokenHook {
 	h.users, h.authentications = users, NewAuthenticationStore(store)
 	return h
@@ -783,7 +812,12 @@ type tokenHookRequest struct {
 				// authorization server added to it (sid).
 				Extra map[string]any `json:"ext"`
 			} `json:"id_token_claims"`
+			// ExpiresAt is when each kind of token of the grant runs out.
+			ExpiresAt map[string]time.Time `json:"expires_at"`
 		} `json:"id_token"`
+		// ConsentID is the consent the token is issued under; a grant made
+		// without one (an assertion, a client's own) has none.
+		ConsentID string `json:"consent_challenge"`
 		// Extra is what Authway put into the access token (withSession).
 		Extra map[string]any `json:"extra"`
 	} `json:"session"`
@@ -794,6 +828,7 @@ type tokenHookRequest struct {
 		// be issued is for. The authorization server names neither when a code
 		// is exchanged (firstTokensSayRoles).
 		Scopes   []string                   `json:"granted_scopes"`
+		Asked    []string                   `json:"requested_scopes"`
 		Audience []string                   `json:"granted_audience"`
 		Payload  map[string]json.RawMessage `json:"payload"`
 	} `json:"request"`
@@ -846,7 +881,22 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		h.logger.Warn("Token hook refused a token: the client's metadata document no longer vouches for it", zap.String("client_id", call.Request.ClientID))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
+	// Written down before it is judged: a session that ends meanwhile either
+	// finds the grant, or is found to have ended by the next check.
+	if err := h.recordGrant(c.UserContext(), call); err != nil {
+		h.logger.Error("Token hook could not write down a grant", zap.String("client_id", call.Request.ClientID), zap.Error(err))
+		return c.SendStatus(fiber.StatusInternalServerError)
+	}
 	if h.outdatedSignIn(call) {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	if over, err := h.refreshesEnded(call); err != nil {
+		// Not a refusal: the application would take that for the end of the
+		// session.
+		h.logger.Error("Token hook could not tell whether a session ended", zap.String("client_id", call.Request.ClientID), zap.Error(err))
+		return c.SendStatus(fiber.StatusInternalServerError)
+	} else if over {
+		h.logger.Warn("Token hook refused to refresh a token: its session ended", zap.String("client_id", call.Request.ClientID), zap.String("user_id", call.Session.IDToken.Subject))
 		return c.SendStatus(fiber.StatusForbidden)
 	}
 	asksRoles := h.roles != nil && (slices.Contains(call.Request.Scopes, approle.Scope) || call.firstTokensSayRoles())
@@ -1014,13 +1064,83 @@ func withRoles(said map[string]any, roles []string, say bool) map[string]any {
 	return out
 }
 
+// sessionID is the login session the token is issued in, "" for none.
+func (r tokenHookRequest) sessionID() string {
+	if id, _ := r.Session.Extra[sessionClaim].(string); id != "" {
+		return id
+	}
+	id, _ := r.Session.IDToken.Claims.Extra[sessionClaim].(string)
+	return id
+}
+
+// grantEnds is when the last token of the grant runs out. The authorization
+// server names no scopes when a code is exchanged, so whether there will be a
+// refresh token is judged by what was asked for.
+func (r tokenHookRequest) grantEnds(now time.Time) time.Time {
+	kind := "access_token"
+	if slices.ContainsFunc(append(slices.Clone(r.Request.Scopes), r.Request.Asked...), func(s string) bool { return s == "offline_access" || s == "offline" }) {
+		kind = "refresh_token"
+	}
+	if ends := r.Session.IDToken.ExpiresAt[kind]; ends.After(now) {
+		return ends
+	}
+	// It does not say, or the token never runs out.
+	return now.AddDate(10, 0, 0)
+}
+
+// sessionEnds is when a login session is over at the latest. Its applications are
+// told of a sign-out then still, also one whose tokens ran out long before.
+func (h *TokenHook) sessionEnds(sessionID, userID string, now time.Time) time.Time {
+	a, _ := h.authentications.Lookup(sessionID, userID)
+	if !a.Ends.IsZero() && a.Slides == 0 {
+		return a.Ends
+	}
+	return now.Add(recordedFor(a))
+}
+
+func latest(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// recordGrant writes down in which session the grant was made (RecordsGrants).
+func (h *TokenHook) recordGrant(ctx context.Context, call tokenHookRequest) error {
+	user, err := uuid.Parse(call.Session.IDToken.Subject)
+	session := call.sessionID()
+	if h.grants == nil || err != nil || session == "" || call.Session.ConsentID == "" {
+		return nil
+	}
+	browser, err := h.authentications.BrowserOf(session)
+	if err != nil {
+		return err
+	}
+	return h.grants.Record(ctx, sessiongrant.Grant{
+		ConsentID: call.Session.ConsentID, SessionID: session, BrowserID: browser, UserID: user,
+		ClientID: call.Request.ClientID, EndsAt: latest(call.grantEnds(time.Now()), h.sessionEnds(session, user.String(), time.Now())),
+	})
+}
+
+// refreshesEnded reports whether the call refreshes a token whose session has
+// ended. The token ended with it, unless it was missed
+// (AuthenticationStore.EndedFor).
+func (h *TokenHook) refreshesEnded(call tokenHookRequest) (bool, error) {
+	if !slices.Contains(call.Request.GrantTypes, "refresh_token") {
+		return false, nil
+	}
+	return h.authentications.EndedFor(call.sessionID(), call.Session.IDToken.Subject, func(asking string) (bool, error) {
+		return stayingSignedIn(h.clients, asking)(call.Request.ClientID)
+	})
+}
+
 // outdatedSignIn reports whether the call exchanges the code of a sign-in that
 // no longer counts (RefusesOutdatedSignIns).
 func (h *TokenHook) outdatedSignIn(call tokenHookRequest) bool {
 	if h.users == nil || slices.Contains(call.Request.GrantTypes, "refresh_token") {
 		return false
 	}
-	sessionID, _ := call.Session.Extra[sessionClaim].(string)
+	sessionID := call.sessionID()
 	id, err := uuid.Parse(call.Session.IDToken.Subject)
 	if sessionID == "" || err != nil {
 		return false

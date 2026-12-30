@@ -140,6 +140,8 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 		"it was suspended": func(u *user.User) { u.Active = false },
 		"sessions ended":   func(*user.User) {},
 		"others ended":     func(*user.User) {},
+		"it ended":         func(*user.User) {},
+		"another ended":    func(*user.User) {},
 	} {
 		t.Run(what, func(t *testing.T) {
 			u := buildTestUser(t, "unused", false)
@@ -165,7 +167,12 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 				t.Fatal(err)
 			}
 			change(u)
-			ended := what != "nothing" && what != "others ended"
+			ended := what != "nothing" && what != "others ended" && what != "another ended"
+			if one, ends := map[string]string{"it ended": "session-1", "another ended": "session-2"}[what]; ends {
+				if err := h.authentications.SessionEnding(one, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
 			spared := map[string]string{"sessions ended": "", "others ended": "session-1"}
 			if keep, ends := spared[what]; ends {
 				if err := h.authentications.SessionsEnding(u.ID.String(), keep); err != nil {
@@ -195,8 +202,10 @@ func TestOutdatedSignIn_IsRefusedAtTheStepsThatFollow(t *testing.T) {
 			if status := exchange("authorization_code"); (status == http.StatusForbidden) != ended {
 				t.Errorf("exchanging the code answered %d", status)
 			}
-			if status := exchange("refresh_token"); status != http.StatusNoContent {
-				t.Errorf("refreshing answered %d, want 204", status)
+			// A token that was to end with the session and was missed.
+			missed := what == "sessions ended" || what == "it ended"
+			if status := exchange("refresh_token"); status != map[bool]int{true: http.StatusForbidden, false: http.StatusNoContent}[missed] {
+				t.Errorf("refreshing answered %d", status)
 			}
 			if what == "it was suspended" {
 				return // the reuse of a session refuses a suspended account by itself

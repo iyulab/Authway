@@ -328,9 +328,9 @@ Control where users are redirected after logout.
 ### Overview
 
 Authway supports:
-- ✅ **Single Logout**: Logout from all sessions
+- ✅ **Single Logout**: one sign-out for every web application of the browser
 - ✅ **Registered Redirects**: post-logout addresses are whitelisted per client
-- ✅ **Session Cleanup**: Clear all tokens and sessions
+- ✅ **Session Cleanup**: the tokens given in the browser end with its session
 - ✅ **Smart Defaults**: Auto-populate logout URIs from redirect URIs
 
 ### Smart Defaults (Zero Configuration)
@@ -363,14 +363,27 @@ curl -X POST http://localhost:8080/api/v1/clients \
 ```
 App → end_session_endpoint?id_token_hint=…&post_logout_redirect_uri=https://app.example.com
   → (URI checked against post_logout_redirect_uris) → logout screen
-  → Hydra logout (accept) → Revoke Sessions & Tokens (all clients) → Redirect to URI
+  → Hydra logout (accept) → End the tokens given in this browser → Redirect to URI
 ```
 
 Accepting the Hydra logout request only ends the browser's login session; by itself it does not
-invalidate previously issued access/refresh tokens. The logout handler also revokes every one of
-that session's login and consent grants across all clients right after Hydra accepts, which is what
-actually invalidates them. This step is best-effort — a failure is logged but does not block the
-redirect.
+invalidate previously issued access/refresh tokens. The logout handler also revokes what was granted
+in that browser, across all web applications, right after Hydra accepts, which is what actually
+invalidates them. This step is best-effort: a failure is logged but does not block the redirect, and
+a token it missed is not refreshed any more.
+
+| Signed in | After a sign-out in the browser |
+|---|---|
+| The application that signed out | ended |
+| Another web application, in the same browser | ended |
+| An application installed on the device (command-line tool, desktop or mobile app) that signed in with this browser | goes on |
+| Anything in another browser or on another device | goes on |
+
+An application counts as installed when it is a public client and every redirect URI stays on the
+device: a loopback address, `localhost`, or a URI scheme of its own. To end all of it, call
+`POST /api/v1/logout` with the user's access token («sign out everywhere»), or end the user's
+sessions through the admin API. The `user.logout` audit entry says which it was (`scope`: `session` or
+`everywhere`) and which application asked (`client_id`).
 
 ### Redirect URIs
 

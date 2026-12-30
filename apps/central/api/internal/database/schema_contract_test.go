@@ -24,6 +24,7 @@ import (
 	"authway/apps/central/api/pkg/m2m"
 	"authway/apps/central/api/pkg/passwordless"
 	"authway/apps/central/api/pkg/serviceclient"
+	"authway/apps/central/api/pkg/sessiongrant"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/terms"
 	"authway/apps/central/api/pkg/testaccount"
@@ -298,6 +299,7 @@ func mappedModels() []any {
 		&delegation.Grant{}, &delegation.SigningKey{}, &delegation.Approval{},
 		&console.Membership{},
 		&console.SupportAccess{},
+		&sessiongrant.Grant{},
 	}
 }
 

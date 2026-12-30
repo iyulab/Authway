@@ -17,18 +17,40 @@ import (
 type LogoutFlowHandler struct {
 	hydra    *hydra.Client
 	signOuts SignOutRecorder
+	clients  ClientRegistrations
 	logger   *zap.Logger
 }
 
 // SignOutRecorder records that a user signed out (the user.logout audit
 // entry, and the webhook event that follows it). subject is the
-// authorization server's subject, the user's id.
+// authorization server's subject, the user's id; clientID the application that
+// asked for it, "" when none did; everywhere whether every session ended.
 type SignOutRecorder interface {
-	RecordSignOut(c *fiber.Ctx, subject string)
+	RecordSignOut(c *fiber.Ctx, subject, clientID string, everywhere bool)
 }
 
-func NewLogoutFlowHandler(hydraClient *hydra.Client, signOuts SignOutRecorder, logger *zap.Logger) *LogoutFlowHandler {
-	return &LogoutFlowHandler{hydra: hydraClient, signOuts: signOuts, logger: logger}
+func NewLogoutFlowHandler(hydraClient *hydra.Client, signOuts SignOutRecorder, clients ClientRegistrations, logger *zap.Logger) *LogoutFlowHandler {
+	return &LogoutFlowHandler{hydra: hydraClient, signOuts: signOuts, clients: clients, logger: logger}
+}
+
+// deviceClients tells an application installed on a device from one that runs
+// in the browser or on a server.
+type deviceClients interface {
+	OnDevice(clientID string) (bool, error)
+}
+
+// stayingSignedIn names the clients whose sign-in does not end with the browser
+// session it was made in: applications installed on the device, which only
+// borrowed the browser to sign in — but never the one that asks for the
+// sign-out. Nothing stays when the registrations do not tell them apart.
+func stayingSignedIn(clients ClientRegistrations, asking string) func(clientID string) (bool, error) {
+	return func(clientID string) (bool, error) {
+		installed, ok := clients.(deviceClients)
+		if !ok || clientID == asking {
+			return false, nil
+		}
+		return installed.OnDevice(clientID)
+	}
 }
 
 // completeLogoutRequest is what the sign-out screen says, after it asked.
@@ -36,8 +58,8 @@ type completeLogoutRequest struct {
 	Confirmed bool `json:"confirmed"`
 }
 
-// CompleteLogout accepts a logout flow and revokes the user's sessions so
-// previously issued tokens stop working too. It answers
+// CompleteLogout accepts a logout flow and ends the tokens the user was given in
+// the browser that signs out; other browsers and devices go on. It answers
 // {"next":"redirect","redirect_to":…}, or {"next":"confirm"} for a sign-out no
 // application asked for with the user's ID token: any page can send a browser
 // here, so the user is asked first and the screen comes back with
@@ -69,16 +91,20 @@ func (h *LogoutFlowHandler) CompleteLogout(c *fiber.Ctx) error {
 	}
 
 	// Accepting the logout only ends the browser's login session; tokens
-	// issued before it stay valid. Revoke every session of the subject across
-	// all clients so they stop working too. Best effort: a revocation failure
-	// must not strand the user on the logout screen (POST /api/v1/logout,
-	// whose whole purpose is revocation, does fail on it).
+	// issued in it stay valid, so they are ended here. Best effort: a
+	// revocation failure must not strand the user on the logout screen
+	// (POST /api/v1/logout, which ends every session, does fail on it).
 	if logoutReq.Subject != "" {
-		logBestEffortRevocation(h.logger, "Signing out through the logout screen", logoutReq.Subject, h.hydra.RevokeUserSessions(logoutReq.Subject))
+		asking := ""
+		if logoutReq.Client != nil {
+			asking = logoutReq.Client.ClientID
+		}
+		logBestEffortRevocation(h.logger, "Signing out through the logout screen", logoutReq.Subject,
+			h.hydra.SignOutSession(logoutReq.Subject, logoutReq.SessionID, asking, stayingSignedIn(h.clients, asking)))
 		// The user signed out the way most do — through the screen — and
 		// that is the same event as the sign-out API's.
 		if h.signOuts != nil {
-			h.signOuts.RecordSignOut(c, logoutReq.Subject)
+			h.signOuts.RecordSignOut(c, logoutReq.Subject, asking, false)
 		}
 	}
 	return c.JSON(fiber.Map{"next": nextRedirect, "redirect_to": resp.RedirectTo})

@@ -176,6 +176,66 @@ func (s *AuthenticationStore) SessionsEnding(userID, keep string) error {
 	return s.store.SetValue(context.Background(), sessionsEndedKey(userID), mark+" "+keep, longestSlidingSession)
 }
 
+func sessionEndedKey(sessionID string) string { return "session_ended:" + sessionID }
+
+// SessionEnding notes that one session ends now, at the request of the
+// application asking ("" for none): a consent or a code of it that is still on
+// its way is Outdated from here on, and what it was given is not refreshed
+// (EndedFor). It is hydra.Client's hook of that name.
+func (s *AuthenticationStore) SessionEnding(sessionID, asking string) error {
+	return s.store.SetValue(context.Background(), sessionEndedKey(sessionID), "by "+asking, longestSlidingSession)
+}
+
+// EndedFor reports whether what a user was given in a session has ended: with
+// all their sessions, or with this one. goesOn says whether it outlives a
+// sign-out of its own session that the application asking requested.
+//
+// Ending a session ends its tokens too. This is for the ones that were missed:
+// given before Authway knew in which session, or while the authorization server
+// could not be reached.
+func (s *AuthenticationStore) EndedFor(sessionID, userID string, goesOn func(asking string) (bool, error)) (bool, error) {
+	if s == nil || s.store == nil || sessionID == "" {
+		return false, nil
+	}
+	by, ended, err := s.store.Value(context.Background(), sessionEndedKey(sessionID))
+	if err != nil {
+		return false, fmt.Errorf("failed to read whether a session ended: %w", err)
+	}
+	if ended {
+		if spared, err := goesOn(strings.TrimPrefix(by, "by ")); err != nil || !spared {
+			return err == nil, err
+		}
+	}
+	standing, known, err := s.store.Value(context.Background(), s.credentialsKey(sessionID, userID))
+	if err != nil {
+		return false, fmt.Errorf("failed to read what a session rests on: %w", err)
+	}
+	if !known {
+		return false, nil
+	}
+	_, begun, _ := strings.Cut(standing, " ")
+	return s.endedSince(begun, sessionID, userID)
+}
+
+func sessionBrowserKey(sessionID string) string { return "session_browser:" + sessionID }
+
+// RecordBrowser notes in which browser a session is.
+func (s *AuthenticationStore) RecordBrowser(sessionID, browserID string) error {
+	return s.store.SetValue(context.Background(), sessionBrowserKey(sessionID), browserID, longestSlidingSession)
+}
+
+// BrowserOf returns the browser a session is in, "" when it is not known.
+func (s *AuthenticationStore) BrowserOf(sessionID string) (string, error) {
+	if s == nil || s.store == nil || sessionID == "" {
+		return "", nil
+	}
+	id, _, err := s.store.Value(context.Background(), sessionBrowserKey(sessionID))
+	if err != nil {
+		return "", fmt.Errorf("failed to read a session's browser: %w", err)
+	}
+	return id, nil
+}
+
 // lastEnding returns the mark of the last SessionsEnding of a user, and the
 // session it spared; both "" when there was none.
 func (s *AuthenticationStore) lastEnding(userID string) (mark, spared string, err error) {
@@ -213,7 +273,13 @@ func (s *AuthenticationStore) lapsed(standing, sessionID string, u *user.User) (
 	if credentials != u.CredentialState() {
 		return true, nil
 	}
-	mark, spared, err := s.lastEnding(u.ID.String())
+	return s.endedSince(begun, sessionID, u.ID.String())
+}
+
+// endedSince reports whether a user's sessions were ended, sessionID not
+// spared, after the ending begun names.
+func (s *AuthenticationStore) endedSince(begun, sessionID, userID string) (bool, error) {
+	mark, spared, err := s.lastEnding(userID)
 	if err != nil {
 		return false, err
 	}
@@ -221,7 +287,7 @@ func (s *AuthenticationStore) lapsed(standing, sessionID string, u *user.User) (
 }
 
 // Outdated reports whether u's password was replaced, their address first
-// proved, or their sessions ended, since they signed in to the session.
+// proved, or their sessions or this one ended, since they signed in to it.
 //
 // The first two end the user's sessions too. But the authorization server opens a session,
 // and issues a code, only when the browser follows the answer to the login or
@@ -231,6 +297,9 @@ func (s *AuthenticationStore) lapsed(standing, sessionID string, u *user.User) (
 func (s *AuthenticationStore) Outdated(sessionID string, u *user.User) (bool, error) {
 	if s == nil || s.store == nil || sessionID == "" {
 		return false, nil
+	}
+	if _, ended, err := s.store.Value(context.Background(), sessionEndedKey(sessionID)); err != nil || ended {
+		return ended, err
 	}
 	state, ok, err := s.store.Value(context.Background(), s.credentialsKey(sessionID, u.ID.String()))
 	if err != nil {

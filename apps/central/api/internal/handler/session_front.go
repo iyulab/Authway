@@ -63,7 +63,7 @@ type SessionFront struct {
 // authorization server opened for it.
 type BrowserSessions interface {
 	GetLogoutRequest(challenge string) (*hydra.LogoutRequest, error)
-	RevokeUserSessions(subject string) error
+	SignOutSession(subject, sessionID, asking string, stays func(clientID string) (bool, error)) error
 }
 
 // NewSessionFront returns a SessionFront for the authorization server reached
@@ -293,9 +293,10 @@ func (h *SessionFront) end(c *fiber.Ctx, session string) {
 	if request == nil || request.Subject == "" {
 		return
 	}
-	logBestEffortRevocation(h.logger, "Signing out of every application in the browser", request.Subject, h.sessions.RevokeUserSessions(request.Subject))
+	logBestEffortRevocation(h.logger, "Signing out of every application in the browser", request.Subject,
+		h.sessions.SignOutSession(request.Subject, request.SessionID, "", stayingSignedIn(h.tenants, "")))
 	if h.signOuts != nil {
-		h.signOuts.RecordSignOut(c, request.Subject)
+		h.signOuts.RecordSignOut(c, request.Subject, "", false)
 	}
 }
 

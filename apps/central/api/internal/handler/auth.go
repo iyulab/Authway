@@ -195,14 +195,23 @@ func (h *AuthHandler) logUserAudit(c *fiber.Ctx, u *user.User, action audit.Audi
 
 // RecordSignOut records that the user named by subject (the authorization
 // server's subject, the user's id) signed out: the user.logout audit entry,
-// from which the webhook event follows. Unknown subjects record nothing.
-func (h *AuthHandler) RecordSignOut(c *fiber.Ctx, subject string) {
+// from which the webhook event follows. clientID is the application that asked
+// for it, "" when none did. everywhere says that every session ended, not only
+// the one of the browser. Unknown subjects record nothing.
+func (h *AuthHandler) RecordSignOut(c *fiber.Ctx, subject, clientID string, everywhere bool) {
 	id, err := uuid.Parse(subject)
 	if err != nil {
 		return
 	}
 	if u, err := h.userService.GetByID(id); err == nil {
-		h.logUserAudit(c, u, audit.ActionUserLogout, nil)
+		details := map[string]any{"scope": "session"}
+		if everywhere {
+			details["scope"] = "everywhere"
+		}
+		if clientID != "" {
+			details["client_id"] = clientID
+		}
+		h.logUserAudit(c, u, audit.ActionUserLogout, details)
 	}
 }
 
@@ -918,7 +927,8 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	h.logger.Info("User sessions revoked successfully",
 		zap.String("subject", subject))
 
-	h.RecordSignOut(c, userID.String())
+	clientID, _ := c.Locals("client_id").(string)
+	h.RecordSignOut(c, userID.String(), clientID, true)
 
 	return c.JSON(LogoutResponse{
 		Success: true,

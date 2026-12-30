@@ -44,10 +44,13 @@ func (s *frontSessions) GetLogoutRequest(challenge string) (*hydra.LogoutRequest
 	if challenge == s.used {
 		return nil, hydra.ErrFlowExpired
 	}
-	return &hydra.LogoutRequest{Subject: "user-of-" + challenge}, nil
+	return &hydra.LogoutRequest{Subject: "user-of-" + challenge, SessionID: "session-of-" + challenge}, nil
 }
 
-func (s *frontSessions) RevokeUserSessions(subject string) error {
+func (s *frontSessions) SignOutSession(subject, sessionID, _ string, _ func(string) (bool, error)) error {
+	if sessionID != strings.Replace(subject, "user", "session", 1) {
+		return errors.New("not the session of the sign-out")
+	}
 	s.revoked = append(s.revoked, subject)
 	return nil
 }

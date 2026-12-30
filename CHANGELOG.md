@@ -1,5 +1,39 @@
 ## [Unreleased]
 
+### Changed
+
+- **A sign-out in a browser ends what was given in that browser, not on every
+  device** — signing out of any web application ended the tokens of all the
+  person's devices, so command-line tools and desktop apps elsewhere lost their
+  sign-in without a word. A sign-out through the logout endpoint now ends what was
+  given in that browser, on every web application and however often the person
+  signed in there. Other devices go on, and so does an application installed on
+  the device that signed in with the browser (a public client whose every redirect
+  URI is a loopback address, `localhost` or a scheme of its own), unless it is the
+  one that signs out. `POST /api/v1/logout` still ends everything: **if your
+  application's sign-out is meant to do that, call it**.
+  - The `user.logout` audit entry says how far a sign-out went (`scope`: `session`
+    or `everywhere`) and which application asked (`client_id`).
+  - Browsers get a cookie that tells one from another (`authway_browser_id`) and
+    says nothing about who uses it.
+  - Upgrading: what was given before the upgrade in an earlier session of the same
+    browser is not known to belong to it, and goes on until `POST /api/v1/logout`.
+    In Authway.NET that holds for everything given before the person signs in again;
+    until they do, their sign-out ends everything, as it did.
+  - Migration 083 adds the table `session_grants`, which the token hook fills: a
+    deployment without one (`AUTHWAY_HYDRA_TOKEN_HOOK_KEY`) ends only the consents
+    people were asked for.
+
+### Security
+
+- **Changing a password ended only some of the other devices** — with it, turning
+  on a second factor and every other act that signs out the other sessions. A
+  device that had signed in without being asked for consent, its answer being
+  remembered, kept its access and refresh tokens, and an application registered
+  for back-channel logout was not told of its session. All of them end now. What
+  was given before the upgrade is no longer refreshed once its session has ended.
+  Authway.NET was not affected.
+
 ### Removed
 
 - **The console's shared password** — whoever knew it administered every tenant,

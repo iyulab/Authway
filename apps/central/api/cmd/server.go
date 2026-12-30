@@ -38,6 +38,7 @@ import (
 	"authway/apps/central/api/pkg/passkey"
 	"authway/apps/central/api/pkg/pwned"
 	"authway/apps/central/api/pkg/serviceclient"
+	"authway/apps/central/api/pkg/sessiongrant"
 	"authway/apps/central/api/pkg/tenant"
 	"authway/apps/central/api/pkg/tenantscope"
 	"authway/apps/central/api/pkg/terms"
@@ -150,7 +151,11 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 
 	// Initialize Hydra client
 	hydraClient := hydra.NewClient(cfg.Hydra.AdminURL)
-	hydraClient.SessionsEnding = handler.NewAuthenticationStore(signInState).SessionsEnding
+	sessionRecords := handler.NewAuthenticationStore(signInState)
+	hydraClient.SessionsEnding, hydraClient.SessionEnding = sessionRecords.SessionsEnding, sessionRecords.SessionEnding
+	hydraClient.BrowserOf = sessionRecords.BrowserOf
+	sessionGrants := sessiongrant.NewStore(db)
+	hydraClient.Grants = sessionGrants
 
 	// Initialize validator
 	validate := validator.New()
@@ -431,7 +436,6 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	passkeyHandler.RevokesSessionsWith(hydraClient)
 	clientHandler := handler.NewClientHandler(services, zapLogger, newFeatureServices.AuditService)
 	emailHandler := handler.NewEmailHandler(emailRepo, mailer, userService, clientService, hydraClient, validate, zapLogger, newFeatureServices.AuditService, tenantService.Name, cfg.App.FrontendURL).LimitsMailPerAccount(signInState).AnnouncesSignupMode(tenantService.SignupMode).AnnouncesSignupContact(tenantService.SignupContact).OpensScreensAt(loginDomains, mailLinks).ProvesAddressesFor(signInState, addressProofs)
-	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, zapLogger)
 	people := user.NewPeople(db)
 	authHandler.KeepsAPeopleManager(people)
 	groups := group.NewStore(db)
@@ -457,6 +461,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	// screens are /login, /consent, /logout and /device.
 	flowEntryHandler := handler.NewFlowEntryHandler(cfg.App.FrontendURL, authHandler)
 	flowEntryHandler.OpensScreensWith(authHandler)
+	flowEntryHandler.KnowsBrowsersWith(handler.NewBrowsers(hydraClient, sessionRecords, strings.HasPrefix(cfg.App.BaseURL, "https://"), zapLogger))
 	loginRateLimit := ratelimitmw.LoginRateLimit(signInState)
 	// Neither has a failure to count: every request counts, against a ceiling an
 	// office signing in together behind one address stays far below.
@@ -492,6 +497,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	m2mService := m2m.NewService(db)
 	m2mIssuer := m2m.NewIssuer(db, m2mService, hydraClient, cfg.Limits.M2MClientsPerTenant, zapLogger)
 	registrations := handler.RegisteredClients(clientService, serviceClientService, m2mIssuer)
+	logoutFlowHandler := handler.NewLogoutFlowHandler(hydraClient, authHandler, registrations, zapLogger)
 	tokenEndpoint := handler.NewTokenEndpoint(cfg.Hydra.EngineURL(), registrations, zapLogger)
 	tokenEndpoint.ReadsAudiencesWith(hydraClient)
 	// A client exchanges a delegation there (RFC 8693): the authorization
@@ -558,7 +564,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		if exchanger != nil {
 			exchanger.ExchangesTickets(handler.NewTicketExchange(authHandler, signInTickets, clientService, zapLogger))
 		}
-		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesAccounts(accountStanding).TellsRoles(applicationRoles).TellsGroups(groups.Claims)
+		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesAccounts(accountStanding).TellsRoles(applicationRoles).TellsGroups(groups.Claims).RecordsGrants(sessionGrants)
 		app.Post("/internal/token-hook", hook.Hook)
 	}
 
@@ -981,6 +987,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 			for range ticker.C {
 				if err := emailRepo.CleanupExpiredTokens(); err != nil {
 					zapLogger.Error("Failed to cleanup expired email links", zap.Error(err))
+				}
+				if _, err := sessionGrants.PurgeEnded(); err != nil {
+					zapLogger.Error("Failed to remove what is known of ended sessions", zap.Error(err))
 				}
 				if _, err := addresses.PurgeHeld(); err != nil {
 					zapLogger.Error("Failed to free the addresses held long enough", zap.Error(err))

@@ -217,7 +217,7 @@ export class Provider {
    * default sign-in methods; `skipConsent` registers it as an application
    * whose users are not asked for consent.
    */
-  async createPublicClient(options: { signInMethods?: string[]; skipConsent?: boolean; scopes?: string[]; jwtAccessTokens?: boolean; audience?: string[] } = {}): Promise<TestClient> {
+  async createPublicClient(options: { signInMethods?: string[]; skipConsent?: boolean; scopes?: string[]; jwtAccessTokens?: boolean; audience?: string[]; redirectUri?: string } = {}): Promise<TestClient> {
     const res = await this.admin('/api/v1/clients', {
       method: 'POST',
       body: JSON.stringify({
@@ -228,7 +228,8 @@ export class Provider {
         tenant_id: await this.tenantId(),
         name: `conformance-${randomToken(4)}`,
         public: true,
-        redirect_uris: [REDIRECT_URI],
+        // A post-logout address must be on an origin the client is called back at.
+        redirect_uris: options.redirectUri ? [options.redirectUri, REDIRECT_URI] : [REDIRECT_URI],
         post_logout_redirect_uris: [POST_LOGOUT_REDIRECT_URI],
         allowed_origins: ['http://localhost:9999'],
         grant_types: ['authorization_code', 'refresh_token'],
@@ -239,7 +240,7 @@ export class Provider {
     const text = await res.text()
     if (!res.ok) throw new Error(`Creating client failed: ${res.status} ${text}`)
     const { client } = JSON.parse(text) as { client: { id: string; client_id: string } }
-    return { id: client.id, clientId: client.client_id }
+    return { id: client.id, clientId: client.client_id, redirectUri: options.redirectUri }
   }
 
   /** Exchanges a refresh token at the token endpoint (a public client: no secret). */

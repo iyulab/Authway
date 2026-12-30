@@ -83,6 +83,40 @@ sequenceDiagram
   end only when the authorization server says that very one went through: the
   address of the last step proves nothing. After that one confirmation, every tenant's session in it ends, with the tokens of the person
   signed in there: whoever leaves a shared computer expects no less.
+- **What a sign-out ends is what was given in the browser.** That is the session
+  it ends and the person's earlier ones there: signing in again, because an
+  application asked for it or the session had run out, opens a new session and
+  leaves the tokens of the last. Another browser, another device, goes on. An application
+  installed on the device (a public client whose every redirect URI stays on the
+  device: loopback, `localhost`, a scheme of its own) goes on too: it borrowed the
+  browser to sign in and keeps its tokens itself. The one exception is the
+  application that asks for the sign-out. OpenID Connect Back-Channel Logout 1.0
+  (section 2.7) draws the line by `offline_access`; here web applications ask for
+  that scope as well, to renew their tokens, so the line is where the application
+  runs.
+- **Everything ends** with `POST /api/v1/logout`, a password that is reset, a
+  suspension, or an administrator ending the person's sessions; a password the
+  person changes ends every session but the one it was changed in.
+
+The authorization server ends the tokens of a consent named by its id, but lists
+only the consents a person was asked for. One it remembered — every sign-in after
+the first, for an application that does not ask — is on no list, nor is a session
+that has no other. So the token hook writes down each grant with its session as
+its tokens are issued (`session_grants`), before it judges whether the session
+still stands: a session that ends meanwhile either finds the grant or is found to
+have ended. A grant made before that table existed is written down when its tokens
+are next refreshed.
+
+The authorization server does not say which session a new one replaces either. The
+start of a login flow gives the browser an id of its own in a cookie
+(`authway_browser_id`, `HttpOnly`, `__Host-` over https) and notes which session is
+in it; the grant keeps that id. It identifies nobody: only a person's own grants
+are looked for by it.
+
+A session that ended is remembered for as long as one can last, and what was given
+in it is not refreshed. This is the net for tokens the sign-out missed: those of a
+grant not written down yet, or a moment when the authorization server could not be
+reached.
 
 ## Limits
 
