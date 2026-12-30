@@ -3,6 +3,7 @@ import React, { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation, Trans } from 'react-i18next'
+import { FlowEnded } from '../components/FlowEnded'
 import { acceptConsent, followRedirect, getConsentFlow, rejectConsent, type FlowStep } from '../utils/loginFlow'
 import ClientLogo from '../components/ClientLogo'
 import { useLoad } from '../utils/useLoad'
@@ -23,11 +24,12 @@ interface ConsentPageInfo {
 }
 
 const ConsentPage: React.FC = () => {
-  const { t } = useTranslation(['consent', 'common'])
+  const { t } = useTranslation(['consent', 'auth', 'common'])
   const [searchParams] = useSearchParams()
   const [consentInfo, setConsentInfo] = useState<ConsentPageInfo | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [ended, setEnded] = useState(false)
   const [selectedScopes, setSelectedScopes] = useState<string[]>([])
   const [rememberConsent, setRememberConsent] = useState(true) // Default to true for better UX
 
@@ -48,6 +50,9 @@ const ConsentPage: React.FC = () => {
           // Nothing to ask (the client skips consent, or single sign-on).
           // Keep the loading state while the browser leaves.
           followRedirect(data.redirect_to)
+        } else if (data.code === 'flow_expired') {
+          setEnded(true)
+          setIsLoading(false)
         } else if (data.detail) {
           setError(problemMessage(data, t('consent:errors.fetchFailed')))
           setIsLoading(false)
@@ -122,6 +127,8 @@ const ConsentPage: React.FC = () => {
       </div>
     )
   }
+
+  if (ended) return <FlowEnded title={t('auth:login.ended.title')} message={t('auth:login.ended.message')} />
 
   if (error && !consentInfo) {
     return (

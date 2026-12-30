@@ -2,7 +2,8 @@ import { problemMessage } from '../utils/problem'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { completeLogout } from '../utils/loginFlow'
+import { FlowEnded } from '../components/FlowEnded'
+import { completeLogout, followRedirect } from '../utils/loginFlow'
 
 interface LogoutErrorState {
   message: string
@@ -30,6 +31,7 @@ const LogoutPage: React.FC = () => {
   const [error, setError] = useState<LogoutErrorState | null>(null)
   const [asking, setAsking] = useState(false)
   const [kept, setKept] = useState(false)
+  const [ended, setEnded] = useState(false)
   const submittedRef = useRef<string | null>(null)
 
   const flow = searchParams.get('flow')
@@ -47,9 +49,11 @@ const LogoutPage: React.FC = () => {
     completeLogout(id, confirmed)
       .then((data) => {
         if (data.next === 'redirect' && data.redirect_to) {
-          window.location.href = data.redirect_to
+          followRedirect(data.redirect_to)
         } else if (data.next === 'confirm' && !confirmed) {
           setAsking(true)
+        } else if (data.code === 'flow_expired') {
+          setEnded(true)
         } else {
           setError({ message: problemMessage(data, t('auth:logout.error')), fallbackRedirect: referrerOrigin() })
         }
@@ -70,6 +74,10 @@ const LogoutPage: React.FC = () => {
     submittedRef.current = flow
     signOut(flow, false)
   }, [flow, signOut, t])
+
+  // Most often someone who signed out and went back. An address that ran out
+  // unused answers the same, so it does not say that they are signed out.
+  if (ended) return <FlowEnded title={t('auth:logout.endedTitle')} message={t('auth:logout.endedMessage')} />
 
   if (error) {
     return (

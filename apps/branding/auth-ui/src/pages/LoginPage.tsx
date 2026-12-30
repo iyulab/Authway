@@ -10,6 +10,7 @@ import { SocialLoginButton, SOCIAL_PROVIDERS } from '../components/SocialLoginBu
 import { TestAccounts, type TestAccountChoice } from '../components/TestAccounts'
 import { chooseTestAccount, followRedirect, getLoginFlow, nextScreen, startSocialSignIn, submitPassword, submitSignInTicket, type FlowStep, type SocialProvider } from '../utils/loginFlow'
 import i18n from '../i18n'
+import { FlowEnded } from '../components/FlowEnded'
 import ClientLogo from '../components/ClientLogo'
 import { passkeysSupported } from '../utils/passkey'
 import { screenOpened } from '../utils/newestScreen'
@@ -94,6 +95,19 @@ const LoginPage: React.FC = () => {
   // again would be the same flow submitted twice.
   const [leaving, setLeaving] = useState(false)
 
+  // The flow is over: completed, or left open too long.
+  const [ended, setEnded] = useState(false)
+  // Counts the times the browser brought this page back as it had been left.
+  // The sign-in may have been finished since, at a provider for one.
+  const [returns, setReturns] = useState(0)
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setReturns((n) => n + 1)
+    }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [])
+
   // Ref to track which flow has been processed to prevent duplicates
   const processedFlowRef = useRef<string | null>(null)
 
@@ -147,11 +161,13 @@ const LoginPage: React.FC = () => {
         // A reused session whose user owes the tenant's documents.
         const owed = nextScreen(data, flow)
         if (owed) {
-          navigate(owed)
+          navigate(owed, { replace: true })
           return
         }
 
-        if (data.detail) {
+        if (data.code === 'flow_expired') {
+          setEnded(true)
+        } else if (data.detail) {
           const key = data.code ? LOGIN_ERROR_KEYS[data.code] : undefined
           setError(key ? t(key) : problemMessage(data, t('auth:errors.loginInfoFailed')))
         } else {
@@ -167,7 +183,7 @@ const LoginPage: React.FC = () => {
       .finally(() => {
         setIsLoading(false)
       })
-  }, [flow, t, navigate])
+  }, [flow, t, navigate, returns])
 
   // What the application asked of this screen. Applied once per flow: the
   // flow is asked about again whenever the language changes, and a user who
@@ -201,7 +217,10 @@ const LoginPage: React.FC = () => {
   // the server refused. A password and a passkey end the same way.
   const continueWith = (data: FlowStep) => {
     const next = nextScreen(data, flow)
-    if (next) {
+    if (next && data.next === 'passkey_offer') {
+      // The sign-in is over, and this form with it.
+      navigate(next, { replace: true })
+    } else if (next) {
       navigate(next)
     } else if (data.next === 'redirect' && data.redirect_to) {
       setLeaving(true)
@@ -299,6 +318,8 @@ const LoginPage: React.FC = () => {
       </div>
     )
   }
+
+  if (ended) return <FlowEnded title={t('auth:login.ended.title')} message={t('auth:login.ended.message')} />
 
   if (error && !loginInfo) {
     return (

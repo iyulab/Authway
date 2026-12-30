@@ -433,6 +433,13 @@
 
 ### Fixed
 
+- **"Back" after signing in or out showed an error** — the sign-in and sign-out
+  screens stayed in the browser's history with a request that was over, so going
+  back ended on "an error occurred" although all had gone well. They give their
+  place to the application now. At such an address, and on a form the browser
+  brings back after the sign-in was finished at a provider, the screen says that
+  the sign-in or sign-out is over. A screen of your own: follow `redirect_to` with
+  `location.replace()` ([login flows](docs/api/login-flows.md#answers)).
 - **Authway.NET's image holds no Windows files** — it was published for every
   platform at once, and so brought native libraries for Windows that nothing in
   it can load, under terms of their own. It is built for its own platform now;

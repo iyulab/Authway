@@ -83,7 +83,7 @@ const TermsPage: React.FC = () => {
       }
       const offered = step.next === 'passkey_offer' ? nextScreen(step, flow) : undefined
       if (offered) {
-        navigate(offered)
+        navigate(offered, { replace: true })
         return
       }
       if (step.code === 'terms_mismatch' && step.terms) {

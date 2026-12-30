@@ -1,5 +1,6 @@
+import { locationStandIn } from '../test/location'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { render } from '../test/utils'
 import ConsentPage from './ConsentPage'
@@ -284,6 +285,15 @@ describe('ConsentPage', () => {
       })
     })
 
+    it('says that the sign-in is over at a spent address, not that something failed', async () => {
+      cleanup()
+      server.use(
+        http.get('http://localhost:8080/api/v1/consent-flows/:flow', () => HttpResponse.json({ detail: 'over', code: 'flow_expired' }, { status: 410 }))
+      )
+      render(<ConsentPage />)
+      expect(await screen.findByRole('heading', { name: '이 로그인은 끝났습니다' })).toBeInTheDocument()
+    })
+
     it('handles successful consent approval with redirect', async () => {
       server.use(
         http.post('http://localhost:8080/api/v1/consent-flows/:flow/accept', async () => {
@@ -294,7 +304,7 @@ describe('ConsentPage', () => {
 
       // Mock window.location.href
       delete (window as any).location
-      window.location = { ...window.location, href: '' }
+      window.location = locationStandIn()
 
       const approveButton = screen.getByRole('button', { name: /승인/ })
       await user.click(approveButton)
@@ -383,7 +393,7 @@ describe('ConsentPage', () => {
 
       // Mock window.location.href
       delete (window as any).location
-      window.location = { ...window.location, href: '' }
+      window.location = locationStandIn()
 
       const rejectButton = screen.getByRole('button', { name: '거부' })
       await user.click(rejectButton)

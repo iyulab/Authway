@@ -1,3 +1,4 @@
+import { locationStandIn } from '../test/location'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import { render } from '../test/utils'
@@ -27,7 +28,7 @@ describe('LogoutPage', () => {
       })
     )
     delete (window as any).location
-    window.location = { ...window.location, href: '' }
+    window.location = locationStandIn()
 
     render(<LogoutPage />)
 
@@ -48,7 +49,7 @@ describe('LogoutPage', () => {
       })
     )
     delete (window as any).location
-    window.location = { ...window.location, href: '' }
+    window.location = locationStandIn()
 
     render(<LogoutPage />)
 
@@ -86,7 +87,7 @@ describe('LogoutPage', () => {
     length.mockRestore()
   })
 
-  it('says in the language of the screen why the flow cannot be completed', async () => {
+  it('says that a sign-out is over at its spent address, not that it failed', async () => {
     mockSearchParams.set('flow', 'spent')
     server.use(
       http.post('http://localhost:8080/api/v1/logout-flows/:flow', () =>
@@ -96,6 +97,21 @@ describe('LogoutPage', () => {
 
     render(<LogoutPage />)
 
-    expect(await screen.findByText('로그인 요청이 만료되었거나 이미 완료되었습니다. 애플리케이션에서 다시 시작해주세요.')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '이 로그아웃은 끝났습니다' })).toBeInTheDocument()
+    expect(screen.queryByText('로그아웃 오류')).not.toBeInTheDocument()
+  })
+
+  it('says in the language of the screen why the flow cannot be completed', async () => {
+    mockSearchParams.set('flow', 'unknown')
+    server.use(
+      http.post('http://localhost:8080/api/v1/logout-flows/:flow', () =>
+        HttpResponse.json({ detail: 'This sign-in link is not valid.', code: 'invalid_flow' }, { status: 400 })
+      )
+    )
+
+    render(<LogoutPage />)
+
+    expect(await screen.findByRole('heading', { name: '로그아웃 오류' })).toBeInTheDocument()
+    expect(screen.queryByText('This sign-in link is not valid.')).not.toBeInTheDocument()
   })
 })

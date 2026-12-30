@@ -214,6 +214,9 @@ export function finishPasskeyOffer(flow: string, offer: string, ceremonyId: stri
  * client's callback page in the popup reports back to the opener — except
  * for response_mode=form_post, which cannot run in a popup, so the popup
  * flag is dropped first.
+ *
+ * The screen gives its place in the browser's history to where it leads: its
+ * flow is spent, and "back" from the application is not to end on it.
  */
 export function followRedirect(redirectTo: string): void {
   try {
@@ -223,7 +226,7 @@ export function followRedirect(redirectTo: string): void {
   } catch {
     // not an absolute URL; navigate as given
   }
-  window.location.href = redirectTo
+  window.location.replace(redirectTo)
 }
 
 /**

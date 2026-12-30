@@ -60,6 +60,13 @@ password for another account is refused as a wrong one is (`401
 invalid_credentials`). A screen should still lock its form once it has
 the `redirect`, so nothing is submitted while the browser leaves.
 
+Follow a `redirect` with `location.replace()`: the screen then gives its place in
+the browser's history to the application, and "back" does not lead to a flow that
+is over. Where someone reaches such an address anyway, `410 flow_expired` is no
+failure to them — say that the sign-in, or the sign-out, is over and that the way
+on is through the application. It does not say which of the two happened: the flow
+may have been completed or may have run out.
+
 ## Login
 
 ### `GET /api/v1/login-flows/{flow}`

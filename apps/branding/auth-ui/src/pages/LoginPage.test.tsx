@@ -1,5 +1,6 @@
+import { locationStandIn } from '../test/location'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { render } from '../test/utils'
 import i18n from '../i18n'
@@ -514,7 +515,7 @@ describe('LoginPage', () => {
 
       // Mock window.location.href
       delete (window as any).location
-      window.location = { ...window.location, href: '' }
+      window.location = locationStandIn()
 
       const emailInput = screen.getByLabelText('이메일')
       const passwordInput = screen.getByLabelText('비밀번호')
@@ -529,6 +530,20 @@ describe('LoginPage', () => {
       })
     })
 
+    it('says that the sign-in is over when the browser brings back a form that was finished elsewhere', async () => {
+      server.use(
+        http.get('http://localhost:8080/api/v1/login-flows/:flow', () => HttpResponse.json({ detail: 'over', code: 'flow_expired' }, { status: 410 }))
+      )
+      // Shown, but not brought back: the first time a page loads.
+      act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })))
+      expect(screen.getByLabelText('비밀번호')).toBeInTheDocument()
+
+      act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+      expect(await screen.findByRole('heading', { name: '이 로그인은 끝났습니다' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('비밀번호')).not.toBeInTheDocument()
+      expect(screen.queryByText('오류가 발생했습니다')).not.toBeInTheDocument()
+    })
+
     it('locks the form once the sign-in succeeded, so the flow is not submitted twice while the browser leaves', async () => {
       let submits = 0
       server.use(
@@ -539,7 +554,7 @@ describe('LoginPage', () => {
       )
 
       delete (window as any).location
-      window.location = { ...window.location, href: '' }
+      window.location = locationStandIn()
 
       await user.type(screen.getByLabelText('이메일'), 'test@example.com')
       await user.type(screen.getByLabelText('비밀번호'), 'password123')

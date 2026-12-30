@@ -1,3 +1,4 @@
+import { locationStandIn } from '../test/location'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -59,7 +60,7 @@ describe('MFAVerifyPage', () => {
       })
     )
     delete (window as any).location
-    window.location = { ...window.location, href: '' }
+    window.location = locationStandIn()
 
     render(<MFAVerifyPage />)
     await user.type(screen.getByPlaceholderText('000000'), '123456')

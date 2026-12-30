@@ -39,7 +39,8 @@ const MFAVerifyPage: React.FC = () => {
         leaving = true
         followRedirect(data.redirect_to)
       } else if (next) {
-        navigate(next)
+        // The code is used: there is nothing to come back to.
+        navigate(next, { replace: true })
       } else if (data.detail) {
         throw new Error(problemMessage(data, t('auth:mfa.failed')))
       } else {

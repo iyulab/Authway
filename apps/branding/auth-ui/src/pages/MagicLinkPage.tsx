@@ -172,7 +172,8 @@ const MagicLinkPage: React.FC<{ signUp?: boolean }> = ({ signUp = false }) => {
       }
       const next = nextScreen(data, flow)
       if (next) {
-        navigate(next)
+        // The link or its code is used: there is nothing to come back to.
+        navigate(next, { replace: true })
         return
       }
       setError(problemMessage(data, failed))

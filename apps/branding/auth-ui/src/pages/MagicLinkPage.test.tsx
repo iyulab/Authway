@@ -1,3 +1,4 @@
+import { locationStandIn } from '../test/location'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -111,7 +112,7 @@ describe('MagicLinkPage', () => {
       })
     )
     delete (window as any).location
-    window.location = { ...window.location, href: '' }
+    window.location = locationStandIn()
 
     render(<MagicLinkPage />)
 
@@ -136,13 +137,13 @@ describe('MagicLinkPage', () => {
       )
     )
     delete (window as any).location
-    window.location = { ...window.location, href: '' }
+    window.location = locationStandIn()
 
     render(<MagicLinkPage />)
     await screen.findByText('user@example.com')
     await user.click(screen.getByRole('button', { name: /continue|계속/i }))
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/mfa/verify?flow=flow-1%3D&mfa_challenge=chal-1'))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/mfa/verify?flow=flow-1%3D&mfa_challenge=chal-1', { replace: true }))
     expect(window.location.href).toBe('')
   })
 
@@ -163,7 +164,7 @@ describe('MagicLinkPage', () => {
       })
     )
     delete (window as any).location
-    window.location = { ...window.location, href: '' }
+    window.location = locationStandIn()
 
     render(<MagicLinkPage />)
     await user.type(screen.getByRole('textbox'), 'user@example.com')
