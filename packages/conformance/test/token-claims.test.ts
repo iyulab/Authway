@@ -93,6 +93,20 @@ describe('token claims', () => {
     expect(claims.acr ?? '').toBe('')
   })
 
+  // What a client checks before it takes the token for the answer to its
+  // request (OpenID Connect Core §3.1.3.7), the issuer letter for letter.
+  it('issues an ID token that answers the request it was asked for with', async () => {
+    const nonce = randomToken()
+    const signedIn = await provider.signInWithoutAsking(client, user, { nonce })
+    if (!('outcome' in signedIn) || signedIn.outcome.kind !== 'code') throw new Error(`Signing in failed: ${JSON.stringify(signedIn)}`)
+    const claims = claimsOf(signedIn.outcome.tokens.id_token ?? '')
+    expect(claims.iss).toBe((await provider.discovery()).issuer)
+    expect([claims.aud].flat()).toEqual([client.clientId])
+    expect(claims.azp ?? client.clientId).toBe(client.clientId)
+    expect(claims.nonce).toBe(nonce)
+    expect(claims.exp).toBeGreaterThan(Date.now() / 1000)
+  })
+
   it('keeps how the session was authenticated when the session is reused', async () => {
     // A second authorization in the same browser reuses the session: no
     // password is asked for, and the tokens still say the session was opened
