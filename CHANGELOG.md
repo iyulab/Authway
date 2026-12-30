@@ -1,91 +1,16 @@
 ## [Unreleased]
 
-### Changed
+## [0.21.0] - 2026-12-31
 
-- **A sign-out in a browser ends what was given in that browser, not on every
-  device** — signing out of any web application ended the tokens of all the
-  person's devices, so command-line tools and desktop apps elsewhere lost their
-  sign-in without a word. A sign-out through the logout endpoint now ends what was
-  given in that browser, on every web application and however often the person
-  signed in there. Other devices go on, and so does an application installed on
-  the device that signed in with the browser (a public client whose every redirect
-  URI is a loopback address, `localhost` or a scheme of its own), unless it is the
-  one that signs out. `POST /api/v1/logout` still ends everything: **if your
-  application's sign-out is meant to do that, call it**.
-  - The `user.logout` audit entry says how far a sign-out went (`scope`: `session`
-    or `everywhere`) and which application asked (`client_id`).
-  - Browsers get a cookie that tells one from another (`authway_browser_id`) and
-    says nothing about who uses it.
-  - Upgrading: what was given before the upgrade in an earlier session of the same
-    browser is not known to belong to it, and goes on until `POST /api/v1/logout`.
-    In Authway.NET that holds for everything given before the person signs in again;
-    until they do, their sign-out ends everything, as it did.
-  - Migration 083 adds the table `session_grants`, which the token hook fills: a
-    deployment without one (`AUTHWAY_HYDRA_TOKEN_HOOK_KEY`) ends only the consents
-    people were asked for.
-
-### Security
-
-- **`@authway/client`: a sign-in checks the ID token it brings** — the client sent
-  a `nonce` and never compared it, and took an ID token whatever issuer, client or
-  expiry it named. It checks all of them now, before any token is kept: one that
-  does not agree is refused with a `TokenError` of the code `invalid_id_token`.
-  When a renewal brings the ID token of another user, issuer or client, the tokens
-  are forgotten and `LoginRequiredError` is thrown; before, the page went on as
-  that other user.
-  - A device whose clock is ahead by more than an ID token's lifetime can no longer
-    sign in. `leeway` (60 seconds) says how far apart the clocks may be, and `0` is
-    now taken as it is written.
-  - `state` and `nonce` are the client's own: a login call that names them in its
-    options no longer replaces them.
-  - A renewal whose answer carries no ID token keeps the one there was, instead of
-    failing.
-- **`@authway/client`: a popup login takes only its own answer** — it took a
-  message from any origin that contained `localhost` or `127.0.0.1`, such as
-  `https://localhost.attacker.example`, and an error without comparing the `state`:
-  another site could end a login on its way and choose the words shown for it. It
-  takes an answer from the application's own origin only, and an error as much as
-  a code has to carry the login's `state`; anything else is left alone and the
-  login goes on waiting.
-- **`@authway/client`: signing out is not undone by a renewal on its way** — an
-  answer that arrived after the sign-out put the tokens back. With
-  `cacheLocation: 'localstorage'` that holds for a sign-out in another tab too. A
-  sign-in that brings no refresh token no longer keeps the one of the sign-in
-  before it.
-- **Changing a password ended only some of the other devices** — with it, turning
-  on a second factor and every other act that signs out the other sessions. A
-  device that had signed in without being asked for consent, its answer being
-  remembered, kept its access and refresh tokens, and an application registered
-  for back-channel logout was not told of its session. All of them end now. What
-  was given before the upgrade is no longer refreshed once its session has ended.
-  Authway.NET was not affected.
-
-### Removed
-
-- **`@authway/client`: the options `useDPoP` and `maxAge`** — neither did what it
-  said. `useDPoP` sent a proof that the authorization server does not bind tokens
-  to, and took the ordinary bearer token that came back without a word: **tokens
-  of an application that set it were never bound to a key**. `maxAge` was read by
-  nothing. Leave both out of the configuration; what the application does stays
-  the same.
-- **`@authway/client`: the clean-up of what versions before 0.5.0 left** — those
-  kept tokens in `localStorage` under keys that named no client. An application
-  that ran one within the lifetime of its refresh tokens (30 days unless set
-  otherwise) moves to 0.6.1 first, which removes them.
-- **`@authway/client`: handing a popup's answer over through `localStorage`** — it
-  was meant for a popup cut off from the page that opened it, and never ran there.
-  Where that happens, sign in with a redirect.
-- **The console's shared password** — whoever knew it administered every tenant,
-  and no record said who that was. People sign in to the console with an account
-  of their own; `POST /admin/login`, `/admin/logout`, `/admin/validate`,
-  `/admin/info` and the setting `AUTHWAY_ADMIN_PASSWORD` are gone, and the actor
-  type `admin_session` and the actions `admin.login_success` and `admin.logout`
-  appear in earlier records only. **Before upgrading** a
-  deployment that signs in with the password, set `AUTHWAY_APP_CONSOLE_URL`;
-  after it, invite the first operator with the admin key (below; on premises
-  `sh first-operator.sh you@example.com`). Take the setting out of your
-  configuration. Migration 082 drops the table `admin_sessions`: after it, an
-  image from before this version does not work with the database.
+> Minor. The people of a company are looked after on a page of their own, by
+> somebody of that company, in both editions: invitations, sign-up and its
+> approval, groups, lost second factors and changed addresses. Applications may
+> leave their roles to Authway. A tenant's own login domains are served without
+> an operator. An agent or a pipeline gets access that a person approves once.
+> The console has invited accounts only; its shared password is gone. The images
+> carry the licenses of what is in them. Migrations 069 to 083 — 082 drops the
+> table of the shared password's sessions. Breaking before 1.0: see «Changed»
+> and «Removed».
 
 ### Added
 
@@ -366,25 +291,29 @@
   and in the capabilities, `self_requested` on an invitation. The sign-in
   screens have to be of this version.
 
-### Security
-
-- **The audit log no longer holds sign-in flow ids** — completed sign-ins, consents
-  and accepted terms were recorded with the id of the flow they finished. The log
-  is kept for long and read by many; what identifies a sign-in in progress has no
-  place in it.
-
-- **Another site cannot show the sign-in, consent or console screens in a
-  frame** — the static hosts served them without saying so, and a page that lays
-  its own over a framed consent screen can have a person approve what they do
-  not see. Azure Static Web Apps, Cloudflare Pages, the container images, the
-  on-premises proxy and Authway.NET now answer `frame-ancestors 'none'`,
-  and `Referrer-Policy: same-origin`, so that the token in the address a mailed
-  link opens is told to no other site. A login screen you host yourself needs
-  the headers too. Silent sign-in in a hidden
-  frame (`prompt=none`) shows no screen and is not affected.
-
 ### Changed
 
+- **A sign-out in a browser ends what was given in that browser, not on every
+  device** — signing out of any web application ended the tokens of all the
+  person's devices, so command-line tools and desktop apps elsewhere lost their
+  sign-in without a word. A sign-out through the logout endpoint now ends what was
+  given in that browser, on every web application and however often the person
+  signed in there. Other devices go on, and so does an application installed on
+  the device that signed in with the browser (a public client whose every redirect
+  URI is a loopback address, `localhost` or a scheme of its own), unless it is the
+  one that signs out. `POST /api/v1/logout` still ends everything: **if your
+  application's sign-out is meant to do that, call it**.
+  - The `user.logout` audit entry says how far a sign-out went (`scope`: `session`
+    or `everywhere`) and which application asked (`client_id`).
+  - Browsers get a cookie that tells one from another (`authway_browser_id`) and
+    says nothing about who uses it.
+  - Upgrading: what was given before the upgrade in an earlier session of the same
+    browser is not known to belong to it, and goes on until `POST /api/v1/logout`.
+    In Authway.NET that holds for everything given before the person signs in again;
+    until they do, their sign-out ends everything, as it did.
+  - Migration 083 adds the table `session_grants`, which the token hook fills: a
+    deployment without one (`AUTHWAY_HYDRA_TOKEN_HOOK_KEY`) ends only the consents
+    people were asked for.
 - **A refreshed token says the groups of now** — `groups` kept what was so at the
   sign-in for as long as an application refreshed, so somebody taken out of a
   group stayed in it there until they signed in again. The groups are now read
@@ -430,6 +359,33 @@
   It now opens at that host while its proof holds, and is redeemed only while it
   does (`403 link_lapsed`). A login screen of your own copy at the host needs the
   `/magic-link` page, which the login UI has.
+
+### Removed
+
+- **`@authway/client`: the options `useDPoP` and `maxAge`** — neither did what it
+  said. `useDPoP` sent a proof that the authorization server does not bind tokens
+  to, and took the ordinary bearer token that came back without a word: **tokens
+  of an application that set it were never bound to a key**. `maxAge` was read by
+  nothing. Leave both out of the configuration; what the application does stays
+  the same.
+- **`@authway/client`: the clean-up of what versions before 0.5.0 left** — those
+  kept tokens in `localStorage` under keys that named no client. An application
+  that ran one within the lifetime of its refresh tokens (30 days unless set
+  otherwise) moves to 0.6.1 first, which removes them.
+- **`@authway/client`: handing a popup's answer over through `localStorage`** — it
+  was meant for a popup cut off from the page that opened it, and never ran there.
+  Where that happens, sign in with a redirect.
+- **The console's shared password** — whoever knew it administered every tenant,
+  and no record said who that was. People sign in to the console with an account
+  of their own; `POST /admin/login`, `/admin/logout`, `/admin/validate`,
+  `/admin/info` and the setting `AUTHWAY_ADMIN_PASSWORD` are gone, and the actor
+  type `admin_session` and the actions `admin.login_success` and `admin.logout`
+  appear in earlier records only. **Before upgrading** a
+  deployment that signs in with the password, set `AUTHWAY_APP_CONSOLE_URL`;
+  after it, invite the first operator with the admin key (below; on premises
+  `sh first-operator.sh you@example.com`). Take the setting out of your
+  configuration. Migration 082 drops the table `admin_sessions`: after it, an
+  image from before this version does not work with the database.
 
 ### Fixed
 
@@ -604,6 +560,56 @@
   cause in the log; `401` is left for a token that is not active.
 - The invitation form's labels name their inputs, so assistive technology
   reads them.
+
+### Security
+
+- **`@authway/client`: a sign-in checks the ID token it brings** — the client sent
+  a `nonce` and never compared it, and took an ID token whatever issuer, client or
+  expiry it named. It checks all of them now, before any token is kept: one that
+  does not agree is refused with a `TokenError` of the code `invalid_id_token`.
+  When a renewal brings the ID token of another user, issuer or client, the tokens
+  are forgotten and `LoginRequiredError` is thrown; before, the page went on as
+  that other user.
+  - A device whose clock is ahead by more than an ID token's lifetime can no longer
+    sign in. `leeway` (60 seconds) says how far apart the clocks may be, and `0` is
+    now taken as it is written.
+  - `state` and `nonce` are the client's own: a login call that names them in its
+    options no longer replaces them.
+  - A renewal whose answer carries no ID token keeps the one there was, instead of
+    failing.
+- **`@authway/client`: a popup login takes only its own answer** — it took a
+  message from any origin that contained `localhost` or `127.0.0.1`, such as
+  `https://localhost.attacker.example`, and an error without comparing the `state`:
+  another site could end a login on its way and choose the words shown for it. It
+  takes an answer from the application's own origin only, and an error as much as
+  a code has to carry the login's `state`; anything else is left alone and the
+  login goes on waiting.
+- **`@authway/client`: signing out is not undone by a renewal on its way** — an
+  answer that arrived after the sign-out put the tokens back. With
+  `cacheLocation: 'localstorage'` that holds for a sign-out in another tab too. A
+  sign-in that brings no refresh token no longer keeps the one of the sign-in
+  before it.
+- **Changing a password ended only some of the other devices** — with it, turning
+  on a second factor and every other act that signs out the other sessions. A
+  device that had signed in without being asked for consent, its answer being
+  remembered, kept its access and refresh tokens, and an application registered
+  for back-channel logout was not told of its session. All of them end now. What
+  was given before the upgrade is no longer refreshed once its session has ended.
+  Authway.NET was not affected.
+- **The audit log no longer holds sign-in flow ids** — completed sign-ins, consents
+  and accepted terms were recorded with the id of the flow they finished. The log
+  is kept for long and read by many; what identifies a sign-in in progress has no
+  place in it.
+
+- **Another site cannot show the sign-in, consent or console screens in a
+  frame** — the static hosts served them without saying so, and a page that lays
+  its own over a framed consent screen can have a person approve what they do
+  not see. Azure Static Web Apps, Cloudflare Pages, the container images, the
+  on-premises proxy and Authway.NET now answer `frame-ancestors 'none'`,
+  and `Referrer-Policy: same-origin`, so that the token in the address a mailed
+  link opens is told to no other site. A login screen you host yourself needs
+  the headers too. Silent sign-in in a hidden
+  frame (`prompt=none`) shows no screen and is not affected.
 
 ## [0.20.0] - 2026-12-16
 
