@@ -47,6 +47,10 @@ var ErrFlowNotFound = errors.New("login or consent flow not found")
 // with the id asked for.
 var ErrClientNotFound = errors.New("client not found")
 
+// ErrClientExists is returned when a client is to be created under an id the
+// authorization server already holds one under.
+var ErrClientExists = errors.New("client already exists")
+
 // ErrFlowExpired is returned when Hydra knows the challenge but it can no
 // longer be acted on — it was already accepted or rejected, or it timed out.
 var ErrFlowExpired = errors.New("login or consent flow expired or already handled")
@@ -273,6 +277,9 @@ func (c *Client) CreateOAuth2Client(client *OAuth2Client) (*OAuth2Client, error)
 		body, _ := io.ReadAll(resp.Body)
 		if resp.StatusCode == http.StatusBadRequest {
 			return nil, clientRefused(body)
+		}
+		if resp.StatusCode == http.StatusConflict {
+			return nil, ErrClientExists
 		}
 		return nil, fmt.Errorf("failed to create client: %s", string(body))
 	}

@@ -38,6 +38,10 @@ func (h *capturingHydra) client(t *testing.T) *hydra.Client {
 			_, _ = w.Write(body)
 			return
 		}
+		if r.Method == http.MethodGet { // holds nothing: every client_id is free
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{}`))
 	}))

@@ -355,6 +355,14 @@
 
 ### Fixed
 
+- **Registering an application again after the authorization server did not answer**
+  — `POST /api/v1/clients` answered `500`, and when the server had finished the
+  registration after all, the same `client_id` could not be registered any more.
+  It is now `503 temporarily_unavailable`, and the same request may be sent again;
+  what the first try left at the server is removed then, or by
+  `POST /api/v1/clients/sync-hydra`. A `client_id` that a machine-to-machine
+  client or a service credential has is refused with `409 client_id_taken`.
+
 - **A login domain served from elsewhere looked unfinished** — a host that shows the
   login screen without pointing at the deployment's own hosting stayed `pending`
   for ever, and the console asked for a `CNAME` record nobody needed. It is

@@ -84,6 +84,8 @@ type service struct {
 	// loginDomains says whether a host is registered to a tenant
 	// (LoginDomainsOf).
 	loginDomains func(tenantID uuid.UUID, host string) bool
+	// idLocks are the client_ids this process may hold at once (holdClientID).
+	idLocks chan struct{}
 }
 
 // VouchedBy has the service ask vouches whether a client registered from
@@ -149,10 +151,56 @@ func newService(db *gorm.DB, logger *zap.Logger, hydraClient *hydra.Client) *ser
 		db:          db,
 		logger:      logger,
 		hydraClient: hydraClient,
+		idLocks:     make(chan struct{}, 4),
 	}
 }
 
-func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials, error) {
+// Create registers a client. A client_id the caller chose is held meanwhile:
+// what an earlier client left under it is removed first, and a second request,
+// or a reconciliation, that removed it later would remove this one's.
+func (s *service) Create(req *CreateClientRequest) (created *Client, credentials *ClientCredentials, err error) {
+	if req.ClientID == "" {
+		return s.create(req)
+	}
+	held, lockErr := s.holdClientID(req.ClientID, func() {
+		created, credentials, err = s.create(req)
+	})
+	if lockErr != nil {
+		return nil, nil, lockErr
+	}
+	if !held {
+		return nil, nil, &apierror.Refusal{
+			Status:  http.StatusServiceUnavailable,
+			Code:    "temporarily_unavailable",
+			Message: "This client_id is being registered or removed by another request",
+			Hint:    "Look whether the client is registered, or send the request again shortly.",
+		}
+	}
+	return created, credentials, err
+}
+
+// holdClientID runs do while no other request, on any instance, holds
+// clientID, and reports false without running it when one does. The lock is a
+// connection's for as long as do runs, and do needs connections of its own, so
+// a process holds only a few at once: the rest wait before they take one.
+func (s *service) holdClientID(clientID string, do func()) (held bool, err error) {
+	s.idLocks <- struct{}{}
+	defer func() { <-s.idLocks }()
+	tx := s.db.Begin()
+	if tx.Error != nil {
+		return false, fmt.Errorf("failed to hold the client_id: %w", tx.Error)
+	}
+	defer tx.Rollback() // ends the lock; the transaction writes nothing
+	if err := tx.Raw(`SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0))`, "client_id:"+clientID).Scan(&held).Error; err != nil {
+		return false, fmt.Errorf("failed to hold the client_id: %w", err)
+	}
+	if held {
+		do()
+	}
+	return held, nil
+}
+
+func (s *service) create(req *CreateClientRequest) (*Client, *ClientCredentials, error) {
 	// Reject internally inconsistent client configurations up-front
 	// (e.g. the ASP.NET-on-PKCE foot-gun — see validation.go).
 	if cerr := validateClientConfig(req.Public, req.ClientSecret, req.GrantTypes, req.RedirectURIs, req.AllowedOrigins, req.FromMetadataDocument); cerr != nil {
@@ -281,27 +329,10 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 
 	// A client_id the caller chose may be in use. One that is registered is
 	// refused: answering with it would hand back credentials it does not have
-	// and ignore what the request says. One that was deleted is gone from the
-	// authorization server, and its row stays only because deletion is soft —
-	// it is removed so the new client is registered from the request, whole.
+	// and ignore what the request says.
 	if req.ClientID != "" {
-		var existing Client
-		err := s.db.Unscoped().Where("client_id = ?", clientID).First(&existing).Error
-		switch {
-		case err == nil && !existing.DeletedAt.Valid:
-			return nil, nil, &apierror.Refusal{
-				Status:  http.StatusConflict,
-				Code:    "client_id_taken",
-				Field:   "client_id",
-				Message: "a client with this client_id is already registered",
-				Hint:    "Choose another client_id, or omit it and let Authway generate one.",
-			}
-		case err == nil:
-			if err := s.db.Unscoped().Delete(&existing).Error; err != nil {
-				return nil, nil, fmt.Errorf("failed to remove the deleted client: %w", err)
-			}
-		case !errors.Is(err, gorm.ErrRecordNotFound):
-			return nil, nil, fmt.Errorf("failed to check existing client: %w", err)
+		if err := s.freeClientID(clientID); err != nil {
+			return nil, nil, err
 		}
 	}
 
@@ -427,25 +458,7 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 
 	_, err = s.hydraClient.CreateOAuth2Client(hydraClient)
 	if err != nil {
-		// Check if error is due to client already existing in Hydra
-		if strings.Contains(err.Error(), "already exists") || strings.Contains(err.Error(), "409") || strings.Contains(err.Error(), "Conflict") {
-			s.logger.Info("Client already exists in Hydra, skipping registration",
-				zap.String("client_id", clientID))
-			// Don't fail, client exists in both systems now
-		} else {
-			// Real Hydra error - rollback database creation
-			s.db.Delete(client)
-			s.logger.Error("Failed to register client in Hydra, rolled back database",
-				zap.Error(err),
-				zap.String("client_id", clientID),
-				zap.String("tenant_id", tenantID.String()))
-			// What the registration says was refused: the caller's to fix.
-			var refused *hydra.ClientRefusedError
-			if errors.As(err, &refused) {
-				return nil, nil, refusedByAuthorizationServer(refused)
-			}
-			return nil, nil, fmt.Errorf("failed to register client in Hydra: %w", err)
-		}
+		return nil, nil, s.notRegistered(client, err)
 	}
 
 	credentials := &ClientCredentials{
@@ -460,6 +473,114 @@ func (s *service) Create(req *CreateClientRequest) (*Client, *ClientCredentials,
 		zap.String("tenant_id", tenantID.String()))
 
 	return client, credentials, nil
+}
+
+// clientIDTaken refuses a client_id that another registration has.
+func clientIDTaken() *apierror.Refusal {
+	return &apierror.Refusal{
+		Status:  http.StatusConflict,
+		Code:    "client_id_taken",
+		Field:   "client_id",
+		Message: "a client with this client_id is already registered",
+		Hint:    "Choose another client_id, or omit it and let Authway generate one.",
+	}
+}
+
+// registrationUnknown answers a registration the authorization server did not
+// answer.
+func registrationUnknown() *apierror.Refusal {
+	return &apierror.Refusal{
+		Status:  http.StatusServiceUnavailable,
+		Code:    "temporarily_unavailable",
+		Message: "The authorization server did not answer; the client is not registered",
+		Hint:    "Send the same request again shortly.",
+	}
+}
+
+// freeClientID makes sure a client_id the caller chose names nothing, here or
+// at the authorization server, and clears what a client deleted under it left
+// behind. The server keeps the credentials of every kind under one set of ids:
+// a client registered under the id of a tenant's machine-to-machine client or
+// service credential would write over it.
+func (s *service) freeClientID(clientID string) error {
+	var credential bool
+	if err := s.db.Raw(`SELECT EXISTS (SELECT 1 FROM service_clients WHERE hydra_client_id = ?)
+		OR EXISTS (SELECT 1 FROM m2m_clients WHERE hydra_client_id = ?)`, clientID, clientID).Scan(&credential).Error; err != nil {
+		return fmt.Errorf("failed to check the credentials under the client_id: %w", err)
+	}
+	if credential {
+		return clientIDTaken()
+	}
+
+	var deleted *Client
+	var existing Client
+	err := s.db.Unscoped().Select("id", "deleted_at", "engine_removal_pending").Where("client_id = ?", clientID).First(&existing).Error
+	switch {
+	case err == nil && !existing.DeletedAt.Valid:
+		return clientIDTaken()
+	case err == nil:
+		deleted = &existing
+	case !errors.Is(err, gorm.ErrRecordNotFound):
+		return fmt.Errorf("failed to check existing client: %w", err)
+	}
+
+	// What the server may still hold of the deleted client goes first: its
+	// secret and addresses are not the new client's.
+	if deleted != nil && deleted.EngineRemovalPending {
+		if err := s.hydraClient.DeleteOAuth2Client(clientID); err != nil && !errors.Is(err, hydra.ErrClientNotFound) {
+			s.logger.Error("Failed to remove a deleted client from Hydra before its client_id is used again",
+				zap.String("client_id", clientID), zap.Error(err))
+			return registrationUnknown()
+		}
+	}
+	// Anything else under the id is not known here, and is not this client's.
+	switch _, err := s.hydraClient.GetOAuth2Client(clientID); {
+	case err == nil:
+		s.logger.Warn("Refused a client_id that Hydra holds a client under and Authway does not",
+			zap.String("client_id", clientID))
+		return clientIDTaken()
+	case !errors.Is(err, hydra.ErrClientNotFound):
+		s.logger.Error("Failed to ask Hydra whether a client_id is free",
+			zap.String("client_id", clientID), zap.Error(err))
+		return registrationUnknown()
+	}
+
+	// The deleted row stays only because deletion is soft; removed, the new
+	// client is registered from the request, whole.
+	if deleted != nil {
+		if err := s.db.Unscoped().Delete(deleted).Error; err != nil {
+			return fmt.Errorf("failed to remove the deleted client: %w", err)
+		}
+	}
+	return nil
+}
+
+// notRegistered takes back the row of a client the authorization server did
+// not confirm, and returns what the caller is told. A server that refused the
+// client does not hold it. One that failed or did not answer in time may, so
+// the row is marked for removal there: reconciling removes it, and so does
+// registering the same client_id again.
+func (s *service) notRegistered(client *Client, cause error) error {
+	var refused *hydra.ClientRefusedError
+	answered := errors.As(cause, &refused) || errors.Is(cause, hydra.ErrClientExists)
+	s.logger.Error("Failed to register client in Hydra, rolled back database",
+		zap.Error(cause),
+		zap.Bool("removal_pending", !answered),
+		zap.String("client_id", client.ClientID),
+		zap.String("tenant_id", client.TenantID.String()))
+	// One statement, so that no row is left deleted without its mark.
+	if err := s.db.Model(&Client{}).Where("id = ?", client.ID).
+		Updates(map[string]any{"deleted_at": time.Now(), "engine_removal_pending": !answered}).Error; err != nil {
+		return fmt.Errorf("failed to roll back a client that was not registered (%v): %w", cause, err)
+	}
+	switch {
+	case refused != nil:
+		return refusedByAuthorizationServer(refused)
+	case answered:
+		return clientIDTaken()
+	default:
+		return registrationUnknown()
+	}
 }
 
 func (s *service) GetByID(id uuid.UUID) (*Client, error) {
@@ -1268,6 +1389,29 @@ func derefStrategy(strategy *string) string {
 	return *strategy
 }
 
+// removeLeftover removes what the authorization server still holds of a deleted
+// client and clears its mark, and reports whether there was something. The
+// caller holds the client_id; the mark is read again under it, since the id may
+// have been registered anew after the deleted clients were listed.
+func (s *service) removeLeftover(c *Client) (bool, error) {
+	var pending int64
+	if err := s.db.Unscoped().Model(&Client{}).
+		Where("id = ? AND deleted_at IS NOT NULL AND engine_removal_pending", c.ID).Count(&pending).Error; err != nil {
+		return false, fmt.Errorf("failed to read the removal mark: %w", err)
+	}
+	if pending == 0 {
+		return false, nil
+	}
+	err := s.hydraClient.DeleteOAuth2Client(c.ClientID)
+	if err != nil && !errors.Is(err, hydra.ErrClientNotFound) {
+		return false, err
+	}
+	if uerr := s.db.Unscoped().Model(&Client{}).Where("id = ?", c.ID).Update("engine_removal_pending", false).Error; uerr != nil {
+		return false, fmt.Errorf("failed to clear the removal mark: %w", uerr)
+	}
+	return err == nil, nil
+}
+
 // SyncAllClientsToHydra writes every client's registration to the
 // authorization server again, and counts the clients it wrote and those it
 // could not.
@@ -1305,21 +1449,22 @@ func (s *service) SyncAllClientsToHydra() (int, int, error) {
 		return synced, failed, err
 	}
 	for _, c := range deleted {
-		err := s.hydraClient.DeleteOAuth2Client(c.ClientID)
+		var removed bool
+		var rerr error
+		held, err := s.holdClientID(c.ClientID, func() { removed, rerr = s.removeLeftover(c) })
 		switch {
-		case errors.Is(err, hydra.ErrClientNotFound):
 		case err != nil:
+			return synced, failed, err
+		case !held:
+			// Being registered again, which removes what was left itself.
+		case rerr != nil:
 			s.logger.Error("Failed to remove a deleted client from Hydra",
-				zap.String("client_id", c.ClientID), zap.Error(err))
+				zap.String("client_id", c.ClientID), zap.Error(rerr))
 			failed++
-			continue
-		default:
+		case removed:
 			s.logger.Info("Removed a deleted client that Hydra still held",
 				zap.String("client_id", c.ClientID))
 			synced++
-		}
-		if err := s.db.Unscoped().Model(&Client{}).Where("id = ?", c.ID).Update("engine_removal_pending", false).Error; err != nil {
-			return synced, failed, fmt.Errorf("failed to clear the removal mark of %s: %w", c.ClientID, err)
 		}
 	}
 

@@ -4401,7 +4401,14 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: The client_id is already registered (code client_id_taken)
+          description: The client_id is already registered, as a client or as another kind of credential (code client_id_taken)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: >-
+            The client could not be registered just now (code temporarily_unavailable).
+            Nothing is registered; the same request may be sent again.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Error' }

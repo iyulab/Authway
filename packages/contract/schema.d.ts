@@ -10903,8 +10903,17 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
-            /** @description The client_id is already registered (code client_id_taken) */
+            /** @description The client_id is already registered, as a client or as another kind of credential (code client_id_taken) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The client could not be registered just now (code temporarily_unavailable). Nothing is registered; the same request may be sent again. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
