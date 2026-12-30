@@ -81,11 +81,13 @@ The database, cache, authorization server and base images are their publishers'.
 
 ## Upgrade and back up
 
-- **Upgrade**: load (or pull) the new images and `docker compose up -d`.
-  Migrations run on start and only move forward — back up first. An
-  installation whose console was signed in to with `AUTHWAY_ADMIN_PASSWORD`
-  takes the new `docker-compose.yml` and `first-operator.sh` too, and invites
-  its first operator; the password is no longer read.
+- **Upgrade**: back up, put the new bundle's files over the old ones — your
+  `.env` and `certs` are not among them and stay — load (or pull) the new images
+  and `docker compose up -d`. Migrations run on start and only move forward.
+  Images alone are not enough: `hydra.shared.env` says which claims tokens may
+  carry, and `docker-compose.yml` what the services are told. An installation
+  whose console was signed in to with `AUTHWAY_ADMIN_PASSWORD` then invites its
+  first operator (`first-operator.sh`); the password is no longer read.
 - **Back up** the database and `.env` together — stored second factors and
   provider credentials are encrypted with keys in `.env`:
   `docker compose exec postgres pg_dump -U authway authway > authway.sql`
