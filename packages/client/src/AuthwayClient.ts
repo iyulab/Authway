@@ -14,6 +14,7 @@ import {
   PKCEChallenge,
   ConfigurationError,
   AuthenticationError,
+  ApiError,
   LoginRequiredError,
   MissingRefreshTokenError,
   PopupTimeoutError,
@@ -55,6 +56,11 @@ function withRefreshScope(scope: string, useRefreshTokens: boolean): string {
 // with a code (OpenID Connect Core §3.1.2.6): nobody is signed in, or the
 // user would have to be asked something first.
 const NOT_SIGNED_IN = new Set(['login_required', 'consent_required', 'interaction_required', 'account_selection_required'])
+
+// What the token endpoint answers a renewal when the sign-in it belongs to is
+// over: the refresh token is spent, expired or revoked (RFC 6749 §5.2), or the
+// provider no longer lets this user in.
+const SIGN_IN_ENDED = new Set(['invalid_grant', 'access_denied'])
 
 /**
  * Main Authway authentication client
@@ -248,6 +254,8 @@ export class AuthwayClient {
     // Clean up sessionStorage
     this.sessionStorage.remove('pkce')
     this.sessionStorage.remove('redirectUri')
+    // The address may keep the answer: a reload is not a popup's page either.
+    this.sessionStorage.set('answered', pkce.state)
 
     // Save tokens
     this.saveTokens(result)
@@ -270,12 +278,6 @@ export class AuthwayClient {
 
     // Build authorization URL
     const authUrl = await this.buildAuthorizationUrl(pkce, options)
-
-    // The page the popup comes back to is where the answer comes from.
-    const answerOrigin = new URL(
-      options.redirectUri || this.config.redirectUri || window.location.origin,
-      window.location.href
-    ).origin
 
     // Open popup window
     const popup = window.open(
@@ -352,36 +354,17 @@ export class AuthwayClient {
         }
       }
 
-      // Message handler for postMessage communication (COOP-safe)
+      // Message handler for postMessage communication
       const messageHandler = (event: MessageEvent) => {
-        if (event.origin === answerOrigin && isOurs(event.data)) void settle(event.data)
+        // The page the popup comes back to posts to its own origin only, so
+        // an answer that gets here is from this one.
+        if (event.origin === window.location.origin && isOurs(event.data)) void settle(event.data)
       }
 
       // Listen for postMessage from popup
       window.addEventListener('message', messageHandler)
 
-      // Fallback: Check if popup is closed or localStorage fallback result
       const intervalId = window.setInterval(() => {
-        // Check localStorage fallback (for COOP-blocked scenarios)
-        try {
-          const fallbackResult = localStorage.getItem('authway_popup_result')
-          if (fallbackResult) {
-            const data = JSON.parse(fallbackResult)
-            const ours = isOurs(data)
-            // Another tab's login may be waiting for its own; one that nobody
-            // took within 30 seconds is left over.
-            if (ours || !(Date.now() - data.timestamp < 30000)) {
-              localStorage.removeItem('authway_popup_result')
-            }
-            if (ours) {
-              void settle(data)
-              return
-            }
-          }
-        } catch {
-          // Ignore localStorage errors
-        }
-
         // Check if popup is closed
         try {
           if (popup.closed) {
@@ -497,7 +480,8 @@ export class AuthwayClient {
     const held = this.cache.refreshToken
     await locks.request(`authway-refresh:${this.config.clientId}`, async () => {
       // Another tab may have renewed, or signed out, while this one waited.
-      if (held && this.followOtherTab(held)) return
+      // What it left may have run out since.
+      if (held && this.followOtherTab(held) && this.cache.expiresAt! > Date.now()) return
       await this.requestRefresh()
     })
   }
@@ -506,13 +490,19 @@ export class AuthwayClient {
    * Whether another tab has replaced the tokens this page holds, which it then
    * takes.
    *
-   * @throws LoginRequiredError when the other tab signed out
+   * @throws LoginRequiredError when the other tab signed out, or somebody else in
    */
   private followOtherTab(held: string): boolean {
     if (!this.shared || this.storage.get('refreshToken') === held) return false
     if (!this.storage.get('accessToken')) {
       this.dropTokens()
       throw new LoginRequiredError('Signed out in another tab')
+    }
+    const stored = this.storage.get('idToken')
+    if (stored && decodeToken(stored).sub !== this.cache.user?.sub) {
+      // Theirs stay where they are; this page goes on as nobody.
+      this.forgetTokens()
+      throw new LoginRequiredError('Another user signed in in another tab')
     }
     this.loadFromStorage()
     if (this.cache.expiresAt) this.scheduleTokenRefresh((this.cache.expiresAt - Date.now()) / 1000)
@@ -528,15 +518,25 @@ export class AuthwayClient {
     const previous = this.cache.idToken
     const { issuer, tokenEndpoint: url } = await this.endpoints()
 
+    let refused: ApiError | undefined
     const response = await postForm<any>(url, {
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
       client_id: this.config.clientId
+    }).catch((error) => {
+      if (!(error instanceof ApiError) || !SIGN_IN_ENDED.has(error.response?.error)) throw error
+      refused = error
     })
 
-    // Signed out, or in again, while the answer was on its way: it renews
+    // Signed out, or in again, while the answer was on its way: it is about
     // tokens this page no longer has.
     if (this.cache.refreshToken !== refreshToken || this.followOtherTab(refreshToken)) return
+
+    if (refused) {
+      // Asking again with the same refresh token gets the same answer.
+      this.dropTokens()
+      throw new LoginRequiredError(refused.message)
+    }
 
     // An answer without an ID token leaves the user as they were.
     const idToken: string = response.id_token ?? previous
@@ -846,6 +846,12 @@ export class AuthwayClient {
 
   /** Forgets the tokens, and the renewal that was scheduled for them. */
   private dropTokens(): void {
+    this.forgetTokens()
+    this.storage.clear()
+  }
+
+  /** The same for this page only: what is stored stays. */
+  private forgetTokens(): void {
     if (this.tokenRefreshTimer) {
       clearTimeout(this.tokenRefreshTimer)
       this.tokenRefreshTimer = undefined
@@ -855,8 +861,6 @@ export class AuthwayClient {
     this.cache.refreshToken = null
     this.cache.user = null
     this.cache.expiresAt = null
-
-    this.storage.clear()
   }
 
   private loadFromStorage(): void {

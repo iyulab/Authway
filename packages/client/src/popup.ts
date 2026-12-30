@@ -1,10 +1,12 @@
 import { createSessionStorage } from './utils'
 import type { PKCEChallenge } from './types'
 
-/** Whether an answer to a request this very window left for is at hand: a redirect, not a popup. */
+/** Whether an answer to a request this very window left for is at hand, or was: a redirect, not a popup. */
 function answersThisWindow(state: string | null): boolean {
-  const stored = createSessionStorage().get('pkce')
-  return !!stored && !!state && (JSON.parse(stored) as PKCEChallenge).state === state
+  if (!state) return false
+  const storage = createSessionStorage()
+  const stored = storage.get('pkce')
+  return storage.get('answered') === state || (!!stored && (JSON.parse(stored) as PKCEChallenge).state === state)
 }
 
 /**
@@ -21,13 +23,7 @@ export function isPopupCallback(): boolean {
   const hasOAuthParams = (params.has('code') && params.has('state')) || params.has('error')
   if (!hasOAuthParams || answersThisWindow(params.get('state'))) return false
 
-  try {
-    return !!(window.opener && !window.opener.closed)
-  } catch {
-    // COOP policy may block access to window.opener - use alternative detection
-    return window.name === 'authway-login' ||
-           sessionStorage.getItem('authway_popup_context') === 'true'
-  }
+  return !!window.opener && !window.opener.closed
 }
 
 /**
@@ -65,22 +61,6 @@ export function handlePopupCallback(): boolean {
     return true
   } catch (e) {
     console.warn('⚠️ Authway: Failed to send postMessage to parent window:', e)
-
-    // Fallback: Store in localStorage for parent to pick up
-    try {
-      localStorage.setItem('authway_popup_result', JSON.stringify({
-        type: 'authway-callback',
-        code,
-        state,
-        error,
-        error_description: errorDescription,
-        timestamp: Date.now()
-      }))
-      window.close()
-      return true
-    } catch (storageError) {
-      console.error('⚠️ Authway: Fallback storage also failed:', storageError)
-    }
 
     return false
   }

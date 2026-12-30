@@ -141,15 +141,12 @@ await client.loginWithPopup()
 
 1. **Popup Window**: Opens OAuth provider (e.g., Google)
 2. **SessionStorage Persistence**: Saves OAuth state before navigation
-3. **COOP Handling**: Uses `window.opener.postMessage()` for cross-origin communication
-4. **Storage Fallback**: If `window.opener` cannot be reached (COOP blocking), the popup leaves its answer in `localStorage` and the opening page, which is polling for it, picks it up
-5. **Token Exchange**: Completes OAuth flow and retrieves tokens
+3. **Answer**: The page at the redirect URI, which is on the application's own origin, hands the answer to the page that opened it (`postMessage`) and closes
+4. **Token Exchange**: Completes OAuth flow and retrieves tokens
 
 **Technical Flow**:
 ```
 App → Popup (Google OAuth) → Consent → Redirect → postMessage → App (authenticated)
-                                              ↓ (if COOP blocks)
-                                        localStorage → App (polling)
 ```
 
 ### Configuration
@@ -177,7 +174,8 @@ Access-Control-Allow-Credentials: true
 - Don't call `loginWithPopup()` on page load
 
 **Issue: COOP blocking `window.opener`**
-- Solution: Handled automatically — the popup hands its answer over through `localStorage` instead
+- A page on the way that sends `Cross-Origin-Opener-Policy: same-origin` cuts the popup off from the application, and the login ends as cancelled
+- Solution: Use `loginWithRedirect()`
 
 **Issue: Popup closes immediately**
 - Check redirect URI matches exactly

@@ -126,7 +126,7 @@ interface PopupLoginOptions {
 }
 ```
 
-The popup is 500 × 700; its size is not an option.
+The popup is 500 × 700; its size is not an option. The redirect URI has to be on the application's own origin: the page there hands the answer over to no other.
 
 **Example**:
 
@@ -429,16 +429,16 @@ function App() {
 
 ```typescript
 // getAccessToken() refreshes an expired token itself and throws when it cannot
-import { ApiError, LoginRequiredError } from '@authway/client'
+import { LoginRequiredError } from '@authway/client'
 
 let token: string
 try {
   token = await client.getAccessToken()
 } catch (err) {
-  // LoginRequiredError: no valid token and no refresh token, or the refresh
-  //   brought the tokens of another user (they are not kept)
-  // ApiError: the token endpoint refused the refresh (e.g. the refresh token expired)
-  if (!(err instanceof LoginRequiredError || err instanceof ApiError)) throw err
+  // LoginRequiredError: no valid token and nothing to renew it with — the user
+  //   signed out, or the provider no longer accepts the refresh token
+  // ApiError: the provider did not answer; the tokens are kept, try again later
+  if (!(err instanceof LoginRequiredError)) throw err
   token = await client.getAccessTokenWithPopup()  // sign in again
 }
 ```

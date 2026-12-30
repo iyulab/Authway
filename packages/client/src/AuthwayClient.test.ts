@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthwayClient } from './AuthwayClient'
-import { AuthenticationError, LoginRequiredError, TokenError } from './types/errors'
+import { ApiError, AuthenticationError, LoginRequiredError, TokenError } from './types/errors'
 import type { AuthwayConfig } from './types'
 
 const API = 'https://api.example.com'
@@ -59,10 +59,13 @@ let alter: ((claims: Record<string, unknown>) => Record<string, unknown> | null)
 let tokenRequests: URLSearchParams[]
 /** When set, the token endpoint answers with a new (rotated) refresh token and this lifetime. */
 let rotating: { expiresIn: number; issued: number; answerAfterMs?: number } | null
+/** When set, the token endpoint refuses with this. */
+let refusal: { status: number; error: string } | null
 
 beforeEach(() => {
   tokenRequests = []
   rotating = null
+  refusal = null
   lastNonce = null
   alter = null
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -80,6 +83,7 @@ beforeEach(() => {
     if (url === `${ISSUER}/oauth2/token`) {
       const request = new URLSearchParams(String(init?.body))
       tokenRequests.push(request)
+      if (refusal) return new Response(JSON.stringify({ error: refusal.error }), { status: refusal.status })
       const nonce = request.get('grant_type') === 'authorization_code' ? { nonce: lastNonce } : {}
       const claims = idClaims({ aud: [request.get('client_id')], ...nonce })
       const altered = alter ? alter(claims) : claims
@@ -481,15 +485,6 @@ describe('loginWithPopup', () => {
     expect(popup.closed).toBe(true)
   })
 
-  it("takes it from the redirect URI's origin, and from no other", async () => {
-    const { login, outcome, post, state } = await waiting({ redirectUri: 'http://localhost:3000/callback' })
-    await post(APP, { code: 'the-code', state })
-    expect(outcome()).toBeUndefined()
-    await post('http://localhost:3000', { code: 'the-code', state })
-    await login
-    expect(outcome()).toHaveProperty('accessToken', 'access-token')
-  })
-
   it.each(['https://attacker.example', 'https://localhost.attacker.example', 'https://127.0.0.1.attacker.example', 'http://localhost:3000'])(
     'goes on waiting when %s says it failed',
     async (origin) => {
@@ -522,25 +517,6 @@ describe('loginWithPopup', () => {
     await login
     expect(outcome()).toBeInstanceOf(AuthenticationError)
     expect(outcome()).toMatchObject({ code: 'access_denied', message: 'no account' })
-  })
-
-  it("takes an answer left in localStorage when it is this login's, and leaves another login's there", async () => {
-    const { browser, login, outcome, state } = await waiting()
-    const leave = (data: Record<string, unknown>) =>
-      browser.localStorage.setItem('authway_popup_result', JSON.stringify({ type: 'authway-callback', timestamp: Date.now(), ...data }))
-
-    leave({ error: 'access_denied', state: 'another-tab' })
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(outcome()).toBeUndefined()
-    expect(browser.localStorage.getItem('authway_popup_result')).toContain('another-tab')
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(browser.localStorage.getItem('authway_popup_result')).toBeNull()
-
-    leave({ code: 'the-code', state })
-    await vi.advanceTimersByTimeAsync(1000)
-    await login
-    expect(outcome()).toHaveProperty('accessToken', 'access-token')
-    expect(browser.localStorage.getItem('authway_popup_result')).toBeNull()
   })
 
   it('refuses an ID token that does not answer it, and keeps nothing', async () => {
@@ -577,6 +553,9 @@ describe('the page a popup comes back to', () => {
     const { window, posted } = comesBack('')
     await (await load('memory')).loginWithRedirect()
     window.location.search = `?code=the-code&state=${window.location.sentTo!.searchParams.get('state')}`
+    expect(AuthwayClient.handlePopupCallback()).toBe(false)
+    // Nor when it is loaded again with the answer still in its address.
+    await (await load('memory')).handleRedirectCallback(`${APP}/callback${window.location.search}`)
     expect(AuthwayClient.handlePopupCallback()).toBe(false)
     expect(posted).toEqual([])
     expect(window.close).not.toHaveBeenCalled()
@@ -734,6 +713,56 @@ describe('renewing tokens', () => {
     expect(refreshes()).toHaveLength(afterMs ? 1 : 0)
     expect(await first.getUser()).toBeNull()
     expect(JSON.stringify(browser.localStorage)).not.toContain('-token-')
+  })
+
+  it('in localstorage, renews what another tab left when that has run out too', async () => {
+    const browser = fakeBrowser()
+    fakeLocks()
+    rotating = { expiresIn: 30, issued: 0 }
+    await signedIn(browser, 'localstorage')
+    const asleep = await load('localstorage')
+    await (await load('localstorage')).getAccessToken()
+    vi.setSystemTime(Date.now() + 3_600_000)
+
+    expect(await asleep.getAccessToken()).toBe('access-token-3')
+    expect(refreshes().map((r) => r.get('refresh_token'))).toEqual(['refresh-token-1', 'refresh-token-2'])
+  })
+
+  it('in localstorage, does not go on as somebody else who signed in in another tab', async () => {
+    const browser = fakeBrowser()
+    fakeLocks()
+    rotating = { expiresIn: 30, issued: 0 }
+    await signedIn(browser, 'localstorage')
+    const first = await load('localstorage')
+    alter = (c) => ({ ...c, sub: 'user-2' })
+    await signedIn(browser, 'localstorage')
+
+    await expect(first.getAccessToken()).rejects.toBeInstanceOf(LoginRequiredError)
+    expect(await first.getUser()).toBeNull()
+    // Who did sign in stays signed in.
+    expect((await (await load('localstorage')).getUser())?.sub).toBe('user-2')
+  })
+
+  it.each(['invalid_grant', 'access_denied'])('ends the sign-in when the provider answers %s, and does not ask again', async (error) => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+    refusal = { status: 400, error }
+
+    await expect(client.getAccessToken()).rejects.toBeInstanceOf(LoginRequiredError)
+    await expect(client.getAccessToken()).rejects.toBeInstanceOf(LoginRequiredError)
+    expect(refreshes()).toHaveLength(1)
+    expect(JSON.stringify(browser.sessionStorage)).not.toContain('-token-')
+  })
+
+  it('keeps the tokens when the provider only fails to answer', async () => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+    refusal = { status: 503, error: 'temporarily_unavailable' }
+    await expect(client.getAccessToken()).rejects.toBeInstanceOf(ApiError)
+    refusal = null
+    expect(await client.getAccessToken()).toBe('access-token-2')
   })
 
   it('in localstorage, renews in a browser that lets nothing be written there', async () => {

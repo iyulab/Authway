@@ -44,9 +44,9 @@
   message from any origin that contained `localhost` or `127.0.0.1`, such as
   `https://localhost.attacker.example`, and an error without comparing the `state`:
   another site could end a login on its way and choose the words shown for it. It
-  takes the answer of the redirect URI's origin and of no other, and an error as
-  much as a code has to carry the login's `state`; anything else is left alone and
-  the login goes on waiting.
+  takes an answer from the application's own origin only, and an error as much as
+  a code has to carry the login's `state`; anything else is left alone and the
+  login goes on waiting.
 - **`@authway/client`: signing out is not undone by a renewal on its way** — an
   answer that arrived after the sign-out put the tokens back. With
   `cacheLocation: 'localstorage'` that holds for a sign-out in another tab too. A
@@ -69,8 +69,12 @@
   nothing. Leave both out of the configuration; what the application does stays
   the same.
 - **`@authway/client`: the clean-up of what versions before 0.5.0 left** — those
-  kept tokens in `localStorage` under keys that named no client; a browser that
-  last ran one has nothing there that still works.
+  kept tokens in `localStorage` under keys that named no client. An application
+  that ran one within the lifetime of its refresh tokens (30 days unless set
+  otherwise) moves to 0.6.1 first, which removes them.
+- **`@authway/client`: handing a popup's answer over through `localStorage`** — it
+  was meant for a popup cut off from the page that opened it, and never ran there.
+  Where that happens, sign in with a redirect.
 - **The console's shared password** — whoever knew it administered every tenant,
   and no record said who that was. People sign in to the console with an account
   of their own; `POST /admin/login`, `/admin/logout`, `/admin/validate`,
@@ -424,6 +428,15 @@
 
 ### Fixed
 
+- **`@authway/client`: a sign-in that is over is given up** — when the provider
+  refused a renewal for good (`invalid_grant`, `access_denied`), `getAccessToken()`
+  threw `ApiError` and sent the same refresh token at every call. It forgets the
+  tokens and throws `LoginRequiredError`; a provider that does not answer is an
+  `ApiError` as before.
+- **`@authway/client`: tabs that share `localStorage`** — a tab that found another
+  user's tokens there went on with them while showing the first user; it now throws
+  `LoginRequiredError`. A tab that found tokens which had run out handed them out;
+  it renews them.
 - **`@authway/client`: a window opened by another page can sign in by redirect** —
   its answer was taken for a popup's: it was sent towards the page that opened the
   window, and the window closed. A window keeps the answer to its own request.
