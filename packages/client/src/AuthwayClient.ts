@@ -38,6 +38,7 @@ import {
   ResolvedProvider,
   ProviderEndpoints
 } from './utils'
+import { handlePopupCallback } from './popup'
 
 const DEFAULT_SCOPE = 'openid profile email'
 
@@ -90,72 +91,7 @@ export class AuthwayClient {
    * @returns true if popup callback was handled (window will close), false otherwise
    */
   static handlePopupCallback(): boolean {
-    if (typeof window === 'undefined') return false
-
-    const params = new URLSearchParams(window.location.search)
-    const code = params.get('code')
-    const state = params.get('state')
-    const error = params.get('error')
-    const errorDescription = params.get('error_description')
-
-    // Check if we have OAuth params
-    const hasOAuthParams = (code && state) || error
-
-    if (!hasOAuthParams) return false
-
-    // Check if we're in a popup (window.opener exists)
-    let isPopup: boolean
-    try {
-      isPopup = !!(window.opener && !window.opener.closed)
-    } catch {
-      // COOP policy may block access to window.opener
-      // Try alternative detection via window.name or sessionStorage
-      isPopup = window.name === 'authway-login' ||
-                sessionStorage.getItem('authway_popup_context') === 'true'
-    }
-
-    if (!isPopup) return false
-
-    // We're in a popup with OAuth params - send message to parent and close
-    try {
-      const message = {
-        type: 'authway-callback',
-        code,
-        state,
-        error,
-        error_description: errorDescription
-      }
-
-      // Send to parent window
-      window.opener.postMessage(message, window.location.origin)
-
-      console.log('✅ Authway: Popup callback handled automatically')
-
-      // Close the popup
-      window.close()
-
-      return true
-    } catch (e) {
-      console.warn('⚠️ Authway: Failed to send postMessage to parent window:', e)
-
-      // Fallback: Store in localStorage for parent to pick up
-      try {
-        localStorage.setItem('authway_popup_result', JSON.stringify({
-          type: 'authway-callback',
-          code,
-          state,
-          error,
-          error_description: errorDescription,
-          timestamp: Date.now()
-        }))
-        window.close()
-        return true
-      } catch (storageError) {
-        console.error('⚠️ Authway: Fallback storage also failed:', storageError)
-      }
-
-      return false
-    }
+    return handlePopupCallback()
   }
 
   constructor(config: AuthwayConfig) {

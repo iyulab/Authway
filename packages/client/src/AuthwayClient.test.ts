@@ -553,6 +553,43 @@ describe('loginWithPopup', () => {
   })
 })
 
+describe('the page a popup comes back to', () => {
+  const comesBack = (search: string) => {
+    const browser = fakeBrowser('/callback')
+    const posted: unknown[] = []
+    const window = Object.assign(browser, {
+      opener: { closed: false, postMessage: (data: unknown) => void posted.push(data) },
+      close: vi.fn(),
+    })
+    window.location.search = search
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    return { window, posted }
+  }
+
+  it('hands the answer to the window that opened it, and closes', () => {
+    const { window, posted } = comesBack('?code=the-code&state=popup-state')
+    expect(AuthwayClient.handlePopupCallback()).toBe(true)
+    expect(posted).toEqual([expect.objectContaining({ type: 'authway-callback', code: 'the-code', state: 'popup-state' })])
+    expect(window.close).toHaveBeenCalled()
+  })
+
+  it('is not one that was opened by another page and went to sign in by itself', async () => {
+    const { window, posted } = comesBack('')
+    await (await load('memory')).loginWithRedirect()
+    window.location.search = `?code=the-code&state=${window.location.sentTo!.searchParams.get('state')}`
+    expect(AuthwayClient.handlePopupCallback()).toBe(false)
+    expect(posted).toEqual([])
+    expect(window.close).not.toHaveBeenCalled()
+  })
+
+  it('is left to the application by importing the package itself', async () => {
+    const { window } = comesBack('?code=the-code&state=popup-state')
+    vi.resetModules()
+    await import('./index')
+    expect(window.close).not.toHaveBeenCalled()
+  })
+})
+
 describe('audience', () => {
   const requested = async (overrides: Partial<AuthwayConfig>, login: Record<string, string> = {}) => {
     const browser = fakeBrowser()

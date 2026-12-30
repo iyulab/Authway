@@ -424,6 +424,14 @@
 
 ### Fixed
 
+- **`@authway/client`: a window opened by another page can sign in by redirect** —
+  its answer was taken for a popup's: it was sent towards the page that opened the
+  window, and the window closed. A window keeps the answer to its own request.
+- **`@authway/client`: importing the package runs nothing** — it handled a popup's
+  answer on import, which only `@authway/client/popup-callback` is meant to do.
+  An application that signs in with a popup and relied on this calls
+  `AuthwayClient.handlePopupCallback()` when it starts, as the guide says;
+  `@authway/react` does it itself.
 - **Registering an application again after the authorization server did not answer**
   — `POST /api/v1/clients` answered `500`, and when the server had finished the
   registration after all, the same `client_id` could not be registered any more.
