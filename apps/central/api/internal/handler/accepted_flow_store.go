@@ -10,12 +10,12 @@ import (
 	"authway/apps/central/api/pkg/tokenhash"
 )
 
-// acceptedFlowTTL bounds how long a signed-in login flow is remembered. A
-// repeated submit comes from a screen that has not yet followed the redirect —
-// seconds, or a slow network's minutes — and the authorization server does not
-// take the flow again once the browser has been through it, so a longer
-// memory buys nothing.
-const acceptedFlowTTL = 10 * time.Minute
+// acceptedFlowTTL bounds how long a signed-in login flow is remembered: as long
+// as the authorization server takes a login request for a live one
+// (ttl.login_consent_request, half an hour unless set). It does not tell one
+// somebody signed in to from one still waiting; forgotten earlier, such a flow
+// would open its form again and end in an error at the application.
+const acceptedFlowTTL = 30 * time.Minute
 
 // AcceptedFlowStore remembers which login flows have been accepted, as whom,
 // and where the browser was sent.

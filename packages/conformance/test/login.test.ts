@@ -156,6 +156,21 @@ describe('password login through the authorization-code flow', () => {
     expect(await logins(outcome.sub)).toBe(baseline + 1)
   })
 
+  it('says of a flow that was signed in that it is over, instead of asking for another sign-in', async () => {
+    const attempt = await provider.startLogin(client)
+    const asked = () => fetch(provider.loginFlowUrl(attempt.flow))
+    expect((await asked()).status).toBe(200)
+
+    const outcome = await provider.continueLogin(attempt, user)
+    expect(outcome.kind, JSON.stringify(outcome)).toBe('code')
+    if (outcome.kind === 'code') subjects.add(outcome.sub)
+
+    const over = await asked()
+    await conform('GET', '/api/v1/login-flows/{flow}', over.clone())
+    expect(over.status).toBe(410)
+    expect(((await over.json()) as { code?: string }).code).toBe('flow_expired')
+  })
+
   it('refuses the password of another account on a flow that was signed in, as it refuses a wrong one', async () => {
     const other = await provider.inviteAndAccept()
     const attempt = await provider.startLogin(client)

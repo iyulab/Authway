@@ -201,3 +201,24 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return raw
 }
+
+// The authorization server goes on describing a flow somebody signed in to, so
+// the memory of it decides: asking again would send the application an answer
+// it has used.
+func TestGetLoginFlow_SignedInFlowIsOver(t *testing.T) {
+	tenantID := uuid.New()
+	u := &user.User{ID: uuid.New(), TenantID: tenantID, Email: "user@example.com", Active: true}
+	c := &client.Client{ID: uuid.New(), TenantID: tenantID, ClientID: testClientID, Active: true, EnabledAuthProviders: []string{"email"}}
+	h := &loginFlowHydra{}
+	handler := NewAuthHandler(newFakeUserService(u), newFakeClientService(c), fakeClaimsService{}, &fakeMFAService{}, h.client(t), zap.NewNop(), nil, newTestRedisClient(t), allowedSignInMethods{}, SignInPolicy{})
+	handler.flows.accepted.Remember("done", u.ID, "https://example.com/callback", testClientID)
+	app := fiber.New()
+	app.Get("/api/v1/login-flows/:flow", handler.GetLoginFlow)
+
+	if status, body := getJSON(t, app, "/api/v1/login-flows/done"); status != fiber.StatusGone || body["code"] != "flow_expired" {
+		t.Errorf("a flow signed in to: %d %v, want 410 flow_expired", status, body)
+	}
+	if status, body := getJSON(t, app, "/api/v1/login-flows/another"); status != fiber.StatusOK || body["next"] != nextForm {
+		t.Errorf("another flow: %d %v, want its form", status, body)
+	}
+}

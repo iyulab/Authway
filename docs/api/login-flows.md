@@ -53,7 +53,7 @@ Errors are problem details ([Errors](errors.md)): show `detail`, branch on `code
 `410 flow_expired`.
 
 A sign-in screen stays up while the browser follows the redirect, and a second
-click or a retry on a slow network submits the same flow again. For ten minutes
+click or a retry on a slow network submits the same flow again. For half an hour
 after a flow was signed in, the user it signed in who proves who they are again
 gets the same `redirect` answer and no second `user.login` is recorded; a
 password for another account is refused as a wrong one is (`401

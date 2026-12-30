@@ -27,8 +27,15 @@ import (
 //     form, then social providers): what the client allows and this
 //     deployment can actually run. signup_mode is the tenant's, the same for
 //     every address (see SignupMode in the contract).
+//   - 410 flow_expired — the flow is over: it ran out, or somebody signed in to
+//     it. The authorization server still describes the latter, but would send
+//     the application an answer it has already used.
 func (h *AuthHandler) GetLoginFlow(c *fiber.Ctx) error {
 	flow := flowParam(c)
+
+	if _, _, over := h.flows.accepted.Recall(flow); over {
+		return respondFlowLookupError(c, hydra.ErrFlowExpired)
+	}
 
 	loginReq, err := h.hydraClient.GetLoginRequest(flow)
 	if err != nil {

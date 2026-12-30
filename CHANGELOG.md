@@ -438,7 +438,10 @@
   back ended on "an error occurred" although all had gone well. They give their
   place to the application now. At such an address, and on a form the browser
   brings back after the sign-in was finished at a provider, the screen says that
-  the sign-in or sign-out is over. A screen of your own: follow `redirect_to` with
+  the sign-in or sign-out is over. `GET /api/v1/login-flows/{flow}` answers
+  `410 flow_expired` for a flow somebody signed in to, as documented; it offered
+  the form again, and a second sign-in there failed at the application. A screen
+  of your own: follow `redirect_to` with
   `location.replace()` ([login flows](docs/api/login-flows.md#answers)).
 - **Authway.NET's image holds no Windows files** — it was published for every
   platform at once, and so brought native libraries for Windows that nothing in

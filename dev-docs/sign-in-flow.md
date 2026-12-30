@@ -93,11 +93,13 @@ one answer whatever the reason, so the answer does not tell who has an account.
   `400 invalid_flow`, one that expired or was already completed is
   `410 flow_expired`. The sign-in screen stays up while the browser follows the
   redirect, so a flow that was signed in answers the user it signed in once
-  more, for ten minutes, when they prove who they are again: the same redirect,
+  more, for half an hour, when they prove who they are again: the same redirect,
   and no second `user.login` entry. Submits that overlap are taken one after the
   other. A password for anyone else's account is not checked and is refused as a
   wrong one is, so the answer says nothing of whether it was right; a wrong
-  credential is a failure like any other.
+  credential is a failure like any other. Asked what to show, such a flow is over:
+  the screens leave with `location.replace()`, so "back" from the application does
+  not lead to it.
 - A sign-in only opens the tenant the client belongs to; a person with accounts in
   two tenants has two accounts.
 - A session belongs to one tenant. Where the deployment stands in front of the
