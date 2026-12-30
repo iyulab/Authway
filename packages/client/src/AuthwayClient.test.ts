@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthwayClient } from './AuthwayClient'
-import { AuthenticationError, LoginRequiredError } from './types/errors'
+import { AuthenticationError, LoginRequiredError, TokenError } from './types/errors'
 import type { AuthwayConfig } from './types'
 
 const API = 'https://api.example.com'
@@ -32,6 +32,7 @@ function fakeBrowser(path = '/') {
     sentTo: undefined as URL | undefined,
     assign(url: string) {
       location.sentTo = new URL(url)
+      lastNonce = location.sentTo.searchParams.get('nonce') ?? lastNonce
     },
   }
   const window = { location, localStorage: fakeStorage(), sessionStorage: fakeStorage() }
@@ -41,6 +42,20 @@ function fakeBrowser(path = '/') {
   return window
 }
 
+/** What the issuer of these tests puts in an ID token, answering the last authorization request. */
+const idClaims = (over: Record<string, unknown> = {}) => ({
+  iss: ISSUER,
+  aud: ['client-1'],
+  sub: 'user-1',
+  email: 'user@example.com',
+  exp: Math.floor(Date.now() / 1000) + 3600,
+  ...over,
+})
+/** The nonce of the authorization request the browser was last sent with. */
+let lastNonce: string | null
+/** When set, changes the claims of the next ID tokens. */
+let alter: ((claims: Record<string, unknown>) => Record<string, unknown> | null) | null
+
 let tokenRequests: URLSearchParams[]
 /** When set, the token endpoint answers with a new (rotated) refresh token and this lifetime. */
 let rotating: { expiresIn: number; issued: number; answerAfterMs?: number } | null
@@ -48,6 +63,8 @@ let rotating: { expiresIn: number; issued: number; answerAfterMs?: number } | nu
 beforeEach(() => {
   tokenRequests = []
   rotating = null
+  lastNonce = null
+  alter = null
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -61,20 +78,25 @@ beforeEach(() => {
       })
     }
     if (url === `${ISSUER}/oauth2/token`) {
-      tokenRequests.push(new URLSearchParams(String(init?.body)))
+      const request = new URLSearchParams(String(init?.body))
+      tokenRequests.push(request)
+      const nonce = request.get('grant_type') === 'authorization_code' ? { nonce: lastNonce } : {}
+      const claims = idClaims({ aud: [request.get('client_id')], ...nonce })
+      const altered = alter ? alter(claims) : claims
+      const idToken = altered ? { id_token: jwt(altered) } : {}
       if (rotating) {
         if (rotating.answerAfterMs) await new Promise((resolve) => setTimeout(resolve, rotating!.answerAfterMs))
         rotating.issued++
         return json({
           access_token: `access-token-${rotating.issued}`,
-          id_token: jwt({ sub: 'user-1', email: 'user@example.com' }),
+          ...idToken,
           refresh_token: `refresh-token-${rotating.issued}`,
           expires_in: rotating.expiresIn,
         })
       }
       return json({
         access_token: 'access-token',
-        id_token: jwt({ sub: 'user-1', email: 'user@example.com' }),
+        ...idToken,
         expires_in: 3600,
       })
     }
@@ -370,6 +392,84 @@ describe('an error at the redirect URI', () => {
     expect(refused).toBeInstanceOf(AuthenticationError)
     expect(refused).not.toBeInstanceOf(LoginRequiredError)
     expect((refused as AuthenticationError).code).toBe('access_denied')
+  })
+})
+
+describe('the ID token', () => {
+  const now = () => Math.floor(Date.now() / 1000)
+  const stored = (browser: ReturnType<typeof fakeBrowser>) => JSON.stringify(browser.sessionStorage) + JSON.stringify(browser.localStorage)
+
+  it.each<[string, (c: Record<string, unknown>) => Record<string, unknown> | null]>([
+    ['another client is the audience', (c) => ({ ...c, aud: ['client-2'] })],
+    ['another client is the authorized party', (c) => ({ ...c, aud: ['client-1', 'client-2'], azp: 'client-2' })],
+    ['another issuer issued it', (c) => ({ ...c, iss: 'https://other.example.com' })],
+    ['the nonce is not the one sent', (c) => ({ ...c, nonce: 'made-up' })],
+    ['there is no nonce', (c) => ({ ...c, nonce: undefined })],
+    ['it expired longer ago than the leeway', (c) => ({ ...c, exp: now() - 61 })],
+    ['it has no expiry', (c) => ({ ...c, exp: undefined })],
+    ['it names no user', (c) => ({ ...c, sub: undefined })],
+    ['there is none', () => null],
+  ])('is refused at sign-in, and no token kept, when %s', async (_, change) => {
+    const browser = fakeBrowser()
+    const client = await load('sessionstorage')
+    await client.loginWithRedirect()
+    alter = change
+
+    const refused = await client
+      .handleRedirectCallback(`${APP}/callback?code=c&state=${browser.location.sentTo!.searchParams.get('state')}`)
+      .catch((e) => e)
+
+    expect(refused).toBeInstanceOf(TokenError)
+    expect((refused as TokenError).code).toBe('invalid_id_token')
+    expect(await client.isAuthenticated()).toBe(false)
+    expect(await client.getUser()).toBeNull()
+    expect(stored(browser)).not.toContain('access-token')
+  })
+
+  it.each<[string, (c: Record<string, unknown>) => Record<string, unknown>]>([
+    ['its audience is a single value', (c) => ({ ...c, aud: 'client-1' })],
+    ['it expired within the leeway', (c) => ({ ...c, exp: now() - 30 })],
+  ])('is accepted when %s', async (_, change) => {
+    alter = change
+    const client = await signedIn(fakeBrowser(), 'sessionstorage')
+    expect((await client.getUser())?.sub).toBe('user-1')
+  })
+
+  it('answers the nonce of the client, whatever the login call names', async () => {
+    const browser = fakeBrowser()
+    const client = await load('memory')
+    await client.loginWithRedirect({ nonce: 'mine', state: 'mine' })
+    const sent = browser.location.sentTo!.searchParams
+    expect(sent.get('nonce')).not.toBe('mine')
+    expect(sent.get('state')).not.toBe('mine')
+  })
+
+  it.each<[string, (c: Record<string, unknown>) => Record<string, unknown>]>([
+    ["is another user's", (c) => ({ ...c, sub: 'user-2' })],
+    ['is from another issuer', (c) => ({ ...c, iss: 'https://other.example.com' })],
+    ['is for another client', (c) => ({ ...c, aud: ['client-2'] })],
+  ])('ends the sign-in when the one a renewal brings %s', async (_, change) => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+    alter = change
+
+    await expect(client.getAccessToken()).rejects.toBeInstanceOf(LoginRequiredError)
+
+    expect(await client.getUser()).toBeNull()
+    expect(client.getSessionState().isAuthenticated).toBe(false)
+    expect(stored(browser)).not.toContain('-token-')
+  })
+
+  it('stays as it was when a renewal brings none', async () => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+    const before = await client.getIdToken()
+    alter = () => null
+
+    expect(await client.getAccessToken()).toBe('access-token-2')
+    expect(await client.getIdToken()).toBe(before)
   })
 })
 

@@ -104,14 +104,54 @@ export function verifyAudience(token: string, expectedAudience: string): boolean
   }
 }
 
+/** What an ID token has to agree with to be the answer to a request of this client. */
+export interface ExpectedIdToken {
+  /** The issuer, as its discovery document writes it. */
+  issuer: string
+  clientId: string
+  /** How far this device's clock and the issuer's may be apart (seconds). */
+  leeway: number
+  /** The nonce the authorization request carried; a renewal has none to compare. */
+  nonce?: string
+  /** On a renewal: the ID token held until now, which the new one must continue. */
+  previous?: string
+}
+
 /**
- * Verify token issuer
+ * Check that an ID token is what this client asked for (OpenID Connect Core
+ * §3.1.3.7, and §12.2 for a renewal): the issuer's, for this client, in
+ * answer to this request, not expired, and on a renewal the same person's.
+ *
+ * The signature is not among the checks: the token came straight from the
+ * issuer's token endpoint over TLS, which the specification accepts in its
+ * place. It accepts nothing in place of the others.
+ *
+ * @throws TokenError with the code `invalid_id_token`
  */
-export function verifyIssuer(token: string, expectedIssuer: string): boolean {
+export function checkIdToken(token: unknown, expected: ExpectedIdToken): void {
+  const refuse = (why: string): never => {
+    throw new TokenError(`ID token refused: ${why}`, 'invalid_id_token')
+  }
+
+  if (typeof token !== 'string' || !token) return refuse('the answer has none')
+  let claims: TokenClaims
   try {
-    const claims = decodeToken(token)
-    return claims.iss === expectedIssuer
+    claims = decodeToken(token)
   } catch {
-    return false
+    return refuse('it cannot be read')
+  }
+
+  if (claims.iss !== expected.issuer) refuse('another issuer issued it')
+  const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
+  if (!audience.includes(expected.clientId) || (claims.azp !== undefined && claims.azp !== expected.clientId)) {
+    refuse('it was issued to another client')
+  }
+  if (typeof claims.sub !== 'string' || !claims.sub) refuse('it names no user')
+  if (typeof claims.exp !== 'number' || claims.exp + expected.leeway <= Date.now() / 1000) {
+    refuse("it has expired, or this device's clock is wrong")
+  }
+  if (expected.nonce !== undefined && claims.nonce !== expected.nonce) refuse('it does not answer this request')
+  if (expected.previous !== undefined && claims.sub !== decodeToken(expected.previous).sub) {
+    refuse('it is another user\'s')
   }
 }

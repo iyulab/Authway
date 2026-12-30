@@ -71,6 +71,7 @@ interface AuthwayConfig {
   audience?: string           // The APIs the token is for, separated by spaces (default: all the client is registered for)
   cacheLocation?: 'memory' | 'sessionstorage' | 'localstorage'  // Where tokens are kept (default: 'sessionstorage')
   useRefreshTokens?: boolean  // Ask for a refresh token (default: false)
+  leeway?: number             // How far a token's expiry is allowed for, in seconds (default: 60)
 }
 ```
 
@@ -434,7 +435,8 @@ let token: string
 try {
   token = await client.getAccessToken()
 } catch (err) {
-  // LoginRequiredError: no valid token and no refresh token
+  // LoginRequiredError: no valid token and no refresh token, or the refresh
+  //   brought the tokens of another user (they are not kept)
   // ApiError: the token endpoint refused the refresh (e.g. the refresh token expired)
   if (!(err instanceof LoginRequiredError || err instanceof ApiError)) throw err
   token = await client.getAccessTokenWithPopup()  // sign in again

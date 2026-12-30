@@ -602,9 +602,12 @@ const refreshToken = localStorage.getItem('refresh_token')
 **Storage**: Kept by the SDK with the other tokens (see above)
 
 The SDK reads the user from the ID token it received from the token endpoint,
-over TLS, in exchange for the authorization code — it decodes the token, it
-does not verify its signature again. That is what a browser application can
-rely on for *display*. A decision that matters is never taken from what the
+over TLS, in exchange for the authorization code. It checks that the token is
+the issuer's, for this client, in answer to this request (`nonce`) and not
+expired, and on a renewal that it is still the same user's; otherwise no token
+is kept. It does not verify the signature again: having come straight from the
+issuer over TLS stands in for that. This is what a browser application can rely
+on for *display*. A decision that matters is never taken from what the
 browser says: the API validates the access token (signature, issuer,
 audience) on every call.
 
@@ -651,7 +654,7 @@ fetch(tokenEndpoint, {
 
 - ✅ Use PKCE for public clients
 - ✅ Validate `state` parameter (CSRF protection)
-- ✅ Use `nonce` for ID token validation
+- ✅ Check an ID token's `iss`, `aud`, `exp` and `nonce` (the SDK does)
 - ✅ Validate token signatures (JWKs)
 - ✅ Check token expiration (`exp` claim)
 

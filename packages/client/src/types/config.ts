@@ -80,7 +80,9 @@ export interface AuthwayConfig {
   tenantId?: string
 
   /**
-   * Custom token leeway for expiration checks (seconds)
+   * How far a token's expiry is allowed for (seconds): an access token is
+   * renewed this long before it expires, and an ID token is accepted this long
+   * after, since this device's clock may be ahead of the issuer's.
    * @default 60
    */
   leeway?: number

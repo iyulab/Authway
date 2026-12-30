@@ -26,6 +26,7 @@ import {
   extractUser,
   getTokenExpiration,
   verifyAudience,
+  checkIdToken,
   createStorage,
   removeUnscopedTokens,
   IStorage,
@@ -237,7 +238,7 @@ export class AuthwayClient {
       useRefreshTokens: config.useRefreshTokens ?? false,
       cacheLocation: config.cacheLocation || 'sessionstorage',
       tenantId: config.tenantId,
-      leeway: config.leeway || 60,
+      leeway: config.leeway ?? 60,
       maxAge: config.maxAge || 86400,
       useDPoP: config.useDPoP || false
     }
@@ -325,7 +326,7 @@ export class AuthwayClient {
     const redirectUri = this.sessionStorage.get('redirectUri') || this.config.redirectUri
 
     // Exchange code for tokens
-    const result = await this.exchangeCodeForTokens(params.code, pkce.codeVerifier, redirectUri)
+    const result = await this.exchangeCodeForTokens(params.code, pkce, redirectUri)
 
     const appState = this.takeAppState()
 
@@ -434,7 +435,7 @@ export class AuthwayClient {
             // Exchange code for tokens
             const result = await this.exchangeCodeForTokens(
               code,
-              pkce.codeVerifier,
+              pkce,
               options.redirectUri || this.config.redirectUri
             )
 
@@ -501,25 +502,14 @@ export class AuthwayClient {
 
     // Local only logout
     if (options.localOnly) {
-      this.clearTokens()
-      if (this.tokenRefreshTimer) {
-        clearTimeout(this.tokenRefreshTimer)
-        this.tokenRefreshTimer = undefined
-      }
+      this.dropTokens()
       return
     }
 
     // Get ID token before clearing (needed for logout URL)
     const idToken = this.cache.idToken
 
-    // Clear tokens
-    this.clearTokens()
-
-    // Clear refresh timer
-    if (this.tokenRefreshTimer) {
-      clearTimeout(this.tokenRefreshTimer)
-      this.tokenRefreshTimer = undefined
-    }
+    this.dropTokens()
 
     // Redirect to logout endpoint
     if (typeof window !== 'undefined') {
@@ -540,7 +530,7 @@ export class AuthwayClient {
     if (!options.ignoreCache && this.cache.accessToken && this.cache.expiresAt) {
       // Check expiration using cached expiresAt (supports opaque tokens)
       const now = Date.now()
-      const leewayMs = (this.config.leeway || 60) * 1000
+      const leewayMs = this.config.leeway * 1000
       if (this.cache.expiresAt > (now + leewayMs)) {
         return this.cache.accessToken
       }
@@ -620,7 +610,8 @@ export class AuthwayClient {
       throw new MissingRefreshTokenError()
     }
 
-    const url = (await this.endpoints()).tokenEndpoint
+    const previous = this.cache.idToken
+    const { issuer, tokenEndpoint: url } = await this.endpoints()
 
     // Add DPoP header if enabled
     const headers: Record<string, string> = {}
@@ -639,12 +630,30 @@ export class AuthwayClient {
       client_id: this.config.clientId
     }, headers)
 
+    // An answer without an ID token leaves the user as they were.
+    const idToken: string = response.id_token ?? previous
+    if (response.id_token) {
+      try {
+        checkIdToken(idToken, {
+          issuer,
+          clientId: this.config.clientId,
+          leeway: this.config.leeway,
+          previous: previous ?? undefined
+        })
+      } catch (error) {
+        // Whoever's these tokens are, they are not the ones this page was
+        // showing — and the refresh token that brought them is spent.
+        this.dropTokens()
+        throw new LoginRequiredError((error as Error).message)
+      }
+    }
+
     const result: AuthResult = {
       accessToken: response.access_token,
-      idToken: response.id_token,
+      idToken,
       refreshToken: response.refresh_token || this.cache.refreshToken,
       expiresIn: response.expires_in,
-      user: extractUser(response.id_token)
+      user: extractUser(idToken)
     }
 
     this.saveTokens(result)
@@ -795,11 +804,12 @@ export class AuthwayClient {
       redirect_uri: redirectUri,
       scope: this.config.scope,
       audience: this.config.audience,
+      ...options,
+      // What the answer is checked against is the client's own to set.
       state: pkce.state,
       nonce: pkce.nonce,
       code_challenge: pkce.codeChallenge,
-      code_challenge_method: 'S256',
-      ...options
+      code_challenge_method: 'S256'
     }
 
     // Options of the SDK, not parameters of the request.
@@ -855,8 +865,8 @@ export class AuthwayClient {
     return buildUrl(endSessionEndpoint, params)
   }
 
-  private async exchangeCodeForTokens(code: string, codeVerifier: string, redirectUri?: string): Promise<AuthResult> {
-    const url = (await this.endpoints()).tokenEndpoint
+  private async exchangeCodeForTokens(code: string, pkce: PKCEChallenge, redirectUri?: string): Promise<AuthResult> {
+    const { issuer, tokenEndpoint: url } = await this.endpoints()
 
     // Add DPoP header if enabled
     const headers: Record<string, string> = {}
@@ -872,10 +882,16 @@ export class AuthwayClient {
     const response = await postForm<any>(url, {
       grant_type: 'authorization_code',
       code,
-      code_verifier: codeVerifier,
+      code_verifier: pkce.codeVerifier,
       client_id: this.config.clientId,
       redirect_uri: redirectUri || this.config.redirectUri
     }, headers)
+    checkIdToken(response.id_token, {
+      issuer,
+      clientId: this.config.clientId,
+      leeway: this.config.leeway,
+      nonce: pkce.nonce
+    })
 
     return {
       accessToken: response.access_token,
@@ -922,7 +938,12 @@ export class AuthwayClient {
     this.scheduleTokenRefresh(result.expiresIn)
   }
 
-  private clearTokens(): void {
+  /** Forgets the tokens, and the renewal that was scheduled for them. */
+  private dropTokens(): void {
+    if (this.tokenRefreshTimer) {
+      clearTimeout(this.tokenRefreshTimer)
+      this.tokenRefreshTimer = undefined
+    }
     this.cache.accessToken = null
     this.cache.idToken = null
     this.cache.refreshToken = null

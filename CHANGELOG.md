@@ -26,6 +26,20 @@
 
 ### Security
 
+- **`@authway/client`: a sign-in checks the ID token it brings** — the client sent
+  a `nonce` and never compared it, and took an ID token whatever issuer, client or
+  expiry it named. It checks all of them now, before any token is kept: one that
+  does not agree is refused with a `TokenError` of the code `invalid_id_token`.
+  When a renewal brings the ID token of another user, issuer or client, the tokens
+  are forgotten and `LoginRequiredError` is thrown; before, the page went on as
+  that other user.
+  - A device whose clock is ahead by more than an ID token's lifetime can no longer
+    sign in. `leeway` (60 seconds) says how far apart the clocks may be, and `0` is
+    now taken as it is written.
+  - `state` and `nonce` are the client's own: a login call that names them in its
+    options no longer replaces them.
+  - A renewal whose answer carries no ID token keeps the one there was, instead of
+    failing.
 - **Changing a password ended only some of the other devices** — with it, turning
   on a second factor and every other act that signs out the other sessions. A
   device that had signed in without being asked for consent, its answer being

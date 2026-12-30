@@ -218,7 +218,7 @@ if (answer.has('code') || answer.has('error')) {
 
 - `loginWithRedirect(options?)` - 리다이렉트 방식 로그인
 - `loginWithPopup(options?)` - 팝업 방식 로그인
-- `handleRedirectCallback(url?)` - OAuth 콜백 처리 (로그인되어 있지 않다는 답이면 `LoginRequiredError`)
+- `handleRedirectCallback(url?)` - OAuth 콜백 처리 (로그인되어 있지 않다는 답이면 `LoginRequiredError`, ID 토큰의 발급자 · 대상 · 만료 · `nonce` 가 어긋나면 코드 `invalid_id_token` 의 `TokenError`)
 - `checkSession(options?)` - 토큰이 없는 페이지에서 Authway 의 세션으로 로그인 상태 복원 (`prompt=none` 왕복, 화면 없음). 브라우저를 보내면 `true`
 - `logout(options?)` - 로그아웃
 
