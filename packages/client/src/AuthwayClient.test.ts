@@ -710,4 +710,50 @@ describe('renewing tokens', () => {
     expect(refreshes().map((r) => r.get('refresh_token'))).toEqual(['refresh-token-1'])
     expect([a, b]).toEqual(['access-token-2', 'access-token-2'])
   })
+
+  it.each([
+    ['before it asks', 0],
+    ['while the answer is on its way', 1000],
+  ])('in localstorage, a tab does not bring back a sign-in another tab ended %s', async (_, afterMs) => {
+    const browser = fakeBrowser()
+    fakeLocks()
+    rotating = { expiresIn: 30, issued: 0 }
+    await signedIn(browser, 'localstorage')
+    const first = await load('localstorage')
+    const second = await load('localstorage')
+    rotating.answerAfterMs = 2000
+
+    if (!afterMs) await second.logout({ localOnly: true })
+    const call = first.getAccessToken().catch((e) => e)
+    await vi.advanceTimersByTimeAsync(afterMs)
+    if (afterMs) await second.logout({ localOnly: true })
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(await call).toBeInstanceOf(LoginRequiredError)
+    expect(refreshes()).toHaveLength(afterMs ? 1 : 0)
+    expect(await first.getUser()).toBeNull()
+    expect(JSON.stringify(browser.localStorage)).not.toContain('-token-')
+  })
+
+  it('in localstorage, renews in a browser that lets nothing be written there', async () => {
+    const browser = fakeBrowser()
+    fakeLocks()
+    Object.defineProperty(browser, 'localStorage', { value: undefined })
+    rotating = { expiresIn: 30, issued: 0 }
+    vi.useFakeTimers()
+    const client = await load('localstorage')
+    await client.loginWithRedirect()
+    await client.handleRedirectCallback(`${APP}/callback?code=c&state=${browser.location.sentTo!.searchParams.get('state')}`)
+
+    expect(await client.getAccessToken()).toBe('access-token-2')
+  })
+
+  it('does not leave the refresh token of one sign-in to the next', async () => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 3600, issued: 0 }
+    await signedIn(browser, 'localstorage')
+    rotating = null
+    await signedIn(browser, 'localstorage')
+    expect(JSON.stringify(browser.localStorage)).not.toContain('refresh-token-1')
+  })
 })

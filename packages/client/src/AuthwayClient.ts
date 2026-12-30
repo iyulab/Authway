@@ -68,6 +68,9 @@ export class AuthwayClient {
   private tokenRefreshTimer?: number
   // The refresh on its way, which every caller until it lands shares.
   private refreshing: Promise<void> | null = null
+  // The tokens of this page are the ones every tab reads: what another tab
+  // does with them counts here. Not so where localStorage cannot be written.
+  private shared = false
 
   // In-memory cache
   private cache = {
@@ -560,15 +563,27 @@ export class AuthwayClient {
     }
     const held = this.cache.refreshToken
     await locks.request(`authway-refresh:${this.config.clientId}`, async () => {
-      const stored = this.storage.get('refreshToken')
-      if (held && stored && stored !== held) {
-        // Another tab renewed while this one waited.
-        this.loadFromStorage()
-        if (this.cache.expiresAt) this.scheduleTokenRefresh((this.cache.expiresAt - Date.now()) / 1000)
-        return
-      }
+      // Another tab may have renewed, or signed out, while this one waited.
+      if (held && this.followOtherTab(held)) return
       await this.requestRefresh()
     })
+  }
+
+  /**
+   * Whether another tab has replaced the tokens this page holds, which it then
+   * takes.
+   *
+   * @throws LoginRequiredError when the other tab signed out
+   */
+  private followOtherTab(held: string): boolean {
+    if (!this.shared || this.storage.get('refreshToken') === held) return false
+    if (!this.storage.get('accessToken')) {
+      this.dropTokens()
+      throw new LoginRequiredError('Signed out in another tab')
+    }
+    this.loadFromStorage()
+    if (this.cache.expiresAt) this.scheduleTokenRefresh((this.cache.expiresAt - Date.now()) / 1000)
+    return true
   }
 
   private async requestRefresh(): Promise<void> {
@@ -588,7 +603,7 @@ export class AuthwayClient {
 
     // Signed out, or in again, while the answer was on its way: it renews
     // tokens this page no longer has.
-    if (this.cache.refreshToken !== refreshToken) return
+    if (this.cache.refreshToken !== refreshToken || this.followOtherTab(refreshToken)) return
 
     // An answer without an ID token leaves the user as they were.
     const idToken: string = response.id_token ?? previous
@@ -880,11 +895,20 @@ export class AuthwayClient {
       this.storage.set('expiresAt', this.cache.expiresAt.toString())
       if (result.refreshToken) {
         this.storage.set('refreshToken', result.refreshToken)
+      } else {
+        // One left by an earlier sign-in is not this user's.
+        this.storage.remove('refreshToken')
       }
     }
+    this.noteShared()
 
     // Schedule token refresh
     this.scheduleTokenRefresh(result.expiresIn)
+  }
+
+  private noteShared(): void {
+    this.shared = this.config.cacheLocation === 'localstorage' &&
+      this.storage.get('accessToken') === this.cache.accessToken
   }
 
   /** Forgets the tokens, and the renewal that was scheduled for them. */
@@ -926,6 +950,7 @@ export class AuthwayClient {
         this.cache.idToken = idToken
         this.cache.refreshToken = refreshToken
         this.cache.user = extractUser(idToken)
+        this.noteShared()
         // The hint goes with the tokens, whatever became of it meanwhile.
         this.sessionHint.set()
 
