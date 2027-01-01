@@ -128,6 +128,22 @@ export function AuthwayProvider({
     init()
   }, [client, onRedirectCallback, skipRedirectCallback, checkSessionOnLoad])
 
+  // A sign-in that ended by itself: no component goes on showing its user.
+  useEffect(
+    () => client.onSessionEnded(() => setState(prev => (prev.isAuthenticated ? { ...prev, isAuthenticated: false, user: null } : prev))),
+    [client]
+  )
+
+  // The browser kept this page as it was when it left for the provider, and the
+  // user came back with the back button: nothing is on its way any more.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setState(prev => (prev.isLoading ? { ...prev, isLoading: false } : prev))
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
+
   const loginWithRedirect = useCallback(
     async (options?: any) => {
       await client.loginWithRedirect(uiLocales ? { ui_locales: uiLocales, ...options } : options)
@@ -160,13 +176,16 @@ export function AuthwayProvider({
 
   const logout = useCallback(
     async (options?: LogoutOptions) => {
-      setState({
-        isAuthenticated: false,
-        isLoading: false,
-        user: null,
-        error: null
-      })
-      await client.logout(options)
+      // Loading while the browser leaves for the provider. Were the page signed
+      // out already, one that requires a sign-in would send the browser there
+      // for one, and call the sign-out off.
+      setState({ isAuthenticated: false, isLoading: !options?.localOnly, user: null, error: null })
+      let leaving = false
+      try {
+        leaving = await client.logout(options)
+      } finally {
+        if (!leaving) setState(prev => ({ ...prev, isLoading: false }))
+      }
     },
     [client]
   )
@@ -180,7 +199,11 @@ export function AuthwayProvider({
 
   const getAccessTokenWithPopup = useCallback(
     async (options?: any) => {
-      return await client.getAccessTokenWithPopup(options)
+      const token = await client.getAccessTokenWithPopup(options)
+      const user = await client.getUser()
+      // The same user as before keeps the same object, and nothing renders again.
+      setState(prev => (prev.isAuthenticated && prev.user?.sub === user?.sub ? prev : { isAuthenticated: true, isLoading: false, user, error: null }))
+      return token
     },
     [client]
   )

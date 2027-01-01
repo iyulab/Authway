@@ -31,8 +31,10 @@ export interface UseAccessTokenResult {
  * ```
  */
 export function useAccessToken(): UseAccessTokenResult {
-  const { client, isAuthenticated } = useAuth()
-  const [token, setToken] = useState<string | null>(null)
+  const { client, isAuthenticated, user } = useAuth()
+  const whose = user?.sub
+  // Kept with whose it is: never shown as the next user's.
+  const [held, setHeld] = useState<{ token: string; whose?: string } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<Error | null>(null)
 
@@ -41,7 +43,7 @@ export function useAccessToken(): UseAccessTokenResult {
       setIsLoading(true)
       setError(null)
       const accessToken = await client.getAccessToken()
-      setToken(accessToken)
+      setHeld({ token: accessToken, whose })
       return accessToken
     } catch (err) {
       setError(err as Error)
@@ -49,17 +51,19 @@ export function useAccessToken(): UseAccessTokenResult {
     } finally {
       setIsLoading(false)
     }
-  }, [client])
+  }, [client, whose])
 
   useEffect(() => {
     if (isAuthenticated) {
       // The failure is already reported through `error`.
       getToken().catch(() => {})
+    } else {
+      setHeld(null)
     }
   }, [isAuthenticated, getToken])
 
   return {
-    token,
+    token: isAuthenticated && held?.whose === whose ? held?.token ?? null : null,
     isLoading,
     error,
     getToken

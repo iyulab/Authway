@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Fixed
+
+- **Signing out of a page that requires a sign-in signs out** (`@authway/react`) —
+  on a page wrapped in `withAuthRequired`, `logout()` was called off: the page sent
+  the browser to sign in while it was leaving to sign out, and the user was back,
+  signed in. `isLoading` is now true until the browser has left. Applications that
+  redirect to a sign-in by themselves when `isAuthenticated` is false should wait
+  for `isLoading` too.
+- **A sign-in that is over shows** (`@authway/react`) — `isAuthenticated` stayed
+  true, with the user of before, when the provider refused to renew the sign-in,
+  when a token ran out with nothing to renew it, and after another tab signed out.
+  The state now follows, and `withAuthRequired` sends the user to sign in. New in
+  `@authway/client`: `onSessionEnded(listener)`, and `logout()` resolves `true` when
+  the browser is on its way to the provider.
+
 ## [0.22.0] - 2027-01-02
 
 > Minor. The company that runs an installation of Authway.NET changes its name,

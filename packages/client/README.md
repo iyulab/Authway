@@ -219,7 +219,8 @@ if (answer.has('code') || answer.has('error')) {
 - `loginWithPopup(options?)` - 팝업 방식 로그인
 - `handleRedirectCallback(url?)` - OAuth 콜백 처리 (로그인되어 있지 않다는 답이면 `LoginRequiredError`, ID 토큰의 발급자 · 대상 · 만료 · `nonce` 가 어긋나면 코드 `invalid_id_token` 의 `TokenError`)
 - `checkSession(options?)` - 토큰이 없는 페이지에서 Authway 의 세션으로 로그인 상태 복원 (`prompt=none` 왕복, 화면 없음). 브라우저를 보내면 `true`
-- `logout(options?)` - 로그아웃
+- `logout(options?)` - 로그아웃. 브라우저를 Authway로 보내면 `true`. 그때 다른 곳으로 이동시키면 로그아웃이 끊깁니다.
+- `onSessionEnded(listener)` - 앱이 부르지 않았는데 로그인이 끝나면 알림(갱신 거절, 갱신할 수 없는 토큰의 만료, `localstorage`에서 다른 탭의 로그아웃). 그만 듣는 함수를 돌려줌
 
 ### 사용자
 

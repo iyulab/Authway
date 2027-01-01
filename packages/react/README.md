@@ -132,6 +132,10 @@ const {
 } = useAuth()
 ```
 
+로그인이 앱이 부르지 않았는데 끝나면 `isAuthenticated`는 `false`, `user`는 `null`이 됩니다. Authway가 갱신을 거절했거나, 갱신할 수 없는 토큰이 만료된 뒤 `getAccessToken()`을 불렀거나, `cacheLocation: 'localstorage'`에서 다른 탭이 로그아웃했을 때입니다. 다른 탭의 일은 사용자가 이 탭으로 돌아올 때 반영됩니다. `withAuthRequired`로 감싼 화면은 이때 로그인으로 보냅니다. 저장하지 않은 입력이 있는 화면은 입력을 따로 보관해 두세요.
+
+`logout()`을 부르면 브라우저가 떠날 때까지 `isLoading`이 `true`입니다.
+
 #### logout 옵션
 
 ```tsx

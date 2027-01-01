@@ -35,7 +35,16 @@ function fakeBrowser(path = '/') {
       lastNonce = location.sentTo.searchParams.get('nonce') ?? lastNonce
     },
   }
-  const window = { location, localStorage: fakeStorage(), sessionStorage: fakeStorage() }
+  const events = new EventTarget()
+  const window = {
+    location,
+    localStorage: fakeStorage(),
+    sessionStorage: fakeStorage(),
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    /** The user comes to this page from another one. */
+    comeBack: () => void events.dispatchEvent(new Event('focus')),
+  }
   vi.stubGlobal('window', window)
   vi.stubGlobal('sessionStorage', window.sessionStorage)
   vi.stubGlobal('localStorage', window.localStorage)
@@ -785,5 +794,95 @@ describe('renewing tokens', () => {
     rotating = null
     await signedIn(browser, 'localstorage')
     expect(JSON.stringify(browser.localStorage)).not.toContain('refresh-token-1')
+  })
+})
+
+describe('a sign-in that ends by itself', () => {
+  const watched = (client: AuthwayClient) => {
+    const ended = vi.fn()
+    return { ended, stop: client.onSessionEnded(ended) }
+  }
+
+  it('is told once when the provider refuses to renew it, and again after the next sign-in', async () => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'sessionstorage')
+    const { ended } = watched(client)
+    refusal = { status: 400, error: 'invalid_grant' }
+    await client.getAccessToken().catch(() => {})
+    await client.getAccessToken().catch(() => {})
+    expect(ended).toHaveBeenCalledTimes(1)
+
+    refusal = null
+    await client.loginWithRedirect()
+    await client.handleRedirectCallback(`${APP}/callback?code=c&state=${browser.location.sentTo!.searchParams.get('state')}`)
+    refusal = { status: 400, error: 'invalid_grant' }
+    await client.getAccessToken().catch(() => {})
+    expect(ended).toHaveBeenCalledTimes(2)
+  })
+
+  it('is told when a token that ran out is asked for with nothing to renew it, not while it holds', async () => {
+    const client = await signedIn(fakeBrowser(), 'sessionstorage')
+    const { ended } = watched(client)
+    await expect(client.getAccessToken({ ignoreCache: true })).rejects.toBeInstanceOf(LoginRequiredError)
+    expect(ended).not.toHaveBeenCalled()
+    vi.setSystemTime(Date.now() + 3_600_000)
+    await expect(client.getAccessToken()).rejects.toBeInstanceOf(LoginRequiredError)
+    expect(ended).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not told for a sign-out the application asked for, nor for a provider that fails to answer', async () => {
+    const browser = fakeBrowser()
+    rotating = { expiresIn: 30, issued: 0 }
+    const client = await signedIn(browser, 'localstorage')
+    const { ended } = watched(client)
+    refusal = { status: 503, error: 'temporarily_unavailable' }
+    await client.getAccessToken().catch(() => {})
+    await client.logout({ localOnly: true })
+    await client.getAccessToken().catch(() => {})
+    browser.comeBack()
+    expect(ended).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['signed out', null],
+    ['signed somebody else in', 'user-2'],
+  ])('in localstorage, is told when the user comes back after another tab %s', async (_, next) => {
+    const browser = fakeBrowser()
+    await signedIn(browser, 'localstorage')
+    const here = await load('localstorage')
+    const { ended, stop } = watched(here)
+    browser.comeBack()
+    if (next) {
+      alter = (c) => ({ ...c, sub: next })
+      await signedIn(browser, 'localstorage')
+    } else {
+      await (await load('localstorage')).logout({ localOnly: true })
+    }
+    expect(ended).not.toHaveBeenCalled()
+    browser.comeBack()
+    browser.comeBack()
+    expect(ended).toHaveBeenCalledTimes(1)
+    expect(await here.getUser()).toBeNull()
+    expect((await (await load('localstorage')).getUser())?.sub).toBe(next ?? undefined)
+    stop()
+  })
+
+  it('is not told to one that stopped listening', async () => {
+    const browser = fakeBrowser()
+    await signedIn(browser, 'localstorage')
+    const here = await load('localstorage')
+    const { ended, stop } = watched(here)
+    stop()
+    await (await load('localstorage')).logout({ localOnly: true })
+    browser.comeBack()
+    expect(ended).not.toHaveBeenCalled()
+  })
+
+  it('says whether a sign-out sends the browser away', async () => {
+    const browser = fakeBrowser()
+    expect(await (await signedIn(browser, 'sessionstorage')).logout({ localOnly: true })).toBe(false)
+    expect(await (await signedIn(browser, 'sessionstorage')).logout()).toBe(true)
+    expect(browser.location.sentTo?.pathname).toBe('/oauth2/sessions/logout')
   })
 })

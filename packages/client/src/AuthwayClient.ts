@@ -76,6 +76,9 @@ export class AuthwayClient {
   // The tokens of this page are the ones every tab reads: what another tab
   // does with them counts here. Not so where localStorage cannot be written.
   private shared = false
+  // Whether whoever watches the session takes somebody to be signed in here.
+  private signedIn = false
+  private endListeners = new Set<() => void>()
 
   // In-memory cache
   private cache = {
@@ -381,14 +384,18 @@ export class AuthwayClient {
 
   /**
    * Logout
+   *
+   * @returns `true` when the browser is on its way to the provider, where the
+   * session ends: another navigation now would call that off.
    */
-  async logout(options: LogoutOptions = {}): Promise<void> {
+  async logout(options: LogoutOptions = {}): Promise<boolean> {
     this.sessionHint.clear()
+    this.signedIn = false
 
     // Local only logout
     if (options.localOnly) {
       this.dropTokens()
-      return
+      return false
     }
 
     // Get ID token before clearing (needed for logout URL)
@@ -399,8 +406,12 @@ export class AuthwayClient {
     // Redirect to logout endpoint
     if (typeof window !== 'undefined') {
       const logoutUrl = await this.buildLogoutUrl(options, idToken)
-      if (logoutUrl) window.location.assign(logoutUrl)
+      if (logoutUrl) {
+        window.location.assign(logoutUrl)
+        return true
+      }
     }
+    return false
   }
 
   // ==========================================
@@ -429,6 +440,8 @@ export class AuthwayClient {
       }
     }
 
+    // Asked to renew what still holds, this page has lost nothing.
+    if (this.cache.expiresAt && this.cache.expiresAt <= Date.now() + this.config.leeway * 1000) this.end()
     throw new LoginRequiredError()
   }
 
@@ -494,19 +507,30 @@ export class AuthwayClient {
    */
   private followOtherTab(held: string): boolean {
     if (!this.shared || this.storage.get('refreshToken') === held) return false
+    this.endWithOtherTab()
+    this.loadFromStorage()
+    if (this.cache.expiresAt) this.scheduleTokenRefresh((this.cache.expiresAt - Date.now()) / 1000)
+    return true
+  }
+
+  /**
+   * @throws LoginRequiredError when the tokens of this page, which every tab
+   * reads, are gone or somebody else's: another tab signed out, or them in
+   */
+  private endWithOtherTab(): void {
+    if (!this.shared) return
     if (!this.storage.get('accessToken')) {
       this.dropTokens()
+      this.end()
       throw new LoginRequiredError('Signed out in another tab')
     }
     const stored = this.storage.get('idToken')
     if (stored && decodeToken(stored).sub !== this.cache.user?.sub) {
       // Theirs stay where they are; this page goes on as nobody.
       this.forgetTokens()
+      this.end()
       throw new LoginRequiredError('Another user signed in in another tab')
     }
-    this.loadFromStorage()
-    if (this.cache.expiresAt) this.scheduleTokenRefresh((this.cache.expiresAt - Date.now()) / 1000)
-    return true
   }
 
   private async requestRefresh(): Promise<void> {
@@ -535,6 +559,7 @@ export class AuthwayClient {
     if (refused) {
       // Asking again with the same refresh token gets the same answer.
       this.dropTokens()
+      this.end()
       throw new LoginRequiredError(refused.message)
     }
 
@@ -552,6 +577,7 @@ export class AuthwayClient {
         // Whoever's these tokens are, they are not the ones this page was
         // showing — and the refresh token that brought them is spent.
         this.dropTokens()
+        this.end()
         throw new LoginRequiredError((error as Error).message)
       }
     }
@@ -631,6 +657,50 @@ export class AuthwayClient {
     } catch {
       return false
     }
+  }
+
+  /**
+   * Calls `listener` when the sign-in of this page is over without the
+   * application having asked for it: the provider refused to renew it, the
+   * access token ran out with nothing to renew it with — found when a token is
+   * asked for — or, with 'localstorage', another tab signed out or somebody
+   * else in. What another tab did is looked at when the user comes back to this
+   * one, not before: a page that sends its user to sign in as soon as they are
+   * signed out would otherwise do so while that tab is still signing out.
+   *
+   * Once for each sign-in, and never for `logout()`.
+   *
+   * @returns a function that stops the calls
+   */
+  onSessionEnded(listener: () => void): () => void {
+    // Each call its own, should one listener be given twice.
+    const own = () => listener()
+    if (this.endListeners.size === 0) this.watchForReturn('addEventListener')
+    this.endListeners.add(own)
+    return () => {
+      if (this.endListeners.delete(own) && this.endListeners.size === 0) this.watchForReturn('removeEventListener')
+    }
+  }
+
+  private watchForReturn(change: 'addEventListener' | 'removeEventListener'): void {
+    if (typeof window === 'undefined' || !window[change]) return
+    window[change]('focus', this.onReturn)
+    window.document?.[change]('visibilitychange', this.onReturn)
+  }
+
+  private onReturn = (): void => {
+    if (window.document?.visibilityState === 'hidden') return
+    try {
+      this.endWithOtherTab()
+    } catch {
+      // Told to the listeners.
+    }
+  }
+
+  private end(): void {
+    if (!this.signedIn) return
+    this.signedIn = false
+    for (const listener of [...this.endListeners]) listener()
   }
 
   /**
@@ -804,6 +874,7 @@ export class AuthwayClient {
     this.cache.idToken = result.idToken
     this.cache.refreshToken = result.refreshToken || null
     this.cache.user = result.user
+    this.signedIn = true
 
     // Calculate expiration from expires_in (supports both JWT and opaque tokens)
     if (result.expiresIn) {
@@ -875,6 +946,7 @@ export class AuthwayClient {
         this.cache.idToken = idToken
         this.cache.refreshToken = refreshToken
         this.cache.user = extractUser(idToken)
+        this.signedIn = true
         this.noteShared()
         // The hint goes with the tokens, whatever became of it meanwhile.
         this.sessionHint.set()

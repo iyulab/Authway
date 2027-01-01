@@ -237,8 +237,10 @@ Returns the cached token while it is valid (`ignoreCache` renews it anyway); oth
 Log out user and clear tokens.
 
 ```typescript
-await client.logout(options?: LogoutOptions): Promise<void>
+await client.logout(options?: LogoutOptions): Promise<boolean>
 ```
+
+Resolves `true` when the browser is on its way to the provider, where the session ends. Sending it somewhere else then calls the sign-out off.
 
 **Parameters**:
 
@@ -275,6 +277,16 @@ queryClient.cancelQueries()
 queryClient.clear()
 client.logout({ returnTo: window.location.origin })
 ```
+
+##### `onSessionEnded()`
+
+Be told when the sign-in is over without the application having asked for it.
+
+```typescript
+const stop = client.onSessionEnded(() => showSignedOut())
+```
+
+The listener is called once for each sign-in: when the provider refuses to renew it, when a token that ran out with nothing to renew it is asked for, and — with `cacheLocation: 'localstorage'`, when the user comes back to this tab — when another tab signed out or somebody else in. It is not called for `logout()`. `@authway/react` listens by itself.
 
 ---
 
