@@ -11,6 +11,9 @@
 # Test binary, built with `go test -c`
 *.test
 
+# What a run of the OpenID Foundation's conformance suite leaves
+openid-results/
+
 # Code coverage profiles and other test artifacts
 *.out
 coverage.*

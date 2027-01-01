@@ -42,6 +42,12 @@ comment says what it asserts.
 
 Each scenario provisions its own client and user and deletes them afterwards.
 
+## The OpenID Foundation's suite
+
+`openid/` runs the OpenID Foundation's own conformance suite against both
+editions: `node openid/run.mjs`. What it found is in
+[docs/CONFORMANCE.md](../../docs/CONFORMANCE.md).
+
 ## What a provider must offer to be run against
 
 - The public surfaces in `packages/contract/openapi.yaml`, with the admin API

@@ -20,6 +20,7 @@ covered in the CHANGELOG rather than a dedicated guide for now:
 
 - **[Constitution](./CONSTITUTION.md)** - What Authway is for and the rules it keeps whatever is built next
 - **[Scope](./scope.md)** - What is in Authway and what stays with the applications that use it
+- **[Conformance](./CONFORMANCE.md)** - What the OpenID Foundation's conformance suite finds on both editions, and how to repeat the run
 
 ## Core Documentation
 

@@ -1,7 +1,36 @@
 ## [Unreleased]
 
+### Added
+
+- **The OpenID Foundation's conformance suite is run against both editions** —
+  [docs/CONFORMANCE.md](docs/CONFORMANCE.md) has what it found, side by side, and the
+  one command that repeats the run. It is a run of our own, not a certification.
+
+### Changed
+
+- **Authway.NET asks PKCE of public clients only**, as Authway does — every client had
+  to send it, so an application with a secret whose library does not was refused.
+  A client that sends a challenge is still held to it, and the clients that are
+  registered already follow when the server starts.
+- **Request objects are refused in so many words** — Authway announced
+  `request_parameter_supported: true`, and a request with one ended on an error
+  screen. Discovery now says `false`, and the application is told
+  `request_not_supported` or `request_uri_not_supported` at its redirect URI. A
+  client that authenticates with a signed assertion could send a signed request
+  object until now: send the parameters themselves.
+
 ### Fixed
 
+- **An application hears what is wrong with its request** (Authway.NET) — a scope it
+  may not ask for, a missing challenge or a missing response type left the user on an
+  error page that could tell them nothing useful. The error now goes to the redirect URI, with the
+  `state`, when that address is registered.
+- **A sign-out goes back to an application only when it is that application's**
+  (Authway.NET) — with an `id_token_hint` the server did not sign, the user was still
+  sent to the application; that is now an error. With neither `id_token_hint` nor
+  `client_id`, the user is signed out and stays at "You are signed out".
+- **A sign-out with a `state` and nothing else signs the user out** — it ended on an
+  error screen with the user still signed in.
 - **Search engines no longer list the sign-in, account and administration screens** —
   both pages now carry `noindex`.
 - **Signing out of a page that requires a sign-in signs out** (`@authway/react`) —
