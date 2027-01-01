@@ -1,3 +1,4 @@
+import { decodeJwt } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.js'
 import { POST_LOGOUT_REDIRECT_URI, Provider, type TestClient, type TestUser } from '../src/provider.js'
@@ -39,6 +40,20 @@ describe('password login through the authorization-code flow', () => {
     expect(outcome.tokens.access_token).toBeTruthy()
     expect(outcome.tokens.id_token).toBeTruthy()
     expect(outcome.sub).toBeTruthy()
+  })
+
+  it.each([
+    { scopes: ['openid'], says: [] },
+    { scopes: ['openid', 'email'], says: ['email', 'email_verified'] },
+    { scopes: ['openid', 'profile'], says: ['name'] },
+  ])('the ID token and userinfo say of the person what $scopes names', async ({ scopes, says }) => {
+    const outcome = await provider.continueLogin(await provider.startLogin(client, scopes), user)
+    expect(outcome.kind, JSON.stringify(outcome)).toBe('code')
+    if (outcome.kind !== 'code') return
+    subjects.add(outcome.sub)
+    const told = (claims: object) => ['email', 'email_verified', 'name'].filter((claim) => claim in claims)
+    expect(told(decodeJwt(outcome.tokens.id_token!))).toEqual(says)
+    expect(told((await provider.userinfo(outcome.tokens.access_token)).body as object)).toEqual(says)
   })
 
   it('signs a user in who is asked to sign in again (prompt=login) — in a fresh browser and in one that already holds their session', async () => {

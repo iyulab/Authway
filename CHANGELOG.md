@@ -12,6 +12,11 @@
   to send it, so an application with a secret whose library does not was refused.
   A client that sends a challenge is still held to it, and the clients that are
   registered already follow when the server starts.
+- **The ID token and `userinfo` say of a person what the application asked for** —
+  Authway put the address and the name in both whatever the scopes were. `email` and
+  `email_verified` now need the scope `email`, `name` the scope `profile`, as on
+  Authway.NET. An application that reads them and does not ask has to add the scope.
+  Access tokens are as they were.
 - **Request objects are refused in so many words** — Authway announced
   `request_parameter_supported: true`, and a request with one ended on an error
   screen. Discovery now says `false`, and the application is told

@@ -165,8 +165,10 @@ Read them at the top level. That is what the contract
 ([`TokenClaims`](../packages/contract/openapi.yaml)) describes, and it is the
 same from every Authway provider.
 
-The **ID token** carries the same claims plus
-`email_verified`. Its `amr` is there from every provider — how the user signed in: `pwd` (password), `otp`
+The **ID token** is for the application the user signed in to, and says of them
+what it asked for: `email` and `email_verified` with the scope `email`, `name`
+with `profile`. `userinfo` answers the same. An access token always carries
+`email` and `name`. The ID token's `amr` is there from every provider — how the user signed in: `pwd` (password), `otp`
 (authenticator code), `mfa` (more than one factor), `email` (emailed link),
 `fed` (another identity provider). An application that requires a second
 factor checks for `mfa` in `amr`; one that requires a recent sign-in asks for

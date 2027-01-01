@@ -5304,13 +5304,22 @@ export interface components {
              *     single tenant carries that tenant's id.
              */
             tenant_id: string;
-            email: string;
+            /**
+             * @description The user's address. An access token always carries it; the ID token
+             *     and userinfo when the scope `email` was granted.
+             */
+            email?: string;
             /**
              * @description The user's display name, as one string. The provider carries no
-             *     given_name, family_name or preferred_username.
+             *     given_name, family_name or preferred_username. An access token
+             *     carries it; the ID token and userinfo when the scope `profile` was
+             *     granted.
              */
             name?: null | string;
-            /** @description In the ID token, whether the provider verified the address. */
+            /**
+             * @description In the ID token and at userinfo, with `email`: whether the provider
+             *     verified the address.
+             */
             email_verified?: boolean;
             /**
              * @description Unix time at which the user of the session the token came from

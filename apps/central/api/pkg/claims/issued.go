@@ -3,6 +3,7 @@ package claims
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -150,12 +151,20 @@ func (i Issued) AccessToken(stored ClaimMap) map[string]any {
 	return out
 }
 
-// IDToken returns the claims for an ID token: those of the access token, plus
-// whether the email address is verified and, for one, that the person is a
-// people manager.
-func (i Issued) IDToken(stored ClaimMap) map[string]any {
+// IDToken returns the claims for an ID token, which userinfo repeats. What they
+// say about the person is what the application was granted to learn: the address
+// and whether it is verified with the scope email, the name with profile. A
+// people manager's says so.
+func (i Issued) IDToken(stored ClaimMap, granted []string) map[string]any {
 	out := i.AccessToken(stored)
-	out["email_verified"] = i.EmailVerified
+	if slices.Contains(granted, "email") {
+		out["email_verified"] = i.EmailVerified
+	} else {
+		delete(out, "email")
+	}
+	if !slices.Contains(granted, "profile") {
+		delete(out, "name")
+	}
 	if i.PeopleManager {
 		out["people_manager"] = true
 	}

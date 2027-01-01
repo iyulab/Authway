@@ -71,7 +71,9 @@ past the tenant's own retention.
   address and whether the provider verified it, the name, and the picture
   address when the account has none.
 - **Tokens** issued to applications carry the account id (`sub`) and the
-  claims Authway asserts — `tenant_id`, `email`, `name`, `email_verified` —
+  claims Authway asserts — `tenant_id`, `email`, `name`, `email_verified`; in the
+  ID token and at `userinfo` the address and the name only with the scopes `email`
+  and `profile` —
   with the application's custom claims ([claims](api/claims.md)).
 
 The service's own logs name email addresses in some lines (an invitation

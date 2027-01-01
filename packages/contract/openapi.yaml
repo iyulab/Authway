@@ -8103,7 +8103,7 @@ components:
 
         An application identifies a user by issuer and `sub`.
       type: object
-      required: [sub, tenant_id, email, auth_time]
+      required: [sub, tenant_id, auth_time]
       properties:
         sub:
           type: string
@@ -8117,15 +8117,23 @@ components:
           description: |
             The tenant the user belongs to. Always present: a provider with a
             single tenant carries that tenant's id.
-        email: { type: string }
+        email:
+          type: string
+          description: |
+            The user's address. An access token always carries it; the ID token
+            and userinfo when the scope `email` was granted.
         name:
           type: ['null', string]
           description: |
             The user's display name, as one string. The provider carries no
-            given_name, family_name or preferred_username.
+            given_name, family_name or preferred_username. An access token
+            carries it; the ID token and userinfo when the scope `profile` was
+            granted.
         email_verified:
           type: boolean
-          description: In the ID token, whether the provider verified the address.
+          description: |
+            In the ID token and at userinfo, with `email`: whether the provider
+            verified the address.
         auth_time:
           type: integer
           description: |
@@ -8202,7 +8210,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/TokenClaims'
         - type: object
-          required: [iss, sub, exp, iat, client_id, scope]
+          required: [iss, sub, email, exp, iat, client_id, scope]
           properties:
             iss: { type: string, description: The issuer. }
             exp: { type: integer }

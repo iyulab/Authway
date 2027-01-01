@@ -598,7 +598,7 @@ func (h *AuthHandler) storedClaims(c *fiber.Ctx, u *user.User) claims.ClaimMap {
 // about them would be taken for one that was not asked to say them.
 func (h *AuthHandler) consentSession(c *fiber.Ctx, consentReq *hydra.ConsentRequest, u *user.User, granted []string, handle string) (*hydra.ConsentSession, error) {
 	stored, issued := h.storedClaims(c, u), issuedFor(u)
-	access, id := issued.AccessToken(stored), issued.IDToken(stored)
+	access, id := issued.AccessToken(stored), issued.IDToken(stored, granted)
 	if h.groupClaims != nil && slices.Contains(granted, group.Scope) {
 		groups, err := h.groupClaims(c.Context(), u.TenantID, u.ID)
 		if err != nil {

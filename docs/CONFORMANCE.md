@@ -38,10 +38,10 @@ Suite `release-v5.3.7`, static clients, `response_type=code`, run on
 | Test | Authway | Authway.NET | What it is |
 |---|---|---|---|
 | `oidcc-discovery-endpoint-verification` | ● | | The discovery document has three members the suite does not know: the address for approval requests, which is Authway's own, and two the engine underneath adds about signing algorithms. |
-| `oidcc-server` | ● | ● | The ID token says more than was asked: `tenant_id`, which every token of Authway carries, and a claim or two of the engine underneath. Authway also has the address and the name in it, whatever scopes were asked for. |
-| `oidcc-scope-email`, `oidcc-alternate-happy-flow` | ● | ● | The address is in the ID token as well as at the userinfo endpoint, so that an application needs no second request. On Authway the name is too. |
+| `oidcc-server` | ● | ● | The ID token says more than was asked: `tenant_id`, which every token of Authway carries, and a claim or two of the engine underneath. |
+| `oidcc-scope-email`, `oidcc-alternate-happy-flow` | ● | ● | The address is in the ID token as well as at the userinfo endpoint, so that an application needs no second request. |
 | `oidcc-scope-profile` | ● | ● | Of the claims of `profile`, Authway keeps the name only. It has no birth date, picture or website to give. |
-| `oidcc-claims-essential` | ● | ● | The `claims` request parameter is not supported, and discovery says so. Authway answers with the name all the same, also in the ID token; Authway.NET does not answer with it unless `profile` was asked for. |
+| `oidcc-claims-essential` | ● | ● | The `claims` request parameter is not supported, and discovery says so. The name comes with the scope `profile`, which the test does not ask for. |
 | `oidcc-ensure-request-with-acr-values-succeeds` | ● | ● | `acr_values` is accepted and not acted on. How the user signed in is in `amr`. |
 
 ## Skipped
