@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-02
+
+> Minor. The company that runs an installation of Authway.NET changes its name,
+> mail, sign-up and administrators on a page of its own, and lets somebody back in
+> where no mail is sent. The account screen of Authway.NET, which signed in again
+> without end in 0.21.0, opens. Authway.NET adds its columns by itself when it
+> starts; the central edition has no migration. Breaking before 1.0: mail servers
+> that take only NTLM or Kerberos sign-ins, see «Changed».
+
 ### Added
 
 - **A company changes the settings of its installation by itself** — everything
