@@ -520,7 +520,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	clientDocuments := clientdoc.NewStore(db, cfg.Security.AllowPrivateTargets)
 	clientAdmitter := clientdoc.NewAdmitter(db, clientDocuments, clientdoc.NewFetcher(outbound.Policy{AllowPrivate: cfg.Security.AllowPrivateTargets}), clientService, signInState, zapLogger)
 	documentsVouch = clientAdmitter.Vouches
-	authorizationEndpoint := handler.NewAuthorizationEndpoint(cfg.Hydra.PublicURL, strings.TrimRight(cfg.App.FrontendURL, "/")+"/error", clientAdmitter, zapLogger)
+	authorizationEndpoint := handler.NewAuthorizationEndpoint(cfg.Hydra.PublicURL, strings.TrimRight(cfg.App.FrontendURL, "/")+"/error", clientAdmitter, clientService, zapLogger)
 	// Letting such a client in may read its document and register a loopback
 	// port, for anyone who sends the request: those requests are bounded per
 	// address, the rest pass untouched.

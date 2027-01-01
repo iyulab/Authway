@@ -130,6 +130,10 @@ func (d *Discovery) overlay(engine map[string]any) map[string]any {
 	doc["frontchannel_logout_supported"] = false
 	doc["frontchannel_logout_session_supported"] = false
 	doc["request_uri_parameter_supported"] = false
+	// A request object is refused (AuthorizationEndpoint).
+	doc["request_parameter_supported"] = false
+	delete(doc, "request_object_signing_alg_values_supported")
+	delete(doc, "require_request_uri_registration")
 	// The authorization server's draft of verifiable credentials: no part of
 	// what Authway offers.
 	delete(doc, "credentials_endpoint_draft_00")

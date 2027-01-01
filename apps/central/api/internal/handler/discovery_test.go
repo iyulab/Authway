@@ -67,7 +67,7 @@ func TestDiscovery_SaysWhatTheDeploymentOffers(t *testing.T) {
 	if got := list("token_endpoint_auth_signing_alg_values_supported"); !slices.Contains(got, "ES256") {
 		t.Errorf("signing algs: %v", got)
 	}
-	if doc["frontchannel_logout_supported"] != false || doc["request_uri_parameter_supported"] != false || doc["request_parameter_supported"] != true {
+	if doc["frontchannel_logout_supported"] != false || doc["request_uri_parameter_supported"] != false || doc["request_parameter_supported"] != false {
 		t.Errorf("logout/request: %v %v %v", doc["frontchannel_logout_supported"], doc["request_uri_parameter_supported"], doc["request_parameter_supported"])
 	}
 	for _, name := range []string{"credentials_endpoint_draft_00", "credentials_supported_draft_00"} {

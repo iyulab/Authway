@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 
+	"authway/apps/central/api/pkg/client"
 	"authway/apps/central/api/pkg/clientdoc"
 	"github.com/gofiber/fiber/v2"
 	"go.uber.org/zap"
@@ -25,22 +27,31 @@ type ClientAdmitter interface {
 // (dev-docs/client-metadata-documents.md).
 //
 // A refusal goes to the error screen, never to the redirect URI the request
-// names: no one has checked that address yet.
+// names: no one has checked that address yet. The one exception is a request
+// object, which is not supported: OpenID Connect has the application told
+// (Core 1.0 section 3.1.2.6), and it is, at an address it registered.
 type AuthorizationEndpoint struct {
 	engine   string
 	errorURL string
 	admitter ClientAdmitter
+	clients  ClientReader
 	logger   *zap.Logger
+}
+
+// ClientReader reads a registered client.
+type ClientReader interface {
+	GetByClientID(clientID string) (*client.Client, error)
 }
 
 // NewAuthorizationEndpoint returns an AuthorizationEndpoint. engineURL is the
 // authorization server's public address, the one browsers reach; errorURL is
 // the error screen.
-func NewAuthorizationEndpoint(engineURL, errorURL string, admitter ClientAdmitter, logger *zap.Logger) *AuthorizationEndpoint {
+func NewAuthorizationEndpoint(engineURL, errorURL string, admitter ClientAdmitter, clients ClientReader, logger *zap.Logger) *AuthorizationEndpoint {
 	return &AuthorizationEndpoint{
 		engine:   strings.TrimRight(engineURL, "/") + "/oauth2/auth",
 		errorURL: errorURL,
 		admitter: admitter,
+		clients:  clients,
 		logger:   logger,
 	}
 }
@@ -53,6 +64,14 @@ func (h *AuthorizationEndpoint) Authorize(c *fiber.Ctx) error {
 	query, values, err := authorizationRequest(c)
 	if err != nil {
 		return h.refuse(c, "invalid_request", "The authorization request could not be read.")
+	}
+	// The authorization server takes a request object only from a client whose
+	// keys it has, and leaves everyone else at the error screen.
+	if values.Get("request") != "" {
+		return h.refuseToClient(c, values, "request_not_supported", "Request objects are not supported: send the parameters themselves.")
+	}
+	if values.Get("request_uri") != "" {
+		return h.refuseToClient(c, values, "request_uri_not_supported", "Request objects are not supported: send the parameters themselves.")
 	}
 	if clientID := values.Get("client_id"); h.admitter != nil && clientdoc.IsClientIDURL(clientID) {
 		if err := h.admitter.Admit(c.UserContext(), clientID, values.Get("redirect_uri"), c.IP()); err != nil {
@@ -79,6 +98,36 @@ func (h *AuthorizationEndpoint) Authorize(c *fiber.Ctx) error {
 func (h *AuthorizationEndpoint) refuse(c *fiber.Ctx, code, description string) error {
 	q := url.Values{"error": {code}, "error_description": {description}}
 	return c.Redirect(h.errorURL+"?"+q.Encode(), fiber.StatusSeeOther)
+}
+
+// refuseToClient answers the application with an error at the redirect URI the
+// request names beside its request object, when that is exactly one the client
+// registered; without one the error screen says it.
+func (h *AuthorizationEndpoint) refuseToClient(c *fiber.Ctx, values url.Values, code, description string) error {
+	redirectURI, mode := values.Get("redirect_uri"), values.Get("response_mode")
+	if redirectURI == "" || (mode != "" && mode != "query" && mode != "fragment") {
+		return h.refuse(c, code, description)
+	}
+	registered, err := h.clients.GetByClientID(values.Get("client_id"))
+	if err != nil || !registered.Active || !slices.Contains(registered.RedirectURIs, redirectURI) {
+		return h.refuse(c, code, description)
+	}
+	target, err := url.Parse(redirectURI)
+	if err != nil {
+		return h.refuse(c, code, description)
+	}
+	answer := url.Values{"error": {code}, "error_description": {description}}
+	if state := values.Get("state"); state != "" {
+		answer.Set("state", state)
+	}
+	if mode == "fragment" {
+		return c.Redirect(redirectURI+"#"+answer.Encode(), fiber.StatusSeeOther)
+	}
+	if target.RawQuery != "" {
+		target.RawQuery += "&"
+	}
+	target.RawQuery += answer.Encode()
+	return c.Redirect(target.String(), fiber.StatusSeeOther)
 }
 
 // authorizationRequest is the request's parameters, from its query or, posted,
