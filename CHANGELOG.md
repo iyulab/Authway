@@ -12,6 +12,7 @@
   to send it, so an application with a secret whose library does not was refused.
   A client that sends a challenge is still held to it, and the clients that are
   registered already follow when the server starts.
+- **The login screens and the console sign in with `@authway/client` 0.8.0.**
 - **The ID token and `userinfo` say of a person what the application asked for** —
   Authway put the address and the name in both whatever the scopes were. `email` and
   `email_verified` now need the scope `email`, `name` the scope `profile`, as on
