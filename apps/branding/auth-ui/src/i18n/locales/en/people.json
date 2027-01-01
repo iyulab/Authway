@@ -75,6 +75,10 @@
     "unname": {
       "title": "Remove {{name}} as manager?",
       "body": "They keep their account and lose only this page."
+    },
+    "recover": {
+      "title": "Create a recovery link for {{name}}?",
+      "body": "First make sure yourself that it is really them. Whoever opens the link gets this account. It works once within 24 hours, and using it removes the current password, passkeys and second factor and signs the account out everywhere. Who created it is recorded, and the person sees it on their account screen."
     }
   },
   "groups": {
@@ -90,5 +94,13 @@
   },
   "signInAgain": "This change asks you to sign in again. Then do it once more.",
   "no": "Cancel",
-  "done": "Done."
+  "done": "Done.",
+  "administrator": "Administrator",
+  "administratorsOnly": "Only an administrator can change an administrator’s account",
+  "change": "Change",
+  "recover": "Create a recovery link",
+  "recoverNote": "For someone who has lost every way in",
+  "recoveryLink": "Recovery link",
+  "lastAdministrator": "The last administrator cannot be changed",
+  "handOverRecovery": "Hand this recovery link to {{name}} yourself. It works for 24 hours and cannot be shown again once you leave this page."
 }

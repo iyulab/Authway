@@ -128,6 +128,12 @@
     "signup_not_allowed": "The organization no longer lets this address sign up.",
     "user_already_member": "You are already a member of this workspace.",
     "user_code_invalid": "$t(auth:device.errors.user_code_invalid)",
-    "user_code_required": "$t(auth:device.errors.user_code_required)"
+    "user_code_required": "$t(auth:device.errors.user_code_required)",
+    "administrator_required": "Only an administrator can do this.",
+    "administrators_account": "Only an administrator can change an administrator’s account.",
+    "last_administrator": "There is only one administrator. Name another first.",
+    "mail_available": "Email can be sent. Send a password reset email instead.",
+    "links_unavailable": "The server has no address for its screens, so no link can be made. Tell whoever installed it.",
+    "mail_required": "Not available while no email is sent."
   }
 }

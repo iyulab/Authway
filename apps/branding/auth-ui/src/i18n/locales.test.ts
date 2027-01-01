@@ -11,7 +11,7 @@ const en = Object.fromEntries(Object.entries(files).filter(([p]) => p.includes('
 
 type Tree = { [key: string]: string | Tree }
 
-const NAMESPACES = ['common', 'auth', 'consent', 'password', 'errors', 'people'] as const
+const NAMESPACES = ['common', 'auth', 'consent', 'password', 'errors', 'people', 'settings'] as const
 
 function flat(tree: Tree, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {}
@@ -45,7 +45,7 @@ describe('locales', () => {
         ([key, value]) => value === tables.en[ns][key] && /[A-Za-z]{4,}/.test(value) && !value.startsWith('$t('),
       )
       // Names and product terms are the same in both languages.
-      const allowed = /^(Authway|Google|GitHub|Microsoft|Apple|OAuth|OpenID|JWT|ABCD-EFGH)\b/
+      const allowed = /^(Authway|Google|GitHub|Microsoft|Apple|OAuth|OpenID|JWT|ABCD-EFGH|STARTTLS|company\.example)\b/
       expect(same.filter(([, value]) => !allowed.test(value)).map(([key]) => `${ns}:${key}`)).toEqual([])
     })
   }

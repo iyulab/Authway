@@ -35,6 +35,13 @@ import (
 // and no fewer (a declared member the server ignores is a false promise).
 func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 	declared := contractRequestBodies(t)
+	// Not read here, where administrators are the console's members (capabilities.installation_settings).
+	for _, op := range []string{"PUT /api/v1/people/{id}", "PUT /api/v1/users/{id}"} {
+		if !declared[op].members["administrator"] {
+			t.Errorf("%s: the contract no longer declares administrator, which this test sets aside", op)
+		}
+		delete(declared[op].members, "administrator")
+	}
 	for _, tc := range []struct {
 		op   string
 		body any
@@ -125,6 +132,10 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 	}
 	// Not served here, where an emailed sign-in link makes the account (capabilities.signup_link).
 	delete(declared, "POST /api/v1/login-flows/{flow}/sign-up")
+	// Nor these, which here are settings of a tenant (capabilities.installation_settings).
+	delete(declared, "PUT /api/v1/installation/name")
+	delete(declared, "PUT /api/v1/installation/mail")
+	delete(declared, "PUT /api/v1/installation/signup")
 	// Every other body the contract declares is held to what the server reads.
 	for op := range declared {
 		t.Errorf("%s: the contract declares a body this test does not compare with the one the server reads", op)

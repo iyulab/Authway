@@ -10,7 +10,8 @@ import AccountDelegations from './AccountDelegations'
 import AccountSessions from './AccountSessions'
 import { useLoad } from '../utils/useLoad'
 import { contract } from '../utils/contract'
-import { httpsUrl, readStored, refusal, returnPath, signIn, useAccountSession } from './accountSession'
+import { dropDraft } from './settingsForms'
+import { httpsUrl, readStored, refusal, returnPath, signIn, useAccountSession, type Comeback } from './accountSession'
 
 export type { AccountEntry } from './accountSession'
 
@@ -52,8 +53,16 @@ export const AccountCallbackPage: React.FC = () => {
     if (!exchanges.has(key)) exchanges.set(key, signIn(stored.entry).handleRedirectCallback())
     exchanges
       .get(key)!
-      .then(() => navigate(returnPath(stored), { replace: true }))
-      .catch(() => setFailed(true))
+      .then(() => {
+        const path = returnPath(stored)
+        // What the settings page kept over a sign-in, when this is the way back to another screen.
+        if (!path.startsWith('/settings?')) dropDraft()
+        navigate(path, { replace: true, state: { signedIn: true } satisfies Comeback })
+      })
+      .catch(() => {
+        dropDraft()
+        setFailed(true)
+      })
   }, [navigate])
 
   return (

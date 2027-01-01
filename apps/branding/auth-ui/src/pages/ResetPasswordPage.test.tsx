@@ -57,4 +57,17 @@ describe('ResetPasswordPage', () => {
 
     expect(await screen.findByRole('link', { name: i18n.t('password:reset.invalidToken.requestAgain') })).toHaveAttribute('href', to)
   })
+
+  it.each([
+    [true, 'password:reset.recovery'],
+    [undefined, 'password:reset.subtitle'],
+  ])('says what a recovery link takes away before it is used (%s)', async (recovery, text) => {
+    server.use(
+      http.get('http://localhost:8080/api/v1/email/verify-reset-token', () => HttpResponse.json({ valid: true, password_min_length: 8, recovery }))
+    )
+
+    renderAt('/reset-password?token=t')
+
+    expect(await screen.findByText(i18n.t(text))).toBeInTheDocument()
+  })
 })

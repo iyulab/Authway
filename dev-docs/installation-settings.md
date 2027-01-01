@@ -2,12 +2,12 @@
 
 **Question:** how does a company that installed Authway decide by itself where its
 mail goes out and how its people get in, and who may decide it?
-**Level:** L3 · **Status:** designed, not built · **Source:** this page; the
+**Level:** L3 · **Status:** built in Authway.NET · **Source:** this page; the
 screen is the mock-up `dev-docs/installation-settings.html` (open it in a browser)
 
 An installation of Authway.NET is set up once by whoever installs it and is then
-run by the company. Today everything about it is set on the server, so a company
-that changes its mail password needs the installer. What a company decides for
+run by the company. Were everything about it set on the server, a company that
+changes its mail password would need the installer. What a company decides for
 itself belongs on a page; what the server needs in order to run stays on the
 server.
 
@@ -69,9 +69,12 @@ again.
   installation's keys. Changing host, port, user or encryption needs it entered
   again: otherwise whoever reaches the page could have it sent to a server of
   their own.
-- **A user name and password are never sent without encryption.**
+- **A user name and password entered here are never sent without encryption.**
+  Only whoever configures the server can decide otherwise, for a relay on the same
+  machine.
 - The answer names one of a few reasons: no answer, refused the credentials,
-  refused the sender, refused the recipient, no valid certificate. What the
+  refused the sender, refused the recipient or the message, offered no encryption,
+  no valid certificate. What the
   server said is shown in one line, and only when it greeted as a mail server.
   Tries are limited, so the page is not a way to look around the network.
 
@@ -97,6 +100,8 @@ administrator makes a **recovery link** from the person's row on the people page
 and hands it over.
 
 - It works once, for 24 hours, and a new one replaces the earlier one.
+- It stands on the word of whoever made it, and ends when they are suspended,
+  removed or no administrator any more. It also ends when mail is connected.
 - Nothing about the account changes until it is opened and finished. Then the
   password, the passkeys and the second factor are removed, every session ends,
   and the person sets the next password. An administrator takes away and never
@@ -113,7 +118,8 @@ and hands it over.
 - The page takes a token of the account screen's client and no other, like the
   people page, and is served on the installation's own host only.
 - Mail, administrators and recovery links need a recent sign-in. What was entered
-  is kept while the person signs in again.
+  is kept while the person signs in again: in that tab, for ten minutes, and the
+  mail password only when the save that goes on afterwards needs it.
 - A save carries the version it was made from. When someone else saved in
   between, it is refused and the current values are shown.
 - Every change is in the audit log: who, when, and which settings. A password is

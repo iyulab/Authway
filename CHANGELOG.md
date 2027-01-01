@@ -1,6 +1,31 @@
 ## [Unreleased]
 
+### Added
+
+- **A company changes the settings of its installation by itself** — everything
+  about an installation of Authway.NET was set on the server, so a company that
+  changed its mail password needed whoever had installed it. Administrators of the
+  company now have a page, `/settings`: the organization's name, the mail server
+  (or the one set on the server, or none), how new people get in, and who the
+  administrators are. Saving a mail connection sends a test message first, and a
+  refused one leaves the earlier connection in use. Name the first administrator
+  with the administration key: `PUT /api/v1/users/{id}` with
+  `"administrator": true`. New: `/api/v1/installation`, `administrator` on users and
+  people, `capabilities.installation_settings`. Authway.NET only; in the central
+  edition these are settings of a tenant.
+- **A way back where no mail is sent** — someone who forgot their password in an
+  installation without mail had none. An administrator now makes a recovery link
+  on the people page and hands it over. It works once, for 24 hours; using it
+  removes the password, the passkeys and the second factor and ends every session,
+  and the person sees on the account screen who made it. New:
+  `POST /api/v1/people/{id}/recovery-link`. Authway.NET only.
+
 ### Changed
+
+- **Authway.NET talks to mail servers by itself** — encryption from the first byte
+  (port 465) now works: `Authway:Mail:Smtp:Tls` = `true` with port 465 means that, and
+  STARTTLS with any other port. A server that takes only NTLM or Kerberos sign-ins is no longer supported; enter a
+  user of a server that takes `PLAIN` or `LOGIN`.
 
 - **The login screens and the console check who a sign-in is for** — both use
   `@authway/client` 0.7.0, so an ID token whose issuer, audience, lifetime or

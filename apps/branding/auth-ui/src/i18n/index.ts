@@ -9,6 +9,7 @@ import koConsent from './locales/ko/consent.json'
 import koPassword from './locales/ko/password.json'
 import koErrors from './locales/ko/errors.json'
 import koPeople from './locales/ko/people.json'
+import koSettings from './locales/ko/settings.json'
 
 import enCommon from './locales/en/common.json'
 import enAuth from './locales/en/auth.json'
@@ -16,6 +17,7 @@ import enConsent from './locales/en/consent.json'
 import enPassword from './locales/en/password.json'
 import enErrors from './locales/en/errors.json'
 import enPeople from './locales/en/people.json'
+import enSettings from './locales/en/settings.json'
 
 const resources = {
   ko: {
@@ -25,6 +27,7 @@ const resources = {
     password: koPassword,
     errors: koErrors,
     people: koPeople,
+    settings: koSettings,
   },
   en: {
     common: enCommon,
@@ -33,6 +36,7 @@ const resources = {
     password: enPassword,
     errors: enErrors,
     people: enPeople,
+    settings: enSettings,
   },
 }
 
@@ -46,7 +50,7 @@ i18n
     supportedLngs: ['ko', 'en'],
     nonExplicitSupportedLngs: true,
     defaultNS: 'common',
-    ns: ['common', 'auth', 'consent', 'password', 'errors', 'people'],
+    ns: ['common', 'auth', 'consent', 'password', 'errors', 'people', 'settings'],
 
     detection: {
       order: ['querystring', 'localStorage', 'navigator', 'htmlTag'],

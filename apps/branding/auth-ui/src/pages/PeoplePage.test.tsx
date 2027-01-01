@@ -103,6 +103,47 @@ describe('PeoplePage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('lets an administrator make a recovery link, shown once, where no mail is sent', async () => {
+    organization = { ...organization, sends_mail: false, administrator: true, makes_recovery_links: true }
+    people = [person('mina', { name: 'Mina', administrator: true, last_administrator: true }), person('ann', { name: 'Ann' }), person('bo', { state: 'suspended' })]
+    let recent = false
+    answers('post', '/ann/recovery-link', () =>
+      recent ? HttpResponse.json({ url: 'https://login.example/reset-password?token=t', expires_at: '2027-01-02T00:00:00Z' }, { status: 201 }) : problem(401, 'insufficient_user_authentication'),
+    )
+    render(<PeoplePage />)
+    expect(await row('Mina')).toHaveTextContent('AdministratorYou')
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings?client_id=mate')
+    await user.click(screen.getByRole('button', { name: 'Manage Mina' }))
+    expect(screen.queryByRole('menuitem', { name: /recovery link/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /Suspend/ })).toHaveTextContent('The last administrator cannot be changed')
+    await user.keyboard('{Escape}')
+
+    await choose('Ann', 'Create a recovery link')
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByText(/make sure yourself that it is really them/)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Create a recovery link' }))
+    expect(await dialog.findByRole('button', { name: 'Sign in again' })).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+
+    recent = true
+    await choose('Ann', 'Create a recovery link')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create a recovery link' }))
+    expect(await screen.findByLabelText('Recovery link')).toHaveValue('https://login.example/reset-password?token=t')
+    expect(screen.getByText(/Hand this recovery link to Ann yourself/)).toBeInTheDocument()
+  })
+
+  it('offers a manager nothing on the account of an administrator', async () => {
+    organization = { ...organization, administrator: false }
+    people = [mina, person('ann', { name: 'Ann', administrator: true })]
+    render(<PeoplePage />)
+    expect(await row('Ann')).toHaveTextContent('Administrator')
+    await user.click(screen.getByRole('button', { name: 'Manage Ann' }))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+    expect(screen.getByRole('menuitem')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem')).toHaveTextContent('Only an administrator can change an administrator’s account')
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument()
+  })
+
   it('approves or refuses someone who asked for an account', async () => {
     people = [mina, person('r1', { email: 'yes@example.com', state: 'waiting', expires_at: '2027-01-23T00:00:00Z' }), person('r2', { email: 'no@example.com', name: 'Noah', state: 'waiting', expires_at: '2027-01-23T00:00:00Z' })]
     answers('post', '/signup-requests/r1/approve', () => HttpResponse.json({ message: 'ok' }, { status: 201 }))

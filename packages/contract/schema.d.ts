@@ -1014,7 +1014,11 @@ export interface paths {
          *     screen's token: a token of any other application is `403
          *     account_application_required`, a person without the mark `403
          *     people_manager_required`. The tenant is the caller's own; an id of
-         *     another tenant, or of an account a program operates, is `404`. The one
+         *     another tenant, or of an account a program operates, is `404`. Where
+         *     the installation has administrators (`capabilities.installation_settings`),
+         *     an administrator may make these calls too, and a people manager's call
+         *     that changes an administrator's account is `403
+         *     administrators_account`. The one
          *     who asks comes first, then who waits for an answer, then open invitations,
          *     then everyone by name.
          */
@@ -1211,13 +1215,20 @@ export interface paths {
          *     recent sign-in (`401 insufficient_user_authentication`). The only
          *     active people manager cannot be suspended or unmarked (`409
          *     last_people_manager`).
+         *
+         *     `administrator` is for an installation with administrators
+         *     (`capabilities.installation_settings`): only an administrator names or
+         *     removes one (`403 administrator_required`), after a recent sign-in. The
+         *     only active administrator cannot be suspended or unmarked (`409
+         *     last_administrator`).
          */
         put: operations["updatePerson"];
         post?: never;
         /**
          * Delete a person's account
          * @description Needs a recent sign-in. The only active people manager cannot be
-         *     deleted (`409 last_people_manager`).
+         *     deleted (`409 last_people_manager`), nor the only active administrator
+         *     (`409 last_administrator`).
          */
         delete: operations["deletePerson"];
         options?: never;
@@ -1266,6 +1277,146 @@ export interface paths {
          *     mail_unavailable`.
          */
         post: operations["sendPersonPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}/recovery-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the link that lets a person back in where no mail is sent
+         * @description Offered when `capabilities.installation_settings` is true. For someone
+         *     who forgot their password in an installation that sends no mail: an
+         *     administrator makes the link and hands it over. It opens the
+         *     password-reset screen, works once, for 24 hours, and a new one replaces
+         *     the earlier one. It ends sooner when whoever made it stops being an
+         *     active administrator, or when the installation begins to send mail.
+         *     Nothing about the account changes until it is opened
+         *     and a password is chosen with it; then the password, the passkeys and
+         *     the second factor are removed, every session ends, and the account's
+         *     address counts as unproved, because whoever opened the link may not be
+         *     its owner. The person sees on their account screen who made the link
+         *     and whether it was used (`recovery_link` of their profile).
+         *
+         *     Only an administrator makes one (`403 administrator_required`), after a
+         *     recent sign-in, and not for themselves (`409 own_account`). A suspended
+         *     account is `409 account_suspended`; where mail is sent it is `409
+         *     mail_available`, and where the server has no address for its screens
+         *     `409 links_unavailable`.
+         */
+        post: operations["makePersonRecoveryLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/installation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the company decides for its own installation
+         * @description Offered when `capabilities.installation_settings` is true. Every call
+         *     under `/api/v1/installation` is made by an administrator - a person
+         *     marked `administrator` - with the account screen's token: a token of
+         *     any other application is `403 account_application_required`, a person
+         *     without the mark `403 administrator_required`. Each part is saved by
+         *     itself and carries the `version` it was read at; when someone else
+         *     saved that part in between, the answer is `409 settings_changed` and
+         *     nothing is saved. Every change is in the audit log by the names of the
+         *     settings, without their values.
+         */
+        get: operations["getInstallation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/installation/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Name the organization */
+        put: operations["setInstallationName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/installation/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide where mail goes out
+         * @description Needs a recent sign-in (`401 insufficient_user_authentication`). Saving
+         *     is sending: a test message goes through the named connection to the
+         *     caller's own address, and when the mail server does not take it nothing
+         *     is changed (`409 mail_not_accepted`, with `reason`). Tries are limited
+         *     (`429`).
+         *
+         *     A stored password is never answered. It is kept when `password` is left
+         *     out and host, port, encryption and user are as they were; otherwise
+         *     `400 password_required`. A user with `encryption: none` is `400
+         *     encryption_required`.
+         *
+         *     Choosing `none`, and connecting mail again after it, leaves sign-up
+         *     closed (`signup_mode: closed`).
+         */
+        put: operations["setInstallationMail"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/installation/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide how new people get in
+         * @description The sign-up policy of a tenant (`TenantSettings`), as far as a company
+         *     decides it. A domain where anyone can have an address is refused (`400
+         *     public_mail_domain`, naming the `domain`); `domains` without one is
+         *     `400 domain_required`. Where no mail is sent nobody can prove an
+         *     address, and `signup_mode: domains` is `409 mail_required`.
+         */
+        put: operations["setInstallationSignup"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4317,6 +4468,77 @@ export interface webhooks {
 export interface components {
     schemas: {
         /**
+         * @description `installed` is the connection the server is configured with, `own` one
+         *     an administrator entered, `none` sends no mail.
+         * @enum {string}
+         */
+        InstallationMailMode: "installed" | "own" | "none";
+        /**
+         * @description `starttls` turns the connection into an encrypted one before anything
+         *     else is said, `tls` begins with one.
+         * @enum {string}
+         */
+        MailEncryption: "starttls" | "tls" | "none";
+        /**
+         * @description What the company decides for its own installation. Each part carries
+         *     the version a change to it names.
+         */
+        Installation: {
+            name: {
+                version: string;
+                /** @description null until someone names the organization. */
+                name: null | string;
+                /** @description What people see now. */
+                shown: string;
+            };
+            mail: {
+                version: string;
+                mode: components["schemas"]["InstallationMailMode"];
+                /** @description The connection the server is configured with, told by its sender alone; null where there is none. */
+                installed: null | {
+                    from: string;
+                };
+                /** @description The connection in use when the mode is `own`, null otherwise. */
+                own: null | {
+                    host: string;
+                    port: number;
+                    encryption: components["schemas"]["MailEncryption"];
+                    user: string;
+                    /** @description Whether a password is stored and can still be read. */
+                    has_password: boolean;
+                    from: string;
+                };
+            };
+            signup: {
+                version: string;
+                /** @description false while no mail is sent: nobody can sign up by themselves. */
+                available: boolean;
+                /** @enum {string} */
+                signup_mode: "closed" | "domains";
+                /** @enum {string} */
+                signup_approval: "auto" | "admin";
+                /** @enum {string} */
+                invite_scope: "any" | "domains";
+                allowed_domains: string[];
+                /** @description What someone without an invitation is told; empty for the general text. */
+                signup_contact: string;
+            };
+            administrators: {
+                id: string;
+                /** @description Empty when none is known. */
+                name: string;
+                email: string;
+                /** @description false while the account is suspended. */
+                active: boolean;
+                /** @description The only active administrator, who cannot be removed. */
+                last: boolean;
+            }[];
+            me: {
+                id: string;
+                email: string;
+            };
+        };
+        /**
          * @description The address is proved, and the tenant looks at each person who signs
          *     up: a request was passed on to its administrators, and a mail comes
          *     when it is approved. The answer is the same for an address that asked
@@ -5282,6 +5504,18 @@ export interface components {
             email_verified?: boolean;
             /** @description Whether the account has a password — one that signs in only by link or by another provider has none. */
             has_password?: boolean;
+            /**
+             * @description The newest recovery link an administrator made for the account in
+             *     the last 30 days. Told to the account screen's token alone.
+             */
+            recovery_link?: {
+                /** @description The name of the administrator, or the address of one without a name. */
+                made_by: null | string;
+                /** Format: date-time */
+                made_at: string;
+                /** @description When a password was chosen with it. */
+                used_at: null | string;
+            };
             created_at?: string;
             updated_at?: string;
         };
@@ -5663,6 +5897,10 @@ export interface components {
             people_manager: boolean;
             /** @description The only active people manager, who cannot be suspended, deleted or unmarked here. */
             last_people_manager: boolean;
+            /** @description An administrator of the installation. Absent means false. */
+            administrator?: boolean;
+            /** @description The only active administrator, who cannot be suspended, deleted or unmarked. Absent means false. */
+            last_administrator?: boolean;
             last_login_at: null | string;
             /** @description When an invitation's link stops working or a request stops waiting. */
             expires_at: null | string;
@@ -5691,6 +5929,8 @@ export interface components {
             account_kind?: "person" | "automation" | "test";
             /** @description Whether the person manages the tenant's people on the people page. */
             people_manager?: boolean;
+            /** @description Whether the person administers the installation (capabilities.installation_settings). Absent means false. */
+            administrator?: boolean;
             /** @description The sign-in providers the account is linked to (google, github, microsoft, apple) — empty for one that signs in only by password or emailed link. */
             connections?: string[];
             totp_enabled?: boolean;
@@ -5985,6 +6225,13 @@ export interface components {
              *     (naming the member).
              */
             client_provider_apps?: boolean;
+            /**
+             * @description The installation's own administrators decide its name, its mail and
+             *     how people get in (/api/v1/installation), and make recovery links
+             *     (/api/v1/people/{id}/recovery-link). Absent means false: these are
+             *     settings of a tenant, changed on the console.
+             */
+            installation_settings?: boolean;
             ciba: boolean;
         };
         /**
@@ -6064,6 +6311,11 @@ export interface components {
              *     address_held, address_taken, address_unproved, address_undoable,
              *     insufficient_user_authentication, not_connected,
              *     last_sign_in_method, invalid_scope, internal_error,
+             *     administrator_required, administrators_account, last_administrator,
+             *     cannot_administer, own_account, mail_available, links_unavailable,
+             *     settings_changed, mail_not_accepted, password_required,
+             *     encryption_required, public_mail_domain, domain_required,
+             *     mail_required,
              *     invalid_enabled_auth_providers, client_id_taken, invalid_client_id,
              *     incomplete_provider_credentials,
              *     internal_server_error. A refusal that carries only an HTTP status
@@ -6140,6 +6392,16 @@ export interface components {
             };
             content: {
                 "application/problem+json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The installation's settings as they are now */
+        Installation: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Installation"];
             };
         };
         /**
@@ -7555,6 +7817,18 @@ export interface operations {
                          *     `people_managers_edit_groups`).
                          */
                         edits_groups: boolean;
+                        /**
+                         * @description Whether the caller is an administrator of the
+                         *     installation: the settings (`/api/v1/installation`) are
+                         *     open to them. Absent means false.
+                         */
+                        administrator?: boolean;
+                        /**
+                         * @description Whether the caller may make a recovery link now
+                         *     (`POST /api/v1/people/{id}/recovery-link`). Absent means
+                         *     false.
+                         */
+                        makes_recovery_links?: boolean;
                     };
                 };
             };
@@ -7843,6 +8117,7 @@ export interface operations {
                 "application/json": {
                     active?: boolean;
                     people_manager?: boolean;
+                    administrator?: boolean;
                 };
             };
         };
@@ -7915,6 +8190,165 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    makePersonRecoveryLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Made; the link is given this once */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getInstallation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Installation"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setInstallationName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Installation"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setInstallationMail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: string;
+                    mode: components["schemas"]["InstallationMailMode"];
+                    /** @description With `own`: the name or the address of the mail server. */
+                    host?: string;
+                    port?: number;
+                    encryption?: components["schemas"]["MailEncryption"];
+                    /** @description Empty where the server asks for none. */
+                    user?: string;
+                    password?: string;
+                    /** @description The sender's address. */
+                    from?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Installation"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            /**
+             * @description Someone else changed it (code settings_changed), or the mail server
+             *     did not take the test message (code mail_not_accepted)
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"] & {
+                        /** @enum {string} */
+                        reason?: "no_answer" | "encryption_unavailable" | "certificate_invalid" | "credentials_refused" | "sender_refused" | "recipient_refused" | "message_refused";
+                        /** @description The line the mail server refused with, when it greeted as one. */
+                        server_said?: string;
+                    };
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    setInstallationSignup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: string;
+                    /** @enum {string} */
+                    signup_mode: "closed" | "domains";
+                    /** @enum {string} */
+                    signup_approval: "auto" | "admin";
+                    /** @enum {string} */
+                    invite_scope: "any" | "domains";
+                    allowed_domains: string[];
+                    signup_contact?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Installation"];
+            /** @description Refused */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"] & {
+                        /** @description The refused domain (code public_mail_domain). */
+                        domain?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listOwnPasskeys: {
@@ -8490,6 +8924,12 @@ export interface operations {
                         valid: true;
                         message?: string;
                         password_min_length: components["schemas"]["PasswordMinLengthInForce"];
+                        /**
+                         * @description true for a recovery link an administrator made: choosing
+                         *     a password with it also removes the account's passkeys and
+                         *     second factor. Absent means false.
+                         */
+                        recovery?: boolean;
                     };
                 };
             };
@@ -13273,6 +13713,16 @@ export interface operations {
                      *     tenant. A credential scoped to a tenant cannot change it.
                      */
                     people_manager?: boolean;
+                    /**
+                     * @description Where `capabilities.installation_settings` is true: true
+                     *     lets the person decide the installation's settings
+                     *     (`/api/v1/installation`) and make recovery links, besides
+                     *     what a people manager does. This is how the first
+                     *     administrator is named, and another when none can sign in.
+                     *     An account a program operates cannot carry it (`409
+                     *     cannot_administer`).
+                     */
+                    administrator?: boolean;
                 };
             };
         };

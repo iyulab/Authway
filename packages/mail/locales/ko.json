@@ -94,5 +94,11 @@
     "when": "시각: {{at}}",
     "warningTitle": "⚠️ 본인이 아니신가요?",
     "warning": "바로 조직의 관리자에게 알리세요. 직접 확인하셨다면 따로 할 일은 없습니다."
+  },
+  "mailtest": {
+    "subject": "Authway - 메일 연결 시험{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "✅ 메일 연결이 동작합니다",
+    "intro": "관리자가 설정 화면에서 이 메일 서버를 연결했습니다. 이제 초대, 비밀번호 재설정, 주소 확인 메일이 이 길로 나갑니다.",
+    "action": "따로 할 일은 없습니다."
   }
 }

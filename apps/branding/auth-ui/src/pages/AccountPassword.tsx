@@ -1,6 +1,7 @@
 import { problemMessage } from '../utils/problem'
 import React, { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Schemas } from '../utils/contract'
 import { useLoad } from '../utils/useLoad'
 
 interface Props {
@@ -15,8 +16,10 @@ interface Props {
  * account that signs in by link or another provider, set a first one.
  */
 const AccountPassword: React.FC<Props> = ({ call, signInAgain }) => {
-  const { t } = useTranslation(['auth', 'common'])
+  const { t, i18n } = useTranslation(['auth', 'common'])
   const [hasPassword, setHasPassword] = useState<boolean | null>(null)
+  /** The link an administrator made to let the person back in, which the person is told of. */
+  const [recovery, setRecovery] = useState<Schemas['OwnProfile']['recovery_link'] | null>(null)
   const [open, setOpen] = useState(false)
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -31,8 +34,10 @@ const AccountPassword: React.FC<Props> = ({ call, signInAgain }) => {
     useCallback(
       async (signal: AbortSignal) => {
         const res = await call('/api/v1/profile/me', { signal })
-        const has = res.ok ? Boolean(((await res.json()) as { has_password?: boolean }).has_password) : true
-        if (!signal.aborted) setHasPassword(has)
+        const profile = res.ok ? ((await res.json()) as Schemas['OwnProfile']) : null
+        if (signal.aborted) return
+        setHasPassword(profile ? Boolean(profile.has_password) : true)
+        setRecovery(profile?.recovery_link ?? null)
       },
       [call],
     ),
@@ -75,6 +80,7 @@ const AccountPassword: React.FC<Props> = ({ call, signInAgain }) => {
   }
 
   if (hasPassword === null) return null
+  const moment = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
   const field = (id: string, label: string, value: string, set: (v: string) => void, autoComplete: string) => (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-gray-700">
@@ -94,6 +100,13 @@ const AccountPassword: React.FC<Props> = ({ call, signInAgain }) => {
   return (
     <section className="bg-white shadow rounded-lg p-6 space-y-4">
       <h2 className="text-lg font-semibold text-gray-900">{t('auth:account.password.title')}</h2>
+      {recovery && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {recovery.used_at
+            ? t('auth:account.recovery.used', { by: recovery.made_by, made: moment(recovery.made_at), used: moment(recovery.used_at) })
+            : t('auth:account.recovery.unused', { by: recovery.made_by, made: moment(recovery.made_at) })}
+        </p>
+      )}
       {done && (
         <p role="status" className="text-sm text-green-700">
           {t(done === 'all' ? 'auth:account.password.changedSignInAgain' : 'auth:account.password.changed')}

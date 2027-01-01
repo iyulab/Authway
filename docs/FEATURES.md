@@ -99,6 +99,18 @@ Full reference: [api/claims.md](api/claims.md).
 
 ---
 
+## Settings a company changes by itself
+
+An installation of Authway.NET has a page on which the company's own
+administrators name the organization, connect its mail server, decide how new
+people get in and name other administrators, without the person who installed it.
+Where no mail is sent, an administrator can also make a recovery link for someone
+who forgot their password.
+
+See [api/account.md](api/account.md#the-settings-of-an-installation).
+
+---
+
 ## Popup Login
 
 No-redirect authentication flow supporting both local and external OAuth providers (Google, GitHub, etc.).

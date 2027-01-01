@@ -51,7 +51,12 @@ var outsideContract = map[string]string{
 // In the contract for an implementation that offers it, and not served here,
 // where a capability says so.
 var servedElsewhere = map[string]string{
-	"POST /api/v1/login-flows/{}/sign-up": "capabilities.signup_link: here an emailed sign-in link makes the account",
+	"POST /api/v1/login-flows/{}/sign-up":  "capabilities.signup_link: here an emailed sign-in link makes the account",
+	"GET /api/v1/installation":             "capabilities.installation_settings: here these are settings of a tenant, changed on the console",
+	"PUT /api/v1/installation/name":        "capabilities.installation_settings",
+	"PUT /api/v1/installation/mail":        "capabilities.installation_settings",
+	"PUT /api/v1/installation/signup":      "capabilities.installation_settings",
+	"POST /api/v1/people/{}/recovery-link": "capabilities.installation_settings",
 }
 
 // The server as configured here registers every optional route: the token

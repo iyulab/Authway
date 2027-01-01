@@ -1,0 +1,113 @@
+{
+  "title": "Settings",
+  "pages": "Pages",
+  "save": "Save",
+  "saved": "Saved.",
+  "no": "Cancel",
+  "loadFailed": "The settings could not be loaded.",
+  "retry": "Try again",
+  "denied": "Only administrators can use this page. You can still invite and look after people on the People page.",
+  "unavailable": "This page is for installations a company runs itself.",
+  "otherSaved": "Another administrator changed this a moment ago. The current values are loaded below. Check them and save again.",
+  "tooMany": "The mail server was tried too often. Save again in a while.",
+  "again": {
+    "title": "Please sign in again",
+    "body": "This is an important setting, so we check your sign-in once more. What you entered is kept.",
+    "yes": "Sign in again"
+  },
+  "name": {
+    "title": "Name of the organization",
+    "body": "Shown on the sign-in screen, in invitations and in email.",
+    "notChosen": "Not chosen yet, so people see “{{shown}}”.",
+    "short": "Use at least two characters."
+  },
+  "mail": {
+    "title": "Email",
+    "body": "Invitations, password resets and address checks are sent by email.",
+    "none": "Send none",
+    "noneBody": "You copy invitation links and hand them over. People cannot sign up by themselves.",
+    "installed": "The one connected at installation",
+    "installedBody": "Used as the installer set it. Sender: {{from}}",
+    "own": "Our own mail server",
+    "ownBody": "Enter the details of your SMTP server.",
+    "host": "Server",
+    "port": "Port",
+    "encryption": "Encryption",
+    "starttls": "STARTTLS",
+    "tls": "TLS",
+    "plain": "None (internal network only)",
+    "user": "User name",
+    "userHint": "Leave empty if the server asks for none.",
+    "password": "Password",
+    "passwordKept": "Stored. Enter one only to change it.",
+    "passwordAgain": "Another server or user needs the password entered again.",
+    "passwordNote": "A stored password is never shown to anyone again.",
+    "from": "Sender address",
+    "send": "Send a test and save",
+    "sendHint": "A test message goes to {{email}}. If the server does not take it, nothing changes.",
+    "sending": "Sending…",
+    "accepted": "The mail server took the test message. Check that it reached {{email}}. If it did not, look at the sender address.",
+    "needed": "Fill in the empty fields.",
+    "needsEncryption": "A user name and password are not sent without encryption. Choose an encryption, or leave the user name empty.",
+    "refused": {
+      "credentials_refused": "The mail server refused the user name or password. The earlier settings stay in use.",
+      "no_answer": "The mail server did not answer within 10 seconds. Check the address, the port and the firewall. The earlier settings stay in use.",
+      "encryption_unavailable": "The mail server does not offer this encryption. Try another encryption or port. The earlier settings stay in use.",
+      "certificate_invalid": "The mail server’s certificate cannot be trusted. Check that the address is the name on the certificate and that it has not expired. The earlier settings stay in use.",
+      "sender_refused": "The mail server refused the sender address. Enter one it may send from. The earlier settings stay in use.",
+      "recipient_refused": "The mail server refused the recipient ({{email}}). Check that it may send outside as well. The earlier settings stay in use.",
+      "message_refused": "The mail server did not take the test message. The earlier settings stay in use."
+    },
+    "off": {
+      "title": "Send no email?",
+      "body": "People will not be able to sign up by themselves, and someone who forgets their password needs a recovery link from an administrator. Invitations already sent still work.",
+      "yes": "Send none"
+    },
+    "check": "Check “{{field}}”."
+  },
+  "signup": {
+    "title": "How new people get in",
+    "body": "Invitations work whichever you choose.",
+    "invited": "Invited people only",
+    "invitedBody": "A manager invites them one by one.",
+    "atOnce": "At once, with a company address",
+    "atOnceBody": "Whoever proves an address in the domains below is in.",
+    "approved": "With a company address and a manager’s approval",
+    "approvedBody": "Whoever proves their address waits for approval, and a manager lets them in on the People page.",
+    "needsMail": "Not available while no email is sent, because an address cannot be proved. Connect email above first.",
+    "domains": "Company email domains",
+    "domainExample": "company.example",
+    "domainNeeded": "Enter at least one domain.",
+    "domainBad": "Enter the domain only, like company.example.",
+    "domainOpen": "Anyone can get an address at {{domain}}. Enter company domains only.",
+    "dropDomain": "Remove {{domain}}",
+    "inviteThese": "Invite only addresses in these domains",
+    "contact": "What someone without an invitation is told",
+    "contactExample": "For example: Office, extension 1234",
+    "contactHint": "Shown on the sign-in screen. Left empty, a general text is shown."
+  },
+  "administrators": {
+    "title": "Administrators",
+    "body": "They use this page, look after people and create recovery links. They decide where email goes out, so this role can affect every account.",
+    "you": "You",
+    "suspended": "Suspended",
+    "remove": "Remove",
+    "removeOf": "Remove {{name}}",
+    "last": "The last administrator cannot be removed.",
+    "one": "There is only one administrator. If they cannot sign in, someone has to go to the server, so it is better to have a second.",
+    "add": "Add an administrator",
+    "ask": {
+      "title": "Remove {{name}} as administrator?",
+      "body": "They keep their account and lose this page."
+    },
+    "pick": {
+      "title": "Who should be an administrator?",
+      "body": "Choose from the people on the People page. For looking after people only, make them a manager there.",
+      "yes": "Add",
+      "find": "Find by name or email",
+      "none": "There is nobody to choose.",
+      "more": "There are more. Type a name to find someone.",
+      "loadFailed": "The people could not be loaded."
+    }
+  }
+}

@@ -5,12 +5,15 @@ import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import './index.css'
 import { initializeAppInsights } from './utils/appInsights'
+import { dropOldDraft } from './pages/settingsForms'
 
 // Initialize i18n
 import './i18n'
 
 // Telemetry, where the deployment has it; the page does not wait for it
 void initializeAppInsights()
+
+dropOldDraft()
 
 // Create a client
 const queryClient = new QueryClient({

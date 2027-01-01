@@ -53,6 +53,11 @@ export const readStored = (): Stored | null => {
   }
 }
 
+/** What a screen finds in its location when it is opened by the comeback from a sign-in. */
+export interface Comeback {
+  signedIn: true
+}
+
 /** Where the comeback from sign-in goes: the screen that sent the user, when it is a path on this site. */
 export const returnPath = (stored: Stored): string =>
   // A browser reads "/\host" as "//host": another site.

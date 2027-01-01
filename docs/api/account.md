@@ -605,3 +605,57 @@ present only for a manager, tells your application whether to show the link.
 - An installation that sends no mail shows the manager the invitation's link
   once, to hand over. An account made from such a link has
   `email_verified: false`: nobody proved the address.
+- In an installation with administrators (next section) an administrator uses the
+  page too, and their account is out of a manager's reach (`403
+  administrators_account`).
+
+## The settings of an installation
+
+A company that installed Authway.NET decides for itself, on a page, what its
+organization is called, where its mail goes out, how new people get in, and who
+may decide it:
+
+```
+{login screens}/settings?client_id=<your application's client_id>
+```
+
+Offered when `capabilities.installation_settings` is true. In the central edition
+these are settings of a tenant, changed in the console.
+
+Who may use it is a mark of its own on the account, an **administrator**, apart
+from the mark of a people manager: whoever decides where mail goes out could read
+a password reset on its way. Whoever holds the server names the first one with the
+administration key, and one more should none be able to sign in:
+
+```http
+PUT /api/v1/users/{id}
+Authorization: Bearer <admin key>
+
+{ "administrator": true }
+```
+
+Administrators name others on the page. The last active one cannot be suspended,
+deleted or removed (`409 last_administrator`). An administrator looks after the
+people as well, and carries the claim `people_manager: true`.
+
+- **Mail** goes out through the connection the server is configured with, through
+  a mail server the administrator enters, or not at all; what the page chose wins
+  over the server's configuration. Saving sends a test message to the
+  administrator's own address, and when the mail server does not take it nothing
+  changes. A stored password is never shown again, and is asked for anew when the
+  server, the port, the encryption or the user changes.
+- **How new people get in** is the tenant's sign-up policy: invited people only,
+  or the company's domains, at once or after a manager's approval. Without mail
+  nobody can prove an address, so there are invitations only.
+- **A recovery link** lets someone back in who forgot their password where no mail
+  is sent. An administrator makes it on the people page
+  (`POST /api/v1/people/{id}/recovery-link`) and hands it over. It works once, for
+  24 hours, and ends sooner when whoever made it stops being an active
+  administrator or the installation begins to send mail. Using it removes the password, the passkeys and the second factor,
+  ends every session and leaves the address unproved
+  (`email_verified: false`). The person sees on the account screen who made it and
+  whether it was used.
+- Mail, administrators and recovery links need a recent sign-in. Every change is
+  in the audit log by the names of the settings, without their values.
+
+The API is `/api/v1/installation`, for the account screen's token only.

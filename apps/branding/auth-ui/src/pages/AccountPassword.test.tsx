@@ -53,6 +53,15 @@ describe('AccountPassword', () => {
     ])
   })
 
+  it.each([
+    [null, /created a recovery link for this account on .* It has not been used/],
+    ['2027-01-02T04:00:00Z', /A new password was set on .* with a recovery link the administrator boss@example.com/],
+  ])('tells the person of a recovery link an administrator made (used: %s)', async (used_at, text) => {
+    const call = async () => json(200, { id: 'u', has_password: true, recovery_link: { made_by: 'boss@example.com', made_at: '2027-01-02T03:00:00Z', used_at } })
+    render(<AccountPassword call={call} signInAgain={signInAgain} />)
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
   it('says a new password found in known breaches, and keeps what was typed', async () => {
     const call = callWith(true, () => json(400, { code: 'password_breached', detail: 'this password appears in known data breaches; choose a different one' }))
     render(<AccountPassword call={call} signInAgain={signInAgain} />)

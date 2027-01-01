@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { useLoad } from '../utils/useLoad'
 import { problemMessage } from '../utils/problem'
 import { PersonGroups, type PersonGroup } from '../components/PersonGroups'
-import { httpsUrl, refusal, useAccountSession } from './accountSession'
+import { BUTTON, DANGER, Dialog, FIELD, Mark, OrganizationPage, PRIMARY } from '../components/organization'
+import { refusal, useAccountSession } from './accountSession'
 
 type State = 'active' | 'invited' | 'suspended' | 'waiting'
 
@@ -16,6 +17,9 @@ interface Person {
   state: State
   people_manager: boolean
   last_people_manager: boolean
+  /** An administrator of the installation; absent where there are none. */
+  administrator?: boolean
+  last_administrator?: boolean
   last_login_at: string | null
   expires_at: string | null
   /** Absent where the installation has no groups. */
@@ -29,17 +33,15 @@ interface Organization {
   applications: { client_id: string; name: string }[]
   sends_mail: boolean
   edits_groups?: boolean
+  administrator?: boolean
+  makes_recovery_links?: boolean
 }
 
 /** An act that asks first, by what the dialog says. */
-type Question = { act: 'suspend' | 'endSessions' | 'name' | 'unname' | 'delete' | 'refuse'; person: Person }
+type Question = { act: 'suspend' | 'endSessions' | 'name' | 'unname' | 'delete' | 'refuse' | 'recover'; person: Person }
 
 const PAGE = 50
 const TABS = ['all', 'active', 'waiting', 'invited', 'suspended'] as const
-const BUTTON = 'rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed'
-const PRIMARY = 'rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed'
-const DANGER = 'rounded-lg bg-red-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed'
-const FIELD = 'rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm'
 const BADGE: Record<State, string> = {
   active: 'bg-emerald-50 text-emerald-700',
   invited: 'bg-amber-50 text-amber-800',
@@ -73,7 +75,7 @@ const PeoplePage: React.FC = () => {
   const [address, setAddress] = useState('')
   const [application, setApplication] = useState('')
   const [inviteError, setInviteError] = useState<string | null>(null)
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null)
+  const [link, setLink] = useState<{ to: string; url: string; recovers?: boolean } | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
   const [grouping, setGrouping] = useState<Person | null>(null)
@@ -135,7 +137,7 @@ const PeoplePage: React.FC = () => {
     setStatus('')
     try {
       const res = await call(`/api/v1/people${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-      if (res.ok) return (await res.json().catch(() => ({}))) as { accept_url?: string }
+      if (res.ok) return (await res.json().catch(() => ({}))) as { accept_url?: string; url?: string }
       const problem = await refusal(res)
       if (problem.code === 'insufficient_user_authentication') setNeedsSignIn(true)
       else if (problem.code === 'people_manager_required') setDenied(true)
@@ -149,7 +151,7 @@ const PeoplePage: React.FC = () => {
   }
 
   const invited = (email: string, answer: { accept_url?: string }) => {
-    setLink(answer.accept_url ? { email, url: answer.accept_url } : null)
+    setLink(answer.accept_url ? { to: email, url: answer.accept_url } : null)
     if (!answer.accept_url) setStatus(t('people:sent', { email }))
     reload()
   }
@@ -203,6 +205,15 @@ const PeoplePage: React.FC = () => {
       if (await act('POST', `/signup-requests/${person.id}/refuse`)) setQuestion(null)
       return
     }
+    if (what === 'recover') {
+      setError(null)
+      const answer = await send('POST', `/${person.id}/recovery-link`, undefined, setError)
+      if (!answer?.url) return
+      setLink({ to: named(person), url: answer.url, recovers: true })
+      setQuestion(null)
+      window.scrollTo({ top: 0 })
+      return
+    }
     if (what === 'endSessions') {
       if (await act('DELETE', `/${person.id}/sessions`)) setQuestion(null)
       return
@@ -218,27 +229,16 @@ const PeoplePage: React.FC = () => {
     setQuestion({ act: what, person })
   }
 
-  const backHref = httpsUrl(entry?.app.client_uri)
   const page = (body: React.ReactNode) => (
-    <div className="min-h-screen bg-gray-50">
-      <main className="mx-auto max-w-[860px] px-4 pt-16 pb-20 text-gray-900 sm:pt-12">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="min-h-6 text-gray-500">{organization?.name}</p>
-            <h1 className="text-2xl font-bold">{t('people:title')}</h1>
-          </div>
-          {backHref && (
-            <a href={backHref} className="text-sm font-medium text-indigo-600 underline hover:text-indigo-500 sm:mr-24">
-              {t('auth:account.backTo', { app: entry!.app.name })}
-            </a>
-          )}
-        </div>
-        {body}
-      </main>
-      <div role="status" className={status ? 'fixed bottom-6 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white' : 'sr-only'}>
-        {status}
-      </div>
-    </div>
+    <OrganizationPage
+      title={t('people:title')}
+      name={organization?.name}
+      app={entry?.app}
+      tabs={organization?.administrator ? { clientId: appClientId!, open: 'people', pages: ['people', 'settings'] } : undefined}
+      status={status}
+    >
+      {body}
+    </OrganizationPage>
   )
   const alert = (message: string, action?: React.ReactNode) => (
     <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-900">
@@ -302,9 +302,9 @@ const PeoplePage: React.FC = () => {
 
       {link && (
         <div className="mt-4 rounded-lg bg-indigo-50 px-4 py-3 text-sm">
-          {t('people:handOver', { email: link.email })}
+          {link.recovers ? t('people:handOverRecovery', { name: link.to }) : t('people:handOver', { email: link.to })}
           <div className="mt-2 flex gap-2">
-            <input readOnly aria-label={t('people:link')} value={link.url} onFocus={(e) => e.target.select()} className={`${FIELD} min-w-0 flex-1`} />
+            <input readOnly aria-label={link.recovers ? t('people:recoveryLink') : t('people:link')} value={link.url} onFocus={(e) => e.target.select()} className={`${FIELD} min-w-0 flex-1`} />
             <button type="button" className={BUTTON} onClick={() => void navigator.clipboard.writeText(link.url).then(() => setStatus(t('people:copied')), () => setError(t('common:errorOccurred')))}>
               {t('people:copy')}
             </button>
@@ -342,7 +342,10 @@ const PeoplePage: React.FC = () => {
             </li>
           ))}
         {!loading &&
-          people.map((p) => (
+          people.map((p) => {
+            // Why the person can be neither suspended nor deleted, when they cannot.
+            const kept = p.last_administrator ? t('people:lastAdministrator') : p.last_people_manager ? t('people:last') : undefined
+            return (
             <li
               key={p.id}
               className="relative grid grid-cols-[1fr_40px] items-center gap-x-3 gap-y-1 border-t border-gray-200 px-4 py-3 first:border-t-0 sm:grid-cols-[1fr_130px_150px_40px]"
@@ -350,7 +353,7 @@ const PeoplePage: React.FC = () => {
               <div className="min-w-0">
                 <div className="font-semibold break-words">
                   {named(p)}
-                  {p.people_manager && <Mark>{t('people:manager')}</Mark>}
+                  {p.administrator ? <Mark>{t('people:administrator')}</Mark> : p.people_manager && <Mark>{t('people:manager')}</Mark>}
                   {p.id === organization.me && <Mark>{t('people:you')}</Mark>}
                 </div>
                 {p.name && <div className="text-[13px] break-all text-gray-500">{p.email}</div>}
@@ -385,6 +388,10 @@ const PeoplePage: React.FC = () => {
                         {t('people:cancelInvitation')}
                       </Item>
                     </>
+                  ) : p.administrator && !organization.administrator ? (
+                    <Item disabled note={t('people:administratorsOnly')} onClick={() => {}}>
+                      {t('people:change')}
+                    </Item>
                   ) : (
                     <>
                       {organization.edits_groups && (
@@ -398,26 +405,32 @@ const PeoplePage: React.FC = () => {
                         </Item>
                       )}
                       {mails && p.state === 'active' && <Item onClick={() => void act('POST', `/${p.id}/password-reset`)}>{t('people:reset')}</Item>}
+                      {organization.makes_recovery_links && p.state === 'active' && p.id !== organization.me && (
+                        <Item note={t('people:recoverNote')} onClick={() => ask('recover', p)}>
+                          {t('people:recover')}
+                        </Item>
+                      )}
                       {/* Their own are on the account screen. */}
                       {p.state === 'active' && p.id !== organization.me && (
                         <Item note={t('people:endSessionsNote')} onClick={() => ask('endSessions', p)}>
                           {t('people:endSessions')}
                         </Item>
                       )}
-                      {p.state === 'active' && !p.people_manager && <Item onClick={() => ask('name', p)}>{t('people:name')}</Item>}
-                      {p.state === 'active' && p.people_manager && (
+                      {/* An administrator manages people anyway. */}
+                      {p.state === 'active' && !p.administrator && !p.people_manager && <Item onClick={() => ask('name', p)}>{t('people:name')}</Item>}
+                      {p.state === 'active' && !p.administrator && p.people_manager && (
                         <Item disabled={p.last_people_manager} note={p.last_people_manager ? t('people:last') : undefined} onClick={() => ask('unname', p)}>
                           {t('people:unname')}
                         </Item>
                       )}
                       {p.state === 'active' ? (
-                        <Item disabled={p.last_people_manager} note={p.last_people_manager ? t('people:last') : t('people:suspendNote')} onClick={() => ask('suspend', p)}>
+                        <Item disabled={!!kept} note={kept ?? t('people:suspendNote')} onClick={() => ask('suspend', p)}>
                           {t('people:suspend')}
                         </Item>
                       ) : (
                         <Item onClick={() => void act('PUT', `/${p.id}`, { active: true })}>{t('people:restore')}</Item>
                       )}
-                      <Item danger disabled={p.last_people_manager} note={p.last_people_manager ? t('people:last') : undefined} onClick={() => ask('delete', p)}>
+                      <Item danger disabled={!!kept} note={kept} onClick={() => ask('delete', p)}>
                         {t('people:delete')}
                       </Item>
                     </>
@@ -425,7 +438,8 @@ const PeoplePage: React.FC = () => {
                 </Menu>}
               </div>
             </li>
-          ))}
+            )
+          })}
         {!loading && (people.length === 0 || (total === 1 && tab === 'all' && !query)) && (
           <li className="border-t border-gray-200 px-5 py-11 text-center text-gray-500 first:border-t-0">{people.length === 0 ? t('people:none') : t('people:empty')}</li>
         )}
@@ -487,10 +501,6 @@ const PeoplePage: React.FC = () => {
     </>,
   )
 }
-
-const Mark: React.FC<React.PropsWithChildren> = ({ children }) => (
-  <span className="ml-1.5 rounded-md bg-indigo-100 px-1.5 py-px text-xs font-semibold text-indigo-800">{children}</span>
-)
 
 /** The groups a person is in, the first few by name. */
 const Groups: React.FC<{ of: PersonGroup[]; label: string }> = ({ of, label }) => (
@@ -560,32 +570,6 @@ const Menu: React.FC<React.PropsWithChildren<{ label: string; open: boolean; onT
         </div>
       )}
     </div>
-  )
-}
-
-/** A question over the page: the browser keeps the focus in it, and Escape closes it. */
-const Dialog: React.FC<React.PropsWithChildren<{ title: string; onClose: () => void }>> = ({ title, onClose, children }) => {
-  const box = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = box.current!
-    if (!dialog.open) dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  return (
-    <dialog
-      ref={box}
-      aria-labelledby="question"
-      onCancel={(e) => {
-        e.preventDefault()
-        onClose()
-      }}
-      className="m-auto w-[calc(100%-2rem)] max-w-[420px] rounded-2xl p-6 backdrop:bg-black/40"
-    >
-      <h2 id="question" className="mb-2 text-lg font-bold">
-        {title}
-      </h2>
-      {children}
-    </dialog>
   )
 }
 

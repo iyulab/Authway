@@ -94,5 +94,11 @@
     "when": "When: {{at}}",
     "warningTitle": "⚠️ Was this not you?",
     "warning": "Tell an administrator of your organization at once. If you confirmed the change yourself, there is nothing you need to do."
+  },
+  "mailtest": {
+    "subject": "Authway - Test of your mail connection{{#organization}} ({{organization}}){{/organization}}",
+    "heading": "✅ The mail connection works",
+    "intro": "An administrator connected this mail server on the settings page. Invitations, password resets and address checks go out this way from now on.",
+    "action": "There is nothing you need to do."
   }
 }

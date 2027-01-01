@@ -27,6 +27,8 @@ export default function ResetPasswordPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState('');
+  // A recovery link an administrator made: what else using it takes away is said before.
+  const [recovers, setRecovers] = useState(false);
   const [passwordLength, setPasswordLength] = useState(LEAST_PASSWORD_LENGTH);
 
   // Validate token on mount
@@ -46,6 +48,7 @@ export default function ResetPasswordPage() {
         if (response.ok && data?.valid) {
           setIsTokenValid(true);
           setPasswordLength(Number(data.password_min_length) || LEAST_PASSWORD_LENGTH);
+          setRecovers(data.recovery === true);
         } else if (refusal?.code === 'account_suspended') {
           setError(t('auth:errors.accountSuspended'));
         } else {
@@ -186,7 +189,7 @@ export default function ResetPasswordPage() {
               <Lock className="w-8 h-8 text-red-600" />
             </div>
             <h1 className="text-2xl font-bold text-gray-900 mb-2">{t('password:reset.title')}</h1>
-            <p className="text-gray-600">{t(searchParams.has('first_proof') ? 'password:reset.firstProof' : 'password:reset.subtitle')}</p>
+            <p className="text-gray-600">{recovers ? t('password:reset.recovery') : t(searchParams.has('first_proof') ? 'password:reset.firstProof' : 'password:reset.subtitle')}</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">

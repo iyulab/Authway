@@ -8,5 +8,6 @@
   "addresscode": { "color": "#4F46E5" },
   "addresstaken": { "color": "#4F46E5" },
   "addresschanged": { "color": "#D97706" },
-  "addressmoved": { "color": "#D97706" }
+  "addressmoved": { "color": "#D97706" },
+  "mailtest": { "color": "#047857" }
 }

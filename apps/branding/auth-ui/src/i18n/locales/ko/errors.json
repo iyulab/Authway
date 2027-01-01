@@ -128,6 +128,12 @@
     "signup_not_allowed": "조직에서 더는 이 주소의 가입을 받지 않습니다.",
     "user_already_member": "이미 이 워크스페이스의 구성원입니다.",
     "user_code_invalid": "$t(auth:device.errors.user_code_invalid)",
-    "user_code_required": "$t(auth:device.errors.user_code_required)"
+    "user_code_required": "$t(auth:device.errors.user_code_required)",
+    "administrator_required": "이 작업은 관리자만 할 수 있습니다.",
+    "administrators_account": "관리자의 계정은 관리자만 바꿀 수 있습니다.",
+    "last_administrator": "관리자가 한 명뿐입니다. 먼저 다른 관리자를 지정하세요.",
+    "mail_available": "메일을 보낼 수 있습니다. 비밀번호 재설정 메일을 보내세요.",
+    "links_unavailable": "서버에 이 화면의 주소가 정해져 있지 않아 링크를 만들 수 없습니다. 설치한 쪽에 알리세요.",
+    "mail_required": "메일을 보내지 않는 동안은 고를 수 없습니다."
   }
 }

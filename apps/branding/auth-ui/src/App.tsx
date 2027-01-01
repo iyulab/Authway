@@ -22,6 +22,7 @@ import UndoEmailChangePage from './pages/UndoEmailChangePage'
 import AccountPage, { AccountCallbackPage } from './pages/AccountPage'
 import ApprovePage from './pages/ApprovePage'
 import PeoplePage from './pages/PeoplePage'
+import SettingsPage from './pages/SettingsPage'
 import LanguageSwitcher from './components/LanguageSwitcher'
 import { useNewestScreen } from './utils/newestScreen'
 
@@ -62,6 +63,7 @@ function App() {
         <Route path="/undo-email-change" element={<UndoEmailChangePage />} />
         <Route path="/approve" element={<ApprovePage />} />
         <Route path="/people" element={<PeoplePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<HomePage />} />
       </Routes>
     </div>
