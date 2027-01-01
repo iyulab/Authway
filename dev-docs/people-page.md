@@ -41,6 +41,12 @@ account screen; a login domain does not serve it.
 
 ## What it can do
 
+An installation of Authway.NET also has **administrators**, who may do everything a
+people manager may and a little more; they are described in
+[installation-settings.md](installation-settings.md). A people manager cannot change
+an administrator's account: the row says whose it is and offers nothing. This part
+is designed and not built.
+
 Every call is under `/api/v1/people`. The tenant is the caller's own and is never
 a parameter; an id of another tenant is not found.
 
@@ -77,4 +83,6 @@ there. The account made from such a link keeps its address unproved
 - [ ] A person's groups show under their name; where the tenant allows it, a box
       ticked in the row's Groups window puts them in at once.
 - [ ] Without mail the link is shown once, with a button to copy it.
+- [ ] An administrator's row offers a people manager nothing, and an administrator
+      sees the link to the settings (not built).
 - [ ] Korean and English, by keyboard alone, and at 375 pixels wide.
