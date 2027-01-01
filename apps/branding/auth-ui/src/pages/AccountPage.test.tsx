@@ -86,11 +86,36 @@ describe('AccountPage', () => {
   it('says so when the token of the new sign-in is refused too, instead of going round', async () => {
     mockSearchParams.set('client_id', 'notes')
     sdk.token = 'revoked'
-    vi.mocked(window.sessionStorage.getItem).mockImplementation((key) => (key === 'authway.account.renewing' ? '1' : null))
+    vi.mocked(window.sessionStorage.getItem).mockImplementation((key) => (key === 'authway.account.renewed' ? String(Date.now() - 5000) : null))
     render(<AccountPage />)
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(sdk.logins).toBe(0)
     vi.mocked(window.sessionStorage.getItem).mockReset()
+  })
+
+  it('signs in again once when one call refuses every token and the others work', async () => {
+    mockSearchParams.set('client_id', 'notes')
+    const kept = new Map<string, string>()
+    vi.mocked(window.sessionStorage.getItem).mockImplementation((key) => kept.get(key) ?? null)
+    vi.mocked(window.sessionStorage.setItem).mockImplementation((key, value) => void kept.set(key, value))
+    vi.mocked(window.sessionStorage.removeItem).mockImplementation((key) => void kept.delete(key))
+    server.use(http.get(`${API}/api/v1/users/connections`, () => HttpResponse.json({ code: 'unauthorized' }, { status: 401 })))
+    const first = render(<AccountPage />)
+    await waitFor(() => expect(sdk.logins).toBe(1))
+    first.unmount()
+    render(<AccountPage />)
+    expect(await screen.findByRole('heading', { name: 'Password' })).toBeInTheDocument()
+    await new Promise((done) => setTimeout(done, 100))
+    expect(sdk.logins).toBe(1)
+    for (const mock of [window.sessionStorage.getItem, window.sessionStorage.setItem, window.sessionStorage.removeItem]) vi.mocked(mock).mockReset()
+  })
+
+  it('offers no second factor where the server has none', async () => {
+    mockSearchParams.set('client_id', 'notes')
+    server.use(http.get(`${API}/api/v1/capabilities`, () => HttpResponse.json({ mfa: [] })))
+    render(<AccountPage />)
+    expect(await screen.findByRole('heading', { name: 'Password' })).toBeInTheDocument()
+    expect(screen.queryByText('Two-step verification')).not.toBeInTheDocument()
   })
 
   it('signs in with the account client when there is no session', async () => {

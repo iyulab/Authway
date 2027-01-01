@@ -8,6 +8,12 @@
 
 ### Fixed
 
+- **The account screen opens on Authway.NET** — it signed in again without end: two
+  lists it asks for, linked sign-ins and access given to applications, are not
+  kept by Authway.NET, which answered as if the sign-in were not valid. They are
+  now answered `404 not_found`. The screen renews a refused sign-in once a minute
+  at most, and leaves out the two-step section where the server has no second
+  factor (`capabilities.mfa`).
 - **Authway.NET removes the records of ended tokens** — records of tokens that
   had expired or been revoked, and of grants that had ended, stayed in the
   database for good. They are now removed once a day, 14 days after they were

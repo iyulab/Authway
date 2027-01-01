@@ -9,6 +9,7 @@ import AccountPasskeys from './AccountPasskeys'
 import AccountDelegations from './AccountDelegations'
 import AccountSessions from './AccountSessions'
 import { useLoad } from '../utils/useLoad'
+import { contract } from '../utils/contract'
 import { httpsUrl, readStored, refusal, returnPath, signIn, useAccountSession } from './accountSession'
 
 export type { AccountEntry } from './accountSession'
@@ -88,6 +89,7 @@ const AccountPage: React.FC = () => {
   const [reloadConnections, setReloadConnections] = useState(0)
   const completing = useRef<string | null>(null)
   const [status, setStatus] = useState<Status | null>(null)
+  const [secondFactor, setSecondFactor] = useState(true)
   const [setup, setSetup] = useState<Setup | null>(null)
   const [codes, setCodes] = useState<string[] | null>(null)
   const [signInAgain, setSignInAgain] = useState(false)
@@ -101,14 +103,20 @@ const AccountPage: React.FC = () => {
       const res = await call('/api/v1/users/mfa/status', { signal })
       if (!res.ok) throw new Error('status')
       const answer = (await res.json()) as Status
-      if (!signal?.aborted) setStatus(answer)
+      if (signal?.aborted) return
+      setStatus(answer)
     },
     [call],
   )
 
   useLoad(
     useCallback(async (signal: AbortSignal) => {
-      if (client) await loadStatus(signal)
+      if (!client) return
+      // Where no second factor is offered there is none to turn on.
+      const { data: offers } = await contract().GET('/api/v1/capabilities', { signal }).catch(() => ({ data: undefined }))
+      if (signal.aborted) return
+      setSecondFactor(!offers || offers.mfa.length > 0)
+      await loadStatus(signal)
     }, [client, loadStatus]),
     () => setFatal(t('common:errorOccurred')),
   )
@@ -253,6 +261,7 @@ const AccountPage: React.FC = () => {
 
   return page(
     <>
+    {(secondFactor || status.enabled) && (
     <section className="bg-white shadow rounded-lg p-6 space-y-4">
       <h2 className="text-lg font-semibold text-gray-900">{t('auth:account.twoFactor')}</h2>
 
@@ -328,6 +337,7 @@ const AccountPage: React.FC = () => {
         </div>
       )}
     </section>
+    )}
     <AccountEmail
       call={call}
       onAddress={setEmail}

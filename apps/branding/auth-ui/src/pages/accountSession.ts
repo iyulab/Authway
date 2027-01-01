@@ -12,8 +12,9 @@ export type AccountEntry = paths['/api/v1/account-entry']['get']['responses'][20
 /** Where the entry is kept between leaving for sign-in and coming back to /account/callback. */
 const ENTRY_KEY = 'authway.account.entry'
 
-/** Set while a sign-in that replaces an ended session is on its way, so a token refused again does not start another. */
-const RENEWING_KEY = 'authway.account.renewing'
+/** When a sign-in last replaced an ended session: a token refused again right after it does not start another. */
+const RENEWED_KEY = 'authway.account.renewed'
+const RENEWED_MS = 60_000
 
 export const apiBase = () => getConfig().apiUrl || window.location.origin
 
@@ -99,12 +100,12 @@ export function useAccountSession(appClientId: string | null, returnTo: string) 
         ...init,
         headers: { Authorization: `Bearer ${token}`, ...languageHeader(), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
       })
-      if (res.ok) sessionStorage.removeItem(RENEWING_KEY)
       if (res.status !== 401 || (init.method ?? 'GET') !== 'GET' || (await refusal(res.clone())).code !== 'unauthorized') return res
       if (leaving.current) return new Promise<Response>(() => {})
-      if (sessionStorage.getItem(RENEWING_KEY)) return res
+      // Refused with a token just given, this call is not for the person to make: signing in again would go round.
+      if (Date.now() - Number(sessionStorage.getItem(RENEWED_KEY)) < RENEWED_MS) return res
       leaving.current = true
-      sessionStorage.setItem(RENEWING_KEY, '1')
+      sessionStorage.setItem(RENEWED_KEY, String(Date.now()))
       await client!.logout({ localOnly: true })
       await client!.loginWithRedirect()
       return new Promise<Response>(() => {})
