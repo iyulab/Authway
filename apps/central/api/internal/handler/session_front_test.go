@@ -269,6 +269,18 @@ func TestSessionFront_SignsOut(t *testing.T) {
 			t.Errorf("before it is confirmed: %s, ended %v", got, f.sessions.revoked)
 		}
 	})
+	t.Run("a state with no address to return to is not the authorization server's to refuse", func(t *testing.T) {
+		f := newFront(t)
+		f.answer = engine("BB")
+		f.get(t, "/oauth2/sessions/logout?state=s&ui_locales=ko", all)
+		if got := f.asked[len(f.asked)-1].URL.RawQuery; got != "ui_locales=ko" {
+			t.Errorf("asked with %q", got)
+		}
+		f.get(t, "/oauth2/sessions/logout?state=s&post_logout_redirect_uri=https%3A%2F%2Fapp.example.test", all)
+		if got := f.asked[len(f.asked)-1].URL.Query(); got.Get("state") != "s" {
+			t.Errorf("the state of a request with an address was dropped: %v", got)
+		}
+	})
 	t.Run("and ends every one when confirmed", func(t *testing.T) {
 		f := newFront(t)
 		f.answer = engine("AA")

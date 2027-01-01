@@ -187,6 +187,14 @@ func (h *SessionFront) SignOut(c *fiber.Ctx) error {
 	all := !finishing && values.Get("id_token_hint") == ""
 	sessions := jar.newestFirst()
 
+	// There is nowhere to hand the state back to without an address to return
+	// to. The authorization server would refuse the request for it, and leave
+	// signed in someone who asked to be signed out.
+	if all && values.Get("post_logout_redirect_uri") == "" && values.Has("state") {
+		values.Del("state")
+		query = values.Encode()
+	}
+
 	// The authorization server confirms the sign-out of one session: the newest
 	// that is still alive. Confirming it ends that person's sessions; the step
 	// after it has nothing left to look for.
