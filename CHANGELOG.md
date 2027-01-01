@@ -2,6 +2,8 @@
 
 ### Fixed
 
+- **Search engines no longer list the sign-in, account and administration screens** —
+  both pages now carry `noindex`.
 - **Signing out of a page that requires a sign-in signs out** (`@authway/react`) —
   on a page wrapped in `withAuthRequired`, `logout()` was called off: the page sent
   the browser to sign in while it was leaving to sign out, and the user was back,
