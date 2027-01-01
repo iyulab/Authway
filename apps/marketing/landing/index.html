@@ -5,7 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Authway — OAuth 2.0 / OIDC Authentication</title>
   <meta name="description" content="Modern OAuth 2.0 / OpenID Connect authentication system built on Ory Hydra, with TypeScript SDKs for vanilla JS and React." />
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="canonical" href="https://authway.in/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Authway" />
+  <meta property="og:url" content="https://authway.in/" />
+  <meta property="og:title" content="Authway — OAuth 2.0 / OIDC Authentication" />
+  <meta property="og:description" content="Open-source OAuth 2.0 / OpenID Connect authentication with isolated tenants, passkeys, MFA and TypeScript and .NET client libraries." />
+  <meta property="og:image" content="https://authway.in/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Authway: OAuth 2.0 / OpenID Connect authentication" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://iyulab.com/#organization",
+        "name": "IYULAB",
+        "url": "https://iyulab.com/"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://authway.in/#software",
+        "name": "Authway",
+        "url": "https://authway.in/",
+        "description": "Open-source OAuth 2.0 / OpenID Connect authentication with isolated tenants, passkeys, MFA and TypeScript and .NET client libraries.",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Linux, Windows",
+        "image": "https://authway.in/og-image.png",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "sameAs": ["https://github.com/iyulab/authway", "https://www.npmjs.com/package/@authway/client"],
+        "publisher": { "@id": "https://iyulab.com/#organization" }
+      }
+    ]
+  }
+  </script>
   <style>
     :root {
       color-scheme: dark;
@@ -131,7 +172,7 @@
       <li><strong data-i18n="oidc.title">OAuth 2.0 / OIDC</strong><span data-i18n="oidc.text">Standards-compliant authentication with PKCE support</span></li>
       <li><strong data-i18n="tenancy.title">Multi-Tenancy</strong><span data-i18n="tenancy.text">Fully isolated tenant support</span></li>
       <li><strong data-i18n="mfa.title">MFA (TOTP)</strong><span data-i18n="mfa.text">Encrypted secrets and backup codes</span></li>
-      <li><strong data-i18n="passwordless.title">Passwordless</strong><span data-i18n="passwordless.text">Magic-link email and social sign-in</span></li>
+      <li><strong data-i18n="passwordless.title">Passwordless</strong><span data-i18n="passwordless.text">Passkeys, magic-link email and social sign-in</span></li>
       <li><strong data-i18n="webhooks.title">Webhooks</strong><span data-i18n="webhooks.text">Subscribe to account and session lifecycle events</span></li>
       <li><strong data-i18n="sdks.title">TypeScript SDKs</strong><span data-i18n="sdks.text">@authway/client and @authway/react</span></li>
     </ul>
@@ -143,7 +184,7 @@
     </div>
 
     <footer data-i18n-html="license">
-      Released under the <a href="https://github.com/iyulab/authway/blob/main/LICENSE">Apache License 2.0</a>.
+      Released under the <a href="https://github.com/iyulab/authway/blob/main/LICENSE">Apache License 2.0</a>. Built by <a href="https://iyulab.com/">IYULAB</a>.
     </footer>
   </div>
   <script>
@@ -161,12 +202,12 @@
           'oidc.title': 'OAuth 2.0 / OIDC', 'oidc.text': 'Standards-compliant authentication with PKCE support',
           'tenancy.title': 'Multi-Tenancy', 'tenancy.text': 'Fully isolated tenant support',
           'mfa.title': 'MFA (TOTP)', 'mfa.text': 'Encrypted secrets and backup codes',
-          'passwordless.title': 'Passwordless', 'passwordless.text': 'Magic-link email and social sign-in',
+          'passwordless.title': 'Passwordless', 'passwordless.text': 'Passkeys, magic-link email and social sign-in',
           'webhooks.title': 'Webhooks', 'webhooks.text': 'Subscribe to account and session lifecycle events',
           'sdks.title': 'TypeScript SDKs', 'sdks.text': '@authway/client and @authway/react',
           docs: 'Documentation',
           changelog: 'Changelog',
-          license: 'Released under the <a href="' + LICENSE + '">Apache License 2.0</a>.',
+          license: 'Released under the <a href="' + LICENSE + '">Apache License 2.0</a>. Built by <a href="https://iyulab.com/">IYULAB</a>.',
           switchTo: 'English',
           switchLabel: 'View in English'
         },
@@ -178,12 +219,12 @@
           'oidc.title': 'OAuth 2.0 / OIDC', 'oidc.text': 'PKCE를 지원하는 표준 준수 인증',
           'tenancy.title': '멀티 테넌시', 'tenancy.text': '완전히 분리된 테넌트 지원',
           'mfa.title': 'MFA (TOTP)', 'mfa.text': '암호화된 비밀과 백업 코드',
-          'passwordless.title': '비밀번호 없는 로그인', 'passwordless.text': '매직 링크 이메일과 소셜 로그인',
+          'passwordless.title': '비밀번호 없는 로그인', 'passwordless.text': '패스키, 매직 링크 이메일, 소셜 로그인',
           'webhooks.title': '웹훅', 'webhooks.text': '계정과 세션 생명주기 이벤트 구독',
           'sdks.title': 'TypeScript SDK', 'sdks.text': '@authway/client 와 @authway/react',
           docs: '문서',
           changelog: '변경 내역',
-          license: '<a href="' + LICENSE + '">Apache License 2.0</a>에 따라 배포됩니다.',
+          license: '<a href="' + LICENSE + '">Apache License 2.0</a>에 따라 배포됩니다. <a href="https://iyulab.com/">이유랩</a>이 만듭니다.',
           switchTo: '한국어',
           switchLabel: '한국어로 보기'
         }

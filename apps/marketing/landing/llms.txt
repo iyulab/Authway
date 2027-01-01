@@ -1,0 +1,30 @@
+# Authway
+
+> Authway is an open-source (Apache License 2.0) OAuth 2.0 / OpenID Connect authentication system built on Ory Hydra. Applications sign their users in through the standard authorization code flow with PKCE; Authway provides the sign-in screens, the accounts and the administration console. Built by [IYULAB](https://iyulab.com/).
+> Authway는 Ory Hydra 기반의 오픈소스 OAuth 2.0 / OpenID Connect 인증 시스템입니다. 로그인 화면과 계정, 관리 콘솔을 제공합니다.
+
+- Tenants are isolated from each other: accounts, clients and sign-in methods belong to one tenant.
+- Sign-in methods: password, passkeys, magic-link email, social providers, and TOTP as a second factor.
+- Two editions keep one contract: Authway (Go, on Ory Hydra) and [Authway.NET](https://github.com/iyulab/Authway.NET), a single process with a PostgreSQL or SQL Server database.
+
+## Documentation
+
+- [Overview](https://github.com/iyulab/authway/blob/main/docs/README.md): Index of the documentation
+- [Setup guide](https://github.com/iyulab/authway/blob/main/docs/SETUP.md): Installation, first user, client registration
+- [Features](https://github.com/iyulab/authway/blob/main/docs/FEATURES.md): Languages, custom claims, popup login, logout, who can have an account
+- [Backend integration](https://github.com/iyulab/authway/blob/main/docs/BACKEND_INTEGRATION.md): Validating access tokens in an API
+- [Your own sign-in address](https://github.com/iyulab/authway/blob/main/docs/LOGIN_DOMAINS.md): Showing the sign-in screens at a domain you own
+- [Deployment](https://github.com/iyulab/authway/blob/main/docs/DEPLOYMENT.md): Running Authway yourself
+- [Scope](https://github.com/iyulab/authway/blob/main/docs/scope.md): What is in Authway and what stays with the applications
+
+## Client libraries
+
+- [SDK reference](https://github.com/iyulab/authway/blob/main/docs/SDK_REFERENCE.md): `@authway/client` (browser JavaScript) and `@authway/react`
+- [@authway/client on npm](https://www.npmjs.com/package/@authway/client)
+- [@authway/react on npm](https://www.npmjs.com/package/@authway/react)
+- [.NET client](https://github.com/iyulab/authway/blob/main/clients/csharp/README.md): `Authway.Client`, the administration API from a .NET backend
+
+## API
+
+- [OpenAPI contract](https://github.com/iyulab/authway/blob/main/packages/contract/openapi.yaml): The HTTP API that both editions implement
+- [Changelog](https://github.com/iyulab/authway/blob/main/CHANGELOG.md)
