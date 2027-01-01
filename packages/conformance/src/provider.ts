@@ -60,7 +60,8 @@ export interface LoginAttempt {
   client: TestClient
   scopes: string[]
   browser: Browser
-  pkce: Pkce
+  /** What the code is bound to; null for a request that sends no PKCE. */
+  pkce: Pkce | null
   flow: string
   /** The user ticks "keep me signed in": the session is to outlast the provider's usual one. */
   remember?: boolean
@@ -412,10 +413,10 @@ export class Provider {
   /**
    * Follows the authorization server's redirects to the login screen. A
    * provider may pass through its own backend first; the screen is the first
-   * address that carries a flow id.
+   * address that carries a flow id — or an error, where the request is refused.
    */
   async openLoginScreen(browser: Browser, authorizeUrl: string): Promise<URL> {
-    return this.followUntil(browser, authorizeUrl, (u) => u.searchParams.has('flow'))
+    return this.followUntil(browser, authorizeUrl, (u) => u.searchParams.has('flow') || u.searchParams.has('error'))
   }
 
   /**
@@ -545,8 +546,8 @@ export class Provider {
     browser = new Browser(),
     /** Further parameters of the authorization request. */
     extra: Record<string, string> = {},
+    pkce: Pkce | null = createPkce(),
   ): Promise<LoginAttempt> {
-    const pkce = createPkce()
     const loginScreen = await this.openLoginScreen(browser, await this.authorizeUrl(client, scopes, pkce, extra))
     return { client, scopes, browser, pkce, flow: this.loginFlowFrom(loginScreen) }
   }
@@ -616,16 +617,16 @@ export class Provider {
     user: TestUser,
     extra: Record<string, string>,
     scopes = ['openid', 'profile', 'email'],
+    pkce: Pkce | null = createPkce(),
   ): Promise<{ refusedAt: URL } | { outcome: LoginOutcome }> {
     const browser = new Browser()
-    const pkce = createPkce()
     const stop = await this.afterLogin(browser, await this.authorizeUrl(client, scopes, pkce, extra))
     if (!stop.searchParams.has('flow') || stop.searchParams.has('error')) return { refusedAt: stop }
     return { outcome: await this.continueLogin({ client, scopes, browser, pkce, flow: this.loginFlowFrom(stop) }, user) }
   }
 
   /** The address of an authorization-code + PKCE request; `extra` adds request parameters. */
-  async authorizeUrl(client: TestClient, scopes: string[], pkce: Pkce, extra: Record<string, string> = {}): Promise<string> {
+  async authorizeUrl(client: TestClient, scopes: string[], pkce: Pkce | null, extra: Record<string, string> = {}): Promise<string> {
     const d = await this.discovery()
     const authorize = new URL(d.authorization_endpoint)
     authorize.search = new URLSearchParams({
@@ -635,8 +636,7 @@ export class Provider {
       scope: scopes.join(' '),
       state: randomToken(),
       nonce: randomToken(),
-      code_challenge: pkce.challenge,
-      code_challenge_method: 'S256',
+      ...(pkce ? { code_challenge: pkce.challenge, code_challenge_method: 'S256' } : {}),
       ...extra,
     }).toString()
     return authorize.toString()
@@ -1058,7 +1058,7 @@ export class Provider {
   }
 
   /** Exchanges a code; a refusal is thrown with the token endpoint's answer in the message. */
-  private async exchangeCode(client: TestClient, pkce: Pkce, code: string, extra: Record<string, string> = {}): Promise<Tokens> {
+  private async exchangeCode(client: TestClient, pkce: Pkce | null, code: string, extra: Record<string, string> = {}): Promise<Tokens> {
     const d = await this.discovery()
     const tokenRes = await fetch(d.token_endpoint, {
       method: 'POST',
@@ -1067,7 +1067,7 @@ export class Provider {
         grant_type: 'authorization_code',
         code,
         redirect_uri: client.redirectUri ?? REDIRECT_URI,
-        code_verifier: pkce.verifier,
+        ...(pkce ? { code_verifier: pkce.verifier } : {}),
         ...(await this.clientAuth(client)),
         ...extra,
       }),

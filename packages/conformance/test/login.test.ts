@@ -243,6 +243,15 @@ describe('password login through the authorization-code flow', () => {
     expect(landed.origin).not.toBe('https://elsewhere.invalid')
   })
 
+  it('ends a sign-out whose ID token is not the provider\'s at an error, not at the application', async () => {
+    const outcome = await provider.login(client, user)
+    if (outcome.kind !== 'code') throw new Error(`login failed: ${JSON.stringify(outcome)}`)
+    subjects.add(outcome.sub)
+    const [header, payload, signature] = outcome.tokens.id_token!.split('.')
+    const forged = `${header}.${payload}.${signature!.startsWith('A') ? 'B' : 'A'}${signature!.slice(1)}`
+    await expect(provider.rpInitiatedLogout(outcome.browser, forged)).rejects.toThrow('error=invalid_request')
+  })
+
   it('signs a user out through RP-initiated logout and invalidates their tokens', async () => {
     const outcome = await provider.login(client, user)
     if (outcome.kind !== 'code') throw new Error(`login failed: ${JSON.stringify(outcome)}`)
