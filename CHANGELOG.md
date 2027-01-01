@@ -6,6 +6,13 @@
   `@authway/client` 0.7.0, so an ID token whose issuer, audience, lifetime or
   nonce is not that of the request is refused before anything is stored.
 
+### Fixed
+
+- **Authway.NET removes the records of ended tokens** — records of tokens that
+  had expired or been revoked, and of grants that had ended, stayed in the
+  database for good. They are now removed once a day, 14 days after they were
+  made at the earliest.
+
 ## [0.21.0] - 2026-12-31
 
 > Minor. The people of a company are looked after on a page of their own, by
