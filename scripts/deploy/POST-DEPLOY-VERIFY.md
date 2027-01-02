@@ -10,6 +10,16 @@ staging 에서 전부 통과한 다음 prod 로 넘어간다.
 
 순서대로 실행한다. 모두 `-Target prod|staging` 의 `.env` 를 읽고, 실패 시 0 이 아닌 종료 코드를 낸다.
 
+### 1-0. 배포된 것을 앱처럼 걷기
+
+```powershell
+node scripts/deploy/verify/verify-deployment.mjs staging
+```
+
+discovery·클레임·오류 돌려보내기(`protocol`), 로그아웃이 끝내는 것(`sign-out`), 앱의 역할(`roles`), 지어 둔
+`@authway/client`(`sdk`)를 API 와 issuer 만으로 확인한다. DB 접근이 필요 없고, 만든 임시 테넌트는 지운다.
+`deploy-all.ps1` 이 마지막에 돌린다.
+
 ### 1-1. Hydra env 전달
 
 ```powershell

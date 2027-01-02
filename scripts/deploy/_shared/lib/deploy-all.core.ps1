@@ -1,7 +1,11 @@
 # ============================================================
 # Authway 전체 배포 코어 로직 (타겟 무관)
 # ============================================================
-# 모든 서비스를 순차적으로 배포하고 헬스 체크 수행.
+# 순서: 화면(로그인·콘솔) → API → (고르면) 인가 서버 → (고르면) 소개 사이트 → 배포된 것 걷기.
+# 화면이 먼저다 — 새 API 가 보내는 화면이 그때 이미 있어야 한다.
+# 하나가 실패하면 거기서 멈춘다: 나머지는 그 앞의 것에 기대어 지어졌다.
+# 인가 서버는 기본에 들지 않는다 — configs/hydra.shared.env 가 바뀐 때만 고른다.
+# 앞서 확인한 이미지를 그대로 올리려면 -ImageTag 를 준다(빌드하지 않음).
 # 내부적으로 publish-*.core.ps1 들을 -Target 전달하여 호출.
 # ============================================================
 
@@ -10,10 +14,23 @@ param(
     [ValidateSet("prod", "staging")]
     [string]$Target,
 
-    [switch]$SkipBuild,
+    [string]$ImageTag = "",
     [switch]$SkipHealthCheck,
-    [string[]]$Services = @("hydra", "api", "admin", "auth-ui")
+    [string[]]$Services = @("auth-ui", "admin", "api")
 )
+
+$Known = @("auth-ui", "admin", "api", "hydra", "landing")
+# pwsh -File 은 «a,b» 를 한 글자열로 넘긴다.
+$Services = @($Services | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$Unknown = @($Services | Where-Object { $_ -notin $Known })
+if ($Unknown.Count -gt 0 -or $Services.Count -eq 0) {
+    Write-Host "❌ 모르는 서비스: $($Unknown -join ', ') — 고를 수 있는 것: $($Known -join ', ')" -ForegroundColor Red
+    exit 2
+}
+if ($Services -contains "landing" -and $Target -ne "prod") {
+    Write-Host "❌ 소개 사이트는 prod 에만 있습니다" -ForegroundColor Red
+    exit 2
+}
 
 Write-Host ""
 Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
@@ -58,7 +75,7 @@ function Deploy-Service {
         # splat core script with -Target + pass-through params
         $invokeParams = @{ Target = $Target }
         foreach ($k in $Params.Keys) { $invokeParams[$k] = $Params[$k] }
-        & $ScriptPath @invokeParams
+        & $ScriptPath @invokeParams | Out-Host
 
         if ($LASTEXITCODE -eq 0) {
             $duration = [math]::Round(((Get-Date) - $serviceStart).TotalSeconds, 1)
@@ -165,36 +182,25 @@ try {
     Write-Host ""
 
     # ============================================================
-    # 1. Container Apps 배포 (의존성 순서대로)
+    # 1. 배포 — 정해진 순서로, 실패하면 멈춤
     # ============================================================
-    if ($Services -contains "hydra") {
-        Deploy-Service -ServiceName "Hydra (OAuth Server)" `
-            -ScriptPath (Join-Path $LibDir "publish-hydra.core.ps1")
-    }
-
-    if ($Services -contains "api") {
-        $params = @{}
-        if ($SkipBuild) { $params["SkipBuild"] = $true }
-        Deploy-Service -ServiceName "Central API" `
-            -ScriptPath (Join-Path $LibDir "publish-api.core.ps1") `
-            -Params $params
-    }
-
-    # ============================================================
-    # 2. Static Web Apps 배포
-    # ============================================================
-    if ($Services -contains "admin") {
-        Deploy-Service -ServiceName "Admin Dashboard" `
-            -ScriptPath (Join-Path $LibDir "publish-admin.core.ps1")
-    }
-
-    if ($Services -contains "auth-ui") {
-        Deploy-Service -ServiceName "Auth UI" `
-            -ScriptPath (Join-Path $LibDir "publish-auth-ui.core.ps1")
+    $apiParams = @{}
+    if ($ImageTag) { $apiParams["ImageTag"] = $ImageTag; $apiParams["SkipBuild"] = $true }
+    $steps = @(
+        @{ Service = "auth-ui"; Name = "Auth UI"; Script = "publish-auth-ui.core.ps1"; Params = @{} },
+        @{ Service = "admin"; Name = "Admin Dashboard"; Script = "publish-admin.core.ps1"; Params = @{} },
+        @{ Service = "api"; Name = "Central API"; Script = "publish-api.core.ps1"; Params = $apiParams },
+        @{ Service = "hydra"; Name = "Hydra (OAuth Server)"; Script = "publish-hydra.core.ps1"; Params = @{} },
+        @{ Service = "landing"; Name = "Landing"; Script = "publish-landing.core.ps1"; Params = @{} }
+    )
+    foreach ($step in $steps) {
+        if ($Services -notcontains $step.Service) { continue }
+        $done = Deploy-Service -ServiceName $step.Name -ScriptPath (Join-Path $LibDir $step.Script) -Params $step.Params
+        if (-not $done) { break }
     }
 
     # ============================================================
-    # 3. Hydra 클라이언트 동기화
+    # 2. Hydra 클라이언트 동기화
     # ============================================================
     if ($Services -contains "api" -and $deploymentResults["Central API"].Status -eq "Success") {
         Write-Host ""
@@ -252,7 +258,7 @@ try {
     }
 
     # ============================================================
-    # 4. 헬스 체크
+    # 3. 헬스 체크
     # ============================================================
     if (-not $SkipHealthCheck -and $successCount -gt 0) {
         Write-Host ""
@@ -291,7 +297,7 @@ try {
     }
 
     # ============================================================
-    # 5. 배포 smoke — audit_logs 자동 검증 (staging/prod 공통)
+    # 4. 배포 smoke — audit_logs 자동 검증 (staging/prod 공통)
     # ============================================================
     if (-not $SkipHealthCheck -and $successCount -gt 0 -and ($Services -contains "api")) {
         Write-Host ""
@@ -309,6 +315,22 @@ try {
         } else {
             Write-Host "⏭️  smoke-audit.ps1 미존재 — 건너뜀" -ForegroundColor Gray
         }
+    }
+
+    # ============================================================
+    # 5. 배포된 것을 앱처럼 걷기 — DB 접근 없이(verify/verify-deployment.mjs)
+    # ============================================================
+    if (-not $SkipHealthCheck -and $failCount -eq 0) {
+        Write-Host ""
+        Write-Host "  🚶 배포된 것 걷기" -ForegroundColor Cyan
+        $walkStart = Get-Date
+        & node (Join-Path (Split-Path -Parent $SharedDir) "verify/verify-deployment.mjs") $Target | Out-Host
+        $walked = $LASTEXITCODE -eq 0
+        $deploymentResults["Walk"] = @{
+            Status = $(if ($walked) { "Success" } else { "Failed" })
+            Duration = [math]::Round(((Get-Date) - $walkStart).TotalSeconds, 1)
+        }
+        if (-not $walked) { $failCount++ }
     }
 
     # ============================================================

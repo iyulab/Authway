@@ -79,10 +79,18 @@ az --version; docker --version; psql --version; swa --version; npx wrangler@late
 # staging
 .\staging\deploy-all.ps1
 
-# 옵션
-.\prod\deploy-all.ps1 -SkipBuild
-.\prod\deploy-all.ps1 -Services hydra,api   # 일부만
+# staging 에서 확인한 API 이미지를 그대로 운영에 (다시 빌드하지 않음)
+.\prod\deploy-all.ps1 -ImageTag v20260415120000
+
+# 일부만 / 더 — 인가 서버는 configs/hydra.shared.env 가 바뀐 때, 소개 사이트는 prod 에만
+.\prod\deploy-all.ps1 -Services api
+.\prod\deploy-all.ps1 -Services auth-ui,admin,api,hydra,landing
 ```
+
+순서는 적은 순서와 무관하게 로그인 화면 → 콘솔 → API → 인가 서버 → 소개 사이트다. 새 API 가 보내는 화면이 그때
+이미 있어야 하기 때문이다. 하나가 실패하면 거기서 멈춘다. 끝나면 배포된 것을 앱처럼 걷는다 —
+`node scripts/deploy/verify/verify-deployment.mjs staging|prod` 로 따로도 돌린다(DB 접근이 필요 없다).
+issuer 호스트의 Worker(`deploy/cloudflare/discovery`)는 이 명령에 들지 않는다: 바뀐 때 그 디렉터리에서 배포한다.
 
 ### 개별 서비스
 

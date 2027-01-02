@@ -706,8 +706,12 @@ Dropping a column or table is a two-deployment change — see
 
 **Full Deployment**:
 ```powershell
-# Deploy all services (prod/ or staging/ wrappers; see scripts/deploy/README.md)
+# Screens, then the API, then a walk through what was deployed
+# (prod/ or staging/ wrappers; see scripts/deploy/README.md)
 .\scripts\deploy\prod\deploy-all.ps1
+
+# Put the API image that was checked on staging into production as it is
+.\scripts\deploy\prod\deploy-all.ps1 -ImageTag v20260415120000
 
 # Deploy individual services
 .\scripts\deploy\prod\publish-hydra.ps1

@@ -12,6 +12,12 @@
 
 ### Changed
 
+- **A deployment is one command, in the order that keeps sign-ins working** —
+  `deploy-all.ps1` puts the screens up first, then the API, stops at the first failure
+  and then walks the deployment as an application does
+  (`scripts/deploy/verify/verify-deployment.mjs`, no database access needed).
+  `-ImageTag` deploys an image that was already checked; `-SkipBuild` is gone. The
+  authorization server and the landing page are deployed when named.
 - **Authway.NET asks PKCE of public clients only**, as Authway does — every client had
   to send it, so an application with a secret whose library does not was refused.
   A client that sends a challenge is still held to it, and the clients that are
