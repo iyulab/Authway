@@ -23,6 +23,16 @@ const json = async (url, init) => (await fetch(url, init)).json()
 const post = (url, body) =>
   json(url, { method: 'POST', ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
 
+/** What a server announces. One that scales to nothing takes a while to wake, and answers 503 until then. */
+async function announced(base) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${base}/.well-known/openid-configuration`).catch((e) => ({ ok: false, status: e.message }))
+    if (res.ok) return res.json()
+    if (attempt === 8) throw new Error(`${base} announces nothing: ${res.status}`)
+    await new Promise((resolve) => setTimeout(resolve, 5000))
+  }
+}
+
 export const claimsOf = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
 
 /** A browser as the servers see one: cookies per host, and redirects followed by hand. */
@@ -94,9 +104,7 @@ class Deployment {
   async open(name) {
     // The issuer's host may hand some addresses to the API (docs/DEPLOYMENT.md, "Discovery document"). Where
     // nothing does, the check asks the API itself, which is what an application there is told to do.
-    const [own, atIssuer] = await Promise.all(
-      [this.api, this.issuer].map((base) => json(`${base}/.well-known/openid-configuration`)),
-    )
+    const [own, atIssuer] = await Promise.all([this.api, this.issuer].map(announced))
     this.meta = own
     this.edge = JSON.stringify(own) === JSON.stringify(atIssuer)
     this.tenant = (await this.admin('POST', '/api/v1/tenants', { name: `Deploy check ${name}`, slug: `deploy-check-${this.stamp}` })).id
