@@ -14,6 +14,11 @@
   needs a credential that could give those of the tenant's other applications.
   (Migration 084, additive.)
 
+- **People managers can be let into a group that gives a role** — `managers_may_add` on
+  the role given to the group, in the console beside the group and in
+  `PUT /api/v1/applications/{id}/roles/{role}/groups/{group_id}`. Off for every role
+  unless it is switched on, and a role given to the group later starts closed. Both
+  editions. (Migration 085, additive.)
 - **A person sees where they are signed in** — the account screen lists the browsers,
   by name and with the time of the sign-in, above the button that signs out of all of
   them. No address and no place. `GET /api/v1/users/signed-in-devices`,

@@ -265,6 +265,23 @@ func (s *Store) Add(ctx context.Context, tenantID, id, userID uuid.UUID) (bool, 
 	return done.RowsAffected > 0, nil
 }
 
+// AddIf is Add where allowed, which is asked with the group held: what it reads
+// of the group, a role that is given to it included, does not change before the
+// account is in it. Its error is returned as it is.
+func (s *Store) AddIf(ctx context.Context, tenantID, id, userID uuid.UUID, allowed func(held *gorm.DB) error) (added bool, err error) {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT 1 FROM groups WHERE tenant_id = ? AND id = ? FOR UPDATE", tenantID, id).Error; err != nil {
+			return fmt.Errorf("failed to hold a group: %w", err)
+		}
+		if err := allowed(tx); err != nil {
+			return err
+		}
+		added, err = NewStore(tx).Add(ctx, tenantID, id, userID)
+		return err
+	})
+	return added && err == nil, err
+}
+
 // Remove takes an account of the tenant out of a group. It reports whether the
 // account was in it.
 func (s *Store) Remove(ctx context.Context, tenantID, id, userID uuid.UUID) (bool, error) {

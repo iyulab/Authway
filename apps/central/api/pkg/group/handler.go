@@ -1,12 +1,14 @@
 package group
 
 import (
+	"context"
 	"errors"
 	"strconv"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
@@ -27,7 +29,7 @@ type Handler struct {
 	tenants TenantFinder
 	audit   audit.Service
 	logger  *zap.Logger
-	mayAdd  func(c *fiber.Ctx, tenantID, id uuid.UUID) error
+	mayAdd  MayAdd
 }
 
 // NewHandler returns a Handler. auditService may be nil.
@@ -35,9 +37,14 @@ func NewHandler(store *Store, tenants TenantFinder, auditService audit.Service, 
 	return &Handler{store: store, tenants: tenants, audit: auditService, logger: logger}
 }
 
-// GuardsAdding asks mayAdd before somebody is put in a group; an error is the
-// answer. A group may stand for more than the right to change groups covers.
-func (h *Handler) GuardsAdding(mayAdd func(c *fiber.Ctx, tenantID, id uuid.UUID) error) {
+// MayAdd says whether the caller may put somebody in a group; an error is the
+// answer. held is where to read: the group does not change there meanwhile.
+// manager says that a people manager of the tenant asks, with their own token.
+type MayAdd func(c *fiber.Ctx, held *gorm.DB, tenantID, id uuid.UUID, manager bool) error
+
+// GuardsAdding asks mayAdd before somebody is put in a group. A group may stand
+// for more than the right to change groups covers.
+func (h *Handler) GuardsAdding(mayAdd MayAdd) {
 	h.mayAdd = mayAdd
 }
 
@@ -244,22 +251,29 @@ func (h *Handler) member(c *fiber.Ctx, in bool) error {
 	if err != nil {
 		return err
 	}
-	return h.SetMember(c, tenantID, ids[0], ids[1], in)
+	return h.SetMember(c, tenantID, ids[0], ids[1], in, false)
 }
 
 // SetMember puts an account in a group or takes it out, records it, and writes
-// the answer.
-func (h *Handler) SetMember(c *fiber.Ctx, tenantID, id, userID uuid.UUID, in bool) error {
+// the answer. manager says that a people manager of the tenant does.
+func (h *Handler) SetMember(c *fiber.Ctx, tenantID, id, userID uuid.UUID, in, manager bool) error {
+	var denied error
 	act, action := h.store.Remove, audit.ActionGroupMemberRemoved
 	if in {
 		act, action = h.store.Add, audit.ActionGroupMemberAdded
 		if h.mayAdd != nil {
-			if err := h.mayAdd(c, tenantID, id); err != nil {
-				return err
+			act = func(ctx context.Context, tenantID, id, userID uuid.UUID) (bool, error) {
+				return h.store.AddIf(ctx, tenantID, id, userID, func(held *gorm.DB) error {
+					denied = h.mayAdd(c, held, tenantID, id, manager)
+					return denied
+				})
 			}
 		}
 	}
 	changed, err := act(c.Context(), tenantID, id, userID)
+	if denied != nil {
+		return denied
+	}
 	if err != nil {
 		return h.refuse(c, err)
 	}

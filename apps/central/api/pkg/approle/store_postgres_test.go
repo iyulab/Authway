@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -306,6 +307,68 @@ func TestARoleIsHadByAPersonOrThroughAGroup(t *testing.T) {
 	}
 	if carries, err := f.s.GroupCarries(ctx, a, sales, uuid.Nil); err != nil || !carries {
 		t.Errorf("Sales carries a role: %v %v", carries, err)
+	}
+	// People managers may add to it when every role it has says so.
+	closed := func(want bool, when string) {
+		t.Helper()
+		if got, err := f.s.GroupClosedToManagers(ctx, a, sales); err != nil || got != want {
+			t.Errorf("%s: closed to people managers %v %v, want %v", when, got, err, want)
+		}
+	}
+	say := func(role string, may, wantGiven, wantChanged bool) {
+		t.Helper()
+		if given, changed, err := f.s.AssignGroup(ctx, a, app, role, sales, may); err != nil || given != wantGiven || changed != wantChanged {
+			t.Errorf("%s %v: given %v changed %v %v", role, may, given, changed, err)
+		}
+	}
+	closed(true, "as given")
+	say("viewer", true, false, true)
+	say("viewer", true, false, false)
+	closed(true, "one of two open")
+	say("editor", true, false, true)
+	closed(false, "both open")
+	if given, err := f.s.Assign(ctx, a, app, "viewer", Holder{Group: &sales}); err != nil || given {
+		t.Errorf("given again: %v %v", given, err)
+	}
+	closed(false, "one given again without a word of managers")
+	say("editor", false, false, true)
+	closed(true, "one shut again")
+
+	// Somebody being added is in the group before it is shut or given a role:
+	// neither answers while they could still be let in on what was so before.
+	for name, change := range map[string]func() error{
+		"shut": func() error { _, _, err := f.s.AssignGroup(ctx, a, app, "viewer", sales, false); return err },
+		"given a role": func() error {
+			if _, err := f.s.Unassign(ctx, a, app, "editor", Holder{Group: &sales}); err != nil {
+				return err
+			}
+			_, err := f.s.Assign(ctx, a, app, "editor", Holder{Group: &sales})
+			return err
+		},
+	} {
+		done := make(chan error, 1)
+		if _, err := f.groups.AddIf(ctx, a, sales, u, func(held *gorm.DB) error {
+			if _, err := NewStore(held).GroupClosedToManagers(ctx, a, sales); err != nil {
+				return err
+			}
+			go func() { done <- change() }()
+			select {
+			case err := <-done:
+				t.Errorf("%s: answered while somebody was being added (%v)", name, err)
+				done <- err
+			case <-time.After(300 * time.Millisecond):
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	refused := errors.New("refused")
+	if added, err := f.groups.AddIf(ctx, a, sales, u, func(*gorm.DB) error { return refused }); added || !errors.Is(err, refused) {
+		t.Errorf("added %v, %v, though it was refused", added, err)
 	}
 
 	// Taken from the person, the role is still theirs through the group; out of

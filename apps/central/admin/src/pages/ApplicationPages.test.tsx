@@ -96,6 +96,35 @@ describe('an application', () => {
     await waitFor(() => expect(give).toHaveBeenCalledWith('a1', 'editor', 'user', 'u1'))
   })
 
+  it('lets people managers add to a group that has a role, and gives it back so', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(applicationsApi, 'assignments').mockResolvedValue(
+      answer({
+        assignments: [
+          { role: 'editor', group: { id: 'g1', name: 'Minis' }, managers_may_add: false, assigned_at: at },
+          { role: 'editor', group: { id: 'g2', name: 'Crew' }, managers_may_add: true, assigned_at: at },
+          { role: 'editor', user: { id: 'u1', name: 'Mina' }, assigned_at: at },
+        ],
+        total: 3,
+      }),
+    )
+    const letManagers = vi.spyOn(applicationsApi, 'letManagersAdd').mockResolvedValue(answer(undefined))
+    vi.spyOn(applicationsApi, 'take').mockResolvedValue(answer(undefined))
+    show('/applications/a1')
+    const box = await screen.findByRole('checkbox', { name: /^Minis: people managers/ })
+    expect(box).not.toBeChecked()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+    expect(screen.getByText(/themselves included/)).toBeInTheDocument()
+    await user.click(box)
+    expect(letManagers).toHaveBeenLastCalledWith('a1', 'editor', 'g1', true)
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Crew/ })).toBeEnabled())
+    await user.click(screen.getByRole('checkbox', { name: /^Crew/ }))
+    expect(letManagers).toHaveBeenLastCalledWith('a1', 'editor', 'g2', false)
+    await user.click(screen.getByRole('button', { name: 'Take the role Editor from Crew' }))
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(letManagers).toHaveBeenLastCalledWith('a1', 'editor', 'g2', true))
+  })
+
   it('shows how to declare roles while it has none, and links a client that is not its own yet', async () => {
     const user = userEvent.setup()
     vi.spyOn(applicationsApi, 'roles').mockResolvedValue(answer({ roles: [] }))

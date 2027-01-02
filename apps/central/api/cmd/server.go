@@ -841,7 +841,7 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Get("/applications/:id/assignments", applicationsRead, approle.Reached, applicationHandler.Assignments)
 	v1.Put("/applications/:id/roles/:role/users/:user", rolesAssign, approle.Reached, applicationHandler.Assign)
 	v1.Delete("/applications/:id/roles/:role/users/:user", rolesAssign, approle.Reached, applicationHandler.Unassign)
-	v1.Put("/applications/:id/roles/:role/groups/:group", rolesAssign, approle.Reached, applicationHandler.Assign)
+	v1.Put("/applications/:id/roles/:role/groups/:group", rolesAssign, approle.Reached, applicationHandler.AssignGroup)
 	v1.Delete("/applications/:id/roles/:role/groups/:group", rolesAssign, approle.Reached, applicationHandler.Unassign)
 	// An application declares its own roles, as the client it signs people in by.
 	ownApplication := handler.NewClientCallers(clientService)

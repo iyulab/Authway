@@ -251,6 +251,10 @@ describe.skipIf(!(await provider.offers('application_roles')))('roles of an appl
       if (hasCredentials) {
         const keepsGroups = await credential(['admin.groups:write'])
         await expected(await member('PUT', keepsGroups), 403, 'group_carries_roles')
+        // Opened to people managers, it is not open to a credential.
+        const open = `${A}/${shop.id}/roles/viewer/groups/${group.id}`
+        await expected(await call('PUT', open, `${A}/{id}/roles/{role}/groups/{group_id}`, { managers_may_add: true }), 204)
+        await expected(await member('PUT', keepsGroups), 403, 'group_carries_roles')
         await expected(await member('PUT', await credential(['admin.groups:write', 'admin.role-assignments:write'])), 204)
         await expected(await member('DELETE', keepsGroups), 204)
       }

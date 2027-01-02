@@ -1088,7 +1088,8 @@ export interface paths {
          * @description Needs a recent sign-in (`401 insufficient_user_authentication`), as an
          *     application may give a group's members a great deal. Taking a person out
          *     does not. A group that gives its members a role in an application is
-         *     `403 group_carries_roles`: an administrator puts people in it.
+         *     `403 group_carries_roles`, unless each of its roles was given with
+         *     `managers_may_add`: otherwise an administrator puts people in it.
          */
         put: operations["addPersonToGroup"];
         post?: never;
@@ -2727,6 +2728,12 @@ export interface paths {
          *     It gives the role to whoever is in the group, now and later. From then on
          *     only a caller that may give roles may add somebody to it (`403
          *     group_carries_roles`).
+         *
+         *     With `managers_may_add` the tenant's people managers may add to it all the
+         *     same, themselves included, where the tenant lets them change groups and
+         *     every other role of the group was given so too. An agent and a credential
+         *     that may only change groups still may not. Without a body a role the group
+         *     has keeps what it was given with.
          */
         put: operations["assignRoleToGroup"];
         post?: never;
@@ -4789,6 +4796,11 @@ export interface components {
                 id: string;
                 name: string;
             };
+            /**
+             * @description There for a group. People managers may put somebody in the group
+             *     although it has this role; every role of the group has to say so.
+             */
+            managers_may_add?: boolean;
             /** Format: date-time */
             assigned_at: string;
         };
@@ -10421,7 +10433,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description False for a role that is given without it. */
+                    managers_may_add?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description They have it */
             204: {

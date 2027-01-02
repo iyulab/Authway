@@ -1,7 +1,9 @@
 package approle
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"authway/apps/central/api/pkg/apierror"
 	"authway/apps/central/api/pkg/audit"
@@ -59,17 +62,25 @@ func Reached(c *fiber.Ctx) error {
 }
 
 // GuardGroup refuses to put somebody in a group that carries a role when the
-// caller may not give that role: it would be giving the role by another way.
-func (h *Handler) GuardGroup(c *fiber.Ctx, tenantID, groupID uuid.UUID) error {
-	besides := uuid.Nil
-	if mayGiveRoles(c, tenantID) {
-		only, held := serviceclient.OnlyApplication(c)
-		if !held {
-			return nil
+// caller may not give that role: it would be giving the role by another way. A
+// people manager may where whoever may give each of the roles has said so.
+func (h *Handler) GuardGroup(c *fiber.Ctx, held *gorm.DB, tenantID, groupID uuid.UUID, manager bool) error {
+	store := NewStore(held)
+	var carries bool
+	var err error
+	if manager {
+		carries, err = store.GroupClosedToManagers(c.Context(), tenantID, groupID)
+	} else {
+		besides := uuid.Nil
+		if mayGiveRoles(c, tenantID) {
+			only, one := serviceclient.OnlyApplication(c)
+			if !one {
+				return nil
+			}
+			besides = only
 		}
-		besides = only
+		carries, err = store.GroupCarries(c.Context(), tenantID, groupID, besides)
 	}
-	carries, err := h.store.GroupCarries(c.Context(), tenantID, groupID, besides)
 	if err != nil {
 		h.logger.Error("Failed to read whether a group carries a role", zap.Error(err))
 		return apierror.Reject(fiber.StatusInternalServerError, "internal_server_error", "The request could not be completed")
@@ -437,6 +448,61 @@ func (h *Handler) Assign(c *fiber.Ctx) error {
 	return h.assignment(c, h.store.Assign, audit.ActionRoleAssigned)
 }
 
+// AssignGroup handles PUT /api/v1/applications/:id/roles/:role/groups/:group.
+// Its body may say whether people managers may put somebody in the group; one
+// that does not leaves it as it is, which is no for a role given now.
+func (h *Handler) AssignGroup(c *fiber.Ctx) error {
+	managersMayAdd, err := managersMayAddIn(c.Body())
+	if err != nil {
+		return h.refuse(c, err)
+	}
+	if managersMayAdd == nil {
+		return h.Assign(c)
+	}
+	tenantID, ids, role, err := h.assigned(c, "group")
+	if err != nil {
+		return err
+	}
+	given, changed, err := h.store.AssignGroup(c.Context(), tenantID, ids[0], role, ids[1], *managersMayAdd)
+	if err != nil {
+		return h.refuse(c, err)
+	}
+	if given || changed {
+		action := audit.ActionRoleAssigned
+		if changed {
+			action = audit.ActionRoleManagersMayAdd
+		}
+		h.record(c, tenantID, action, ids[0], map[string]any{audit.DetailRole: role, audit.DetailGroupID: ids[1].String(), "managers_may_add": *managersMayAdd})
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// GroupRoleRequest is what may be said of a role given to a group. The member
+// is kept as it was sent: null is refused, and is not the same as leaving it out.
+type GroupRoleRequest struct {
+	ManagersMayAdd json.RawMessage `json:"managers_may_add"`
+}
+
+// managersMayAddIn reads managers_may_add in a body, nil when there is none or
+// it says nothing of it.
+func managersMayAddIn(body []byte) (*bool, error) {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil, nil
+	}
+	var said *GroupRoleRequest
+	if err := json.Unmarshal(body, &said); err != nil || said == nil {
+		return nil, &InvalidError{Reason: "The body is a JSON object, or is left out."}
+	}
+	if said.ManagersMayAdd == nil {
+		return nil, nil
+	}
+	var may *bool
+	if err := json.Unmarshal(said.ManagersMayAdd, &may); err != nil || may == nil {
+		return nil, &InvalidError{Field: "managers_may_add", Reason: "managers_may_add is true or false."}
+	}
+	return may, nil
+}
+
 // Unassign handles DELETE of the same.
 func (h *Handler) Unassign(c *fiber.Ctx) error {
 	return h.assignment(c, h.store.Unassign, audit.ActionRoleUnassigned)
@@ -479,23 +545,32 @@ func (h *Handler) client(c *fiber.Ctx, act func(context.Context, uuid.UUID, uuid
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
+// assigned reads the tenant, the ids of the application and of who the path
+// says has the role, and the role.
+func (h *Handler) assigned(c *fiber.Ctx, who string) (uuid.UUID, []uuid.UUID, string, error) {
+	tenantID, ids, err := h.target(c, "id", who)
+	if err != nil {
+		return uuid.Nil, nil, "", err
+	}
+	// A key may hold a colon, which a caller may write as %3A.
+	role, err := url.PathUnescape(c.Params("role"))
+	if err != nil {
+		return uuid.Nil, nil, "", apierror.Reject(fiber.StatusNotFound, "not_found", "The application declares no such role")
+	}
+	// The request's bytes are used again for the next one, and the audit entry
+	// is written later.
+	return tenantID, ids, strings.Clone(role), nil
+}
+
 func (h *Handler) assignment(c *fiber.Ctx, act func(context.Context, uuid.UUID, uuid.UUID, string, Holder) (bool, error), action audit.AuditAction) error {
 	who, detail := "user", audit.DetailUserID
 	if c.Params("group") != "" {
 		who, detail = "group", audit.DetailGroupID
 	}
-	tenantID, ids, err := h.target(c, "id", who)
+	tenantID, ids, role, err := h.assigned(c, who)
 	if err != nil {
 		return err
 	}
-	// A key may hold a colon, which a caller may write as %3A.
-	role, err := url.PathUnescape(c.Params("role"))
-	if err != nil {
-		return h.refuse(c, ErrNoRole)
-	}
-	// The request's bytes are used again for the next one, and the audit entry
-	// is written later.
-	role = strings.Clone(role)
 	holder := Holder{User: &ids[1]}
 	if who == "group" {
 		holder = Holder{Group: &ids[1]}

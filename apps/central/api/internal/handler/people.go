@@ -160,7 +160,7 @@ func (h *PeopleHandler) setGroup(c *fiber.Ctx, in bool) error {
 	if _, err := h.people.Get(me.TenantID, id); err != nil {
 		return h.refused(c, "read a person", err)
 	}
-	return h.groups.Groups.SetMember(c, me.TenantID, groupID, id, in)
+	return h.groups.Groups.SetMember(c, me.TenantID, groupID, id, in, true)
 }
 
 // List handles GET /api/v1/people?state=&q=&limit=&offset=.

@@ -98,6 +98,9 @@ type Assignment struct {
 	User       *HolderPerson `json:"user,omitempty"`
 	Group      *HolderGroup  `json:"group,omitempty"`
 	AssignedAt time.Time     `json:"assigned_at"`
+	// ManagersMayAdd is there for a group: whether the tenant's people managers
+	// may put somebody in it although it has this role.
+	ManagersMayAdd *bool `json:"managers_may_add,omitempty"`
 }
 
 // HolderPerson is an account that has a role. Email and Name are for an
@@ -540,15 +543,19 @@ func (s *Store) role(ctx context.Context, tenantID, id uuid.UUID, role string) e
 }
 
 // Assign gives a role to a person or a group. It reports whether they did not
-// have it before.
+// have it before. A group's is closed to people managers; see AssignGroup.
 func (s *Store) Assign(ctx context.Context, tenantID, id uuid.UUID, role string, to Holder) (bool, error) {
+	return s.assign(ctx, tenantID, id, role, to, false)
+}
+
+func (s *Store) assign(ctx context.Context, tenantID, id uuid.UUID, role string, to Holder, managersMayAdd bool) (bool, error) {
 	if err := s.role(ctx, tenantID, id, role); err != nil {
 		return false, err
 	}
 	if err := s.holder(ctx, tenantID, to); err != nil {
 		return false, err
 	}
-	done := s.db.WithContext(ctx).Exec("INSERT INTO role_assignments (tenant_id, application_id, role_key, user_id, group_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", tenantID, id, role, to.User, to.Group)
+	done := s.db.WithContext(ctx).Exec("INSERT INTO role_assignments (tenant_id, application_id, role_key, user_id, group_id, managers_may_add) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", tenantID, id, role, to.User, to.Group, managersMayAdd)
 	// One of them went between the check and the write.
 	switch violated(done.Error, foreignKeyViolation) {
 	case "fk_role_assignments_application":
@@ -564,6 +571,24 @@ func (s *Store) Assign(ctx context.Context, tenantID, id uuid.UUID, role string,
 		return false, fmt.Errorf("failed to assign a role: %w", done.Error)
 	}
 	return done.RowsAffected > 0, nil
+}
+
+// AssignGroup gives a role to a group and says whether people managers may put
+// somebody in the group although it has this role. It reports whether the group
+// did not have the role before, and whether what was said of the managers
+// changed on one it had.
+func (s *Store) AssignGroup(ctx context.Context, tenantID, id uuid.UUID, role string, groupID uuid.UUID, managersMayAdd bool) (given, changed bool, err error) {
+	given, err = s.assign(ctx, tenantID, id, role, Holder{Group: &groupID}, managersMayAdd)
+	if err != nil || given {
+		return given, false, err
+	}
+	// The group is held, as it is while somebody is put in it: once this has
+	// answered, nobody is added on what was said before.
+	done := s.db.WithContext(ctx).Exec("WITH held AS MATERIALIZED (SELECT id FROM groups WHERE tenant_id = ? AND id = ? FOR UPDATE) UPDATE role_assignments SET managers_may_add = ? WHERE tenant_id = ? AND application_id = ? AND role_key = ? AND group_id IN (SELECT id FROM held) AND managers_may_add <> ?", tenantID, groupID, managersMayAdd, tenantID, id, role, managersMayAdd)
+	if done.Error != nil {
+		return false, false, fmt.Errorf("failed to say who may add to a group with a role: %w", done.Error)
+	}
+	return false, done.RowsAffected > 0, nil
 }
 
 // Unassign takes a role from a person or a group. It reports whether they had
@@ -601,10 +626,10 @@ func (s *Store) Assignments(ctx context.Context, tenantID, id uuid.UUID, role st
 		RoleKey                    string
 		UserID, GroupID            *uuid.UUID
 		Email, UserName, GroupName string
-		Suspended                  bool
+		Suspended, ManagersMayAdd  bool
 		AssignedAt                 time.Time
 	}
-	if err := db.Raw(`SELECT ra.role_key, ra.user_id, ra.group_id, ra.assigned_at,
+	if err := db.Raw(`SELECT ra.role_key, ra.user_id, ra.group_id, ra.assigned_at, ra.managers_may_add,
 			COALESCE(u.email, '') AS email, COALESCE(u.name, '') AS user_name, COALESCE(NOT u.active, false) AS suspended,
 			COALESCE(g.name, '') AS group_name
 		FROM role_assignments ra
@@ -620,6 +645,7 @@ func (s *Store) Assignments(ctx context.Context, tenantID, id uuid.UUID, role st
 		found[i] = Assignment{Role: r.RoleKey, AssignedAt: r.AssignedAt}
 		if r.GroupID != nil {
 			found[i].Group = &HolderGroup{ID: *r.GroupID, Name: r.GroupName}
+			found[i].ManagersMayAdd = &r.ManagersMayAdd
 		} else if r.UserID != nil {
 			found[i].User = &HolderPerson{ID: *r.UserID, Email: r.Email, Name: r.UserName, Suspended: r.Suspended}
 		}
@@ -740,6 +766,16 @@ func (s *Store) GroupCarries(ctx context.Context, tenantID, groupID, besides uui
 		return false, fmt.Errorf("failed to read whether a group has a role: %w", err)
 	}
 	return carries, nil
+}
+
+// GroupClosedToManagers reports whether a group of the tenant has a role, in any
+// application, that people managers may not give by putting somebody in it.
+func (s *Store) GroupClosedToManagers(ctx context.Context, tenantID, groupID uuid.UUID) (bool, error) {
+	var closed bool
+	if err := s.db.WithContext(ctx).Raw("SELECT EXISTS (SELECT 1 FROM role_assignments WHERE tenant_id = ? AND group_id = ? AND NOT managers_may_add)", tenantID, groupID).Scan(&closed).Error; err != nil {
+		return false, fmt.Errorf("failed to read whether people managers may add to a group: %w", err)
+	}
+	return closed, nil
 }
 
 // RolesOf returns the roles an account has now in an application, with what

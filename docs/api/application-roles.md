@@ -100,6 +100,20 @@ curl -X PUT "$API/api/v1/applications/$APPLICATION/roles/editor/users/$SUB" -H "
   caller that may give roles can add somebody to it**: a credential with
   `admin.groups:write` alone, an agent and a people manager are answered
   `403 group_carries_roles`. Taking somebody out stays open to them.
+- **A group can be opened to people managers**: give it the role with
+  `{"managers_may_add": true}` (console: the application's page, beside the group).
+  Where the tenant lets [people managers](account.md#the-people-page) change groups,
+  they may then add to this one, which gives the role, to themselves too. Every role
+  the group has must be given so; a role given to it later starts closed and closes
+  the group. Agents and credentials with `admin.groups:write` alone stay refused.
+
+  ```sh
+  curl -X PUT "$API/api/v1/applications/$APPLICATION/roles/editor/groups/$GROUP" \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"managers_may_add": true}'
+  ```
+
+  Sent again with `false` it closes the group; sent again without a body it changes
+  nothing. Who was added meanwhile stays in it.
 - A suspended person keeps their roles and may do nothing. A deleted account,
   group or application takes its assignments with it.
 

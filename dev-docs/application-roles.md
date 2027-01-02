@@ -134,6 +134,14 @@ service of its own, next to sign-in and not inside it.
   credential with `admin.groups:write` alone are answered
   `403 group_carries_roles`. Taking someone out stays open to them. Giving a role
   to a group gives it to whoever is in it then, so the console shows them.
+- **A group can be opened to people managers, one role at a time**
+  (`managers_may_add`, off for every role that is given). It is said of the role
+  given to the group and not of the group: a stronger role given to an open group
+  later would otherwise be the managers' to give. A manager adds only when every
+  role of the group is open and the tenant lets managers change groups. They can
+  add themselves; refusing that would only make two managers add each other, so the
+  console says it where it is switched on. It is not for agents or credentials:
+  those hold the right to give roles or do not.
 - **A credential can be held to one application** (`application_id`, set when it is
   made). The other applications of the tenant do not exist for it, and a group that
   carries a role of another one is not its to add to. An application whose own
@@ -141,8 +149,8 @@ service of its own, next to sign-in and not inside it.
   gives nobody anything elsewhere. It does not go with `admin.applications:write`,
   which decides what belongs to an application. Deleting the application leaves the
   credential reaching none, never all.
-- A person cannot give roles with their own token, and a people manager not at
-  all.
+- A person cannot give roles with their own token, and a people manager only by
+  adding to a group that was opened to them.
 - Giving a role twice and taking one that is not there succeed and change nothing.
 - Every change is in the audit log with its actor. `role.assigned` and
   `role.unassigned` are sent to webhooks with the application, the role, and the

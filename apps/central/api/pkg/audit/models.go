@@ -99,6 +99,7 @@ const (
 	ActionApplicationClientRemoved      AuditAction = "application.client_removed"
 	ActionRoleAssigned                  AuditAction = "role.assigned"
 	ActionRoleUnassigned                AuditAction = "role.unassigned"
+	ActionRoleManagersMayAdd            AuditAction = "role.managers_may_add_changed"
 	ActionConsentGranted                AuditAction = "consent.granted"
 	ActionConsentRevoked                AuditAction = "consent.revoked"
 	ActionDelegationGranted             AuditAction = "delegation.granted"
@@ -207,6 +208,7 @@ var Actions = []struct {
 	{ActionApplicationClientRemoved, "Client removed from an application"},
 	{ActionRoleAssigned, "Role given to a user or a group"},
 	{ActionRoleUnassigned, "Role taken from a user or a group"},
+	{ActionRoleManagersMayAdd, "Whether people managers may add to a group that has a role changed"},
 	{ActionConsentGranted, "Consent granted"},
 	{ActionConsentRevoked, "Consent revoked"},
 	{ActionDelegationGranted, "User let a client act for them while they are away"},

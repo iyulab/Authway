@@ -105,6 +105,7 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		{"PUT /api/v1/applications/{id}", approle.UpdateRequest{}},
 		{"PUT /api/v1/applications/{id}/roles", approle.Declaration{}},
 		{"PUT /api/v1/application/roles", approle.Declaration{}},
+		{"PUT /api/v1/applications/{id}/roles/{role}/groups/{group_id}", approle.GroupRoleRequest{}},
 		{"POST /access/v1/evaluation", EvaluationRequest{}},
 		{"POST /api/v1/clients", client.CreateClientRequest{}},
 		{"PUT /api/v1/clients/{id}", client.UpdateClientRequest{}},

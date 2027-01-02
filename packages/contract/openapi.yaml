@@ -1434,7 +1434,8 @@ paths:
         Needs a recent sign-in (`401 insufficient_user_authentication`), as an
         application may give a group's members a great deal. Taking a person out
         does not. A group that gives its members a role in an application is
-        `403 group_carries_roles`: an administrator puts people in it.
+        `403 group_carries_roles`, unless each of its roles was given with
+        `managers_may_add`: otherwise an administrator puts people in it.
       security: [{ userToken: [] }]
       responses:
         '204': { description: They are in it }
@@ -3738,7 +3739,23 @@ paths:
         It gives the role to whoever is in the group, now and later. From then on
         only a caller that may give roles may add somebody to it (`403
         group_carries_roles`).
+
+        With `managers_may_add` the tenant's people managers may add to it all the
+        same, themselves included, where the tenant lets them change groups and
+        every other role of the group was given so too. An agent and a credential
+        that may only change groups still may not. Without a body a role the group
+        has keeps what it was given with.
       security: [{ adminKey: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                managers_may_add:
+                  type: boolean
+                  description: False for a role that is given without it.
       responses:
         '204': { description: They have it }
         '400': { $ref: '#/components/responses/Error' }
@@ -7558,6 +7575,11 @@ components:
           properties:
             id: { type: string }
             name: { type: string }
+        managers_may_add:
+          description: |
+            There for a group. People managers may put somebody in the group
+            although it has this role; every role of the group has to say so.
+          type: boolean
         assigned_at: { type: string, format: date-time }
 
     HeldRoles:

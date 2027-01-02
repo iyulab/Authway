@@ -161,6 +161,7 @@ describe('the people page', { timeout: 60_000 }, () => {
     const lets = (people_managers_edit_groups: boolean) => admin('PUT', `/tenants/${tenant}`, { settings: { ...settings, people_managers_edit_groups } })
     const name = `Crew ${randomToken(4)}`
     const group = await admin('POST', '/groups', { name })
+    let application: string | undefined
     const groupsOf = async () => ((await find(bo.email)) as Person & { groups: { id: string; name: string }[] }).groups
     try {
       await admin('PUT', `/groups/${group.id}/members/${boSub}`)
@@ -180,8 +181,48 @@ describe('the people page', { timeout: 60_000 }, () => {
       const nobody = '7f9c2a40-0000-4000-8000-000000000001'
       expect((await call('PUT', `/${nobody}/groups/${group.id}`)).status).toBe(404)
       expect((await call('PUT', `/${boSub}/groups/${nobody}`)).status).toBe(404)
+
+      if (await provider.offers('application_roles')) {
+        const add = async () => (await call('PUT', `/${boSub}/groups/${group.id}`)) as { status: number; body: any }
+        const closed = { status: 403, body: { code: 'group_carries_roles' } }
+        const { id } = await admin('POST', '/applications', { name: `Shop ${randomToken(4)}` })
+        application = id
+        await admin('PUT', `/applications/${id}/roles`, { roles: [{ key: 'viewer' }, { key: 'owner' }] })
+        const give = (role: string, body?: object) => admin('PUT', `/applications/${id}/roles/${role}/groups/${group.id}`, body)
+        expect((await call('DELETE', `/${boSub}/groups/${group.id}`)).status).toBe(204)
+        await give('viewer')
+        expect(await add()).toMatchObject(closed)
+        await give('viewer', { managers_may_add: true })
+        // Without a word of it, it stays.
+        await give('viewer')
+        expect((await add()).status).toBe(204)
+        expect((await call('PUT', `/${minaSub}/groups/${group.id}`)).status).toBe(204)
+        const { assignments } = await admin('GET', `/applications/${id}/assignments`)
+        expect(assignments).toMatchObject([{ role: 'viewer', group: { id: group.id }, managers_may_add: true }])
+
+        // A role given later is closed, and closes the group; out stays open.
+        await give('owner')
+        expect((await call('DELETE', `/${boSub}/groups/${group.id}`)).status).toBe(204)
+        expect(await add()).toMatchObject(closed)
+        await give('owner', { managers_may_add: true })
+        expect((await add()).status).toBe(204)
+        await give('viewer', { managers_may_add: false })
+        expect((await call('DELETE', `/${boSub}/groups/${group.id}`)).status).toBe(204)
+        expect(await add()).toMatchObject(closed)
+        for (const body of ['{"managers_may_add":null}', '{"managers_may_add":"yes"}', '[]', 'null']) {
+          const res = await provider.admin(`/api/v1/applications/${id}/roles/viewer/groups/${group.id}`, { method: 'PUT', headers: { 'X-Tenant-ID': tenant }, body })
+          expect(res.status, body).toBe(400)
+          expect(((await res.json()) as any).code).toBe('invalid_request')
+        }
+
+        // The tenant's own word comes first.
+        await give('viewer', { managers_may_add: true })
+        await lets(false)
+        expect(await add()).toMatchObject({ status: 403, body: { code: 'groups_not_editable' } })
+      }
     } finally {
       await lets(false)
+      if (application) await admin('DELETE', `/applications/${application}`)
       await admin('DELETE', `/groups/${group.id}`)
     }
   })

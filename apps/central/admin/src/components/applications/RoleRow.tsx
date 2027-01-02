@@ -8,6 +8,8 @@ import { apiErrorMessage, applicationsApi, type ApplicationRole } from '@/lib/ap
 
 const PER_PAGE = 20
 
+type Given = Holder & { managersMayAdd?: boolean }
+
 /** One role of an application: what it allows, who was given it, and giving and taking it. */
 export const RoleRow: React.FC<{ applicationId: string; role: ApplicationRole }> = ({ applicationId, role }) => {
   const { t } = useTranslation('applications')
@@ -25,7 +27,9 @@ export const RoleRow: React.FC<{ applicationId: string; role: ApplicationRole }>
   const changed = () => queryClient.invalidateQueries({ queryKey: ['applications'] })
 
   const give = useMutation({
-    mutationFn: (h: Holder) => applicationsApi.give(applicationId, role.key, h.kind, h.id),
+    // A group given back by Undo is as open to people managers as it was.
+    mutationFn: (h: Given) =>
+      h.managersMayAdd ? applicationsApi.letManagersAdd(applicationId, role.key, h.id, true) : applicationsApi.give(applicationId, role.key, h.kind, h.id),
     onSuccess: (_res, h) => {
       changed()
       setGiving(false)
@@ -33,8 +37,13 @@ export const RoleRow: React.FC<{ applicationId: string; role: ApplicationRole }>
     },
     onError: (error) => toast.error(apiErrorMessage(error, 'applications:roles.giveFailed')),
   })
+  const letManagers = useMutation({
+    mutationFn: ({ group, may }: { group: string; may: boolean }) => applicationsApi.letManagersAdd(applicationId, role.key, group, may),
+    onSuccess: changed,
+    onError: (error) => toast.error(apiErrorMessage(error, 'applications:roles.managersFailed')),
+  })
   const take = useMutation({
-    mutationFn: (h: Holder) => applicationsApi.take(applicationId, role.key, h.kind, h.id),
+    mutationFn: (h: Given) => applicationsApi.take(applicationId, role.key, h.kind, h.id),
     onSuccess: (_res, h) => {
       changed()
       // The last one on a page takes the page with it.
@@ -108,27 +117,45 @@ export const RoleRow: React.FC<{ applicationId: string; role: ApplicationRole }>
       ) : given.data?.total === 0 ? (
         <p className="text-sm text-gray-500">{t('roles.nobody')}</p>
       ) : (
-        <ul className="divide-y divide-gray-100 text-sm">
-          {given.data?.assignments.map(({ user, group }) => {
-            const h: Holder = group
-              ? { kind: 'group', id: group.id, name: group.name }
-              : { kind: 'user', id: user!.id, name: user!.name || user!.email || user!.id }
-            return (
-              <li key={h.id} className="flex items-center justify-between gap-3 py-2">
-                <HolderName {...h} email={user?.name ? user.email : undefined} suspended={user?.suspended} />
-                <button
-                  type="button"
-                  className="shrink-0 font-medium text-red-700 hover:underline disabled:opacity-50"
-                  aria-label={t('roles.takeLabel', { name: h.name, role: called })}
-                  disabled={take.isPending}
-                  onClick={() => take.mutate(h)}
-                >
-                  {t('roles.take')}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        <>
+          <ul className="divide-y divide-gray-100 text-sm">
+            {given.data?.assignments.map(({ user, group, managers_may_add }) => {
+              const h: Given = group
+                ? { kind: 'group', id: group.id, name: group.name, managersMayAdd: managers_may_add }
+                : { kind: 'user', id: user!.id, name: user!.name || user!.email || user!.id }
+              return (
+                <li key={h.id} className="flex items-center justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <HolderName kind={h.kind} name={h.name} email={user?.name ? user.email : undefined} suspended={user?.suspended} />
+                    {group && (
+                      <label className="mt-1 flex items-start gap-2 text-gray-700">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                          aria-label={t('roles.managersLabel', { name: group.name, role: called })}
+                          checked={letManagers.isPending && letManagers.variables.group === group.id ? letManagers.variables.may : !!managers_may_add}
+                          disabled={letManagers.isPending}
+                          onChange={(e) => letManagers.mutate({ group: group.id, may: e.target.checked })}
+                        />
+                        {t('roles.managers')}
+                      </label>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="shrink-0 font-medium text-red-700 hover:underline disabled:opacity-50"
+                    aria-label={t('roles.takeLabel', { name: h.name, role: called })}
+                    disabled={take.isPending}
+                    onClick={() => take.mutate(h)}
+                  >
+                    {t('roles.take')}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {given.data?.assignments.some((a) => a.group) && <p className="text-xs text-gray-500">{t('roles.managersHelp')}</p>}
+        </>
       )}
       {given.data && given.data.total > PER_PAGE && (
         <Pagination

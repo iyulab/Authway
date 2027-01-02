@@ -209,6 +209,10 @@ export const applicationsApi = {
       ? send('put', '/api/v1/applications/{id}/roles/{role}/users/{user_id}', { path: { id, role, user_id: holder } })
       : send('put', '/api/v1/applications/{id}/roles/{role}/groups/{group_id}', { path: { id, role, group_id: holder } }),
 
+  /** Whether people managers may put somebody in a group although it has the role. */
+  letManagersAdd: (id: string, role: string, group: string, managers_may_add: boolean) =>
+    send('put', '/api/v1/applications/{id}/roles/{role}/groups/{group_id}', { path: { id, role, group_id: group }, body: { managers_may_add } }),
+
   take: (id: string, role: string, from: 'user' | 'group', holder: string) =>
     from === 'user'
       ? send('delete', '/api/v1/applications/{id}/roles/{role}/users/{user_id}', { path: { id, role, user_id: holder } })

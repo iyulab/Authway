@@ -627,7 +627,8 @@ present only for a manager, tells your application whether to show the link.
   Settings); it is off by default, since an application may give a group a great
   deal. A group that carries a [role of an application](application-roles.md) is
   not for them to add to (`403 group_carries_roles`): giving roles is an
-  administrator's.
+  administrator's, who can [open such a group](application-roles.md#3-giving-a-role)
+  to them.
 - An installation that sends no mail shows the manager the invitation's link
   once, to hand over. An account made from such a link has
   `email_verified: false`: nobody proved the address.
