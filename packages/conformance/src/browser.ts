@@ -25,6 +25,9 @@ export class Browser {
   /** Whether a cookie past its end is still sent: true for whoever copied it, false for a browser. */
   keepsCookies = false
 
+  /** What it calls itself. */
+  constructor(private readonly userAgent?: string) {}
+
   /** Every address this user agent has been redirected to, in order — followed or not. */
   readonly sentTo: URL[] = []
 
@@ -33,6 +36,7 @@ export class Browser {
     const headers = new Headers(init.headers)
     const cookie = this.cookieHeader(target)
     if (cookie) headers.set('cookie', cookie)
+    if (this.userAgent) headers.set('user-agent', this.userAgent)
     const res = await fetch(routed(target), { ...init, headers, redirect: 'manual' })
     this.store(target, res)
     return res

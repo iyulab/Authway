@@ -236,6 +236,33 @@ func (s *AuthenticationStore) BrowserOf(sessionID string) (string, error) {
 	return id, nil
 }
 
+func sessionDeviceKey(sessionID string) string { return "session_device:" + sessionID }
+
+// RecordDevice notes what a session's browser is called, to show its user.
+func (s *AuthenticationStore) RecordDevice(sessionID string, d Device) error {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	return s.store.SetValue(context.Background(), sessionDeviceKey(sessionID), string(raw), longestSlidingSession)
+}
+
+// DeviceOf returns what RecordDevice noted of a session, the zero Device when
+// nothing is known.
+func (s *AuthenticationStore) DeviceOf(sessionID string) (Device, error) {
+	raw, known, err := s.store.Value(context.Background(), sessionDeviceKey(sessionID))
+	if err != nil {
+		return Device{}, fmt.Errorf("failed to read a session's device: %w", err)
+	}
+	var d Device
+	if known {
+		if err := json.Unmarshal([]byte(raw), &d); err != nil {
+			return Device{}, fmt.Errorf("failed to read a session's device: %w", err)
+		}
+	}
+	return d, nil
+}
+
 // lastEnding returns the mark of the last SessionsEnding of a user, and the
 // session it spared; both "" when there was none.
 func (s *AuthenticationStore) lastEnding(userID string) (mark, spared string, err error) {

@@ -459,6 +459,32 @@ against the client's registered `post_logout_redirect_uris`.
 
 The [account screen](#the-account-screen) offers this.
 
+### Where the user is signed in
+
+```http
+GET /api/v1/users/signed-in-devices
+Authorization: Bearer <the account screen's access token>
+```
+
+```json
+{ "devices": [
+  { "browser": "Chrome", "system": "Windows", "signed_in_at": "2027-01-02T09:30:00Z", "current": true },
+  { "browser": "Safari", "system": "iPhone", "signed_in_at": "2026-12-20T22:10:00Z", "current": false }
+] }
+```
+
+Each browser once, for as long as something given there still works: this one first,
+then the latest sign-in. An application installed on a device is listed by the
+browser it opened to sign in, and stays when that browser signs out, as the
+application does. `browser` and `system` are empty, and `signed_in_at`
+is absent, where they are not known. There is no IP address and no place: a list
+that names them is read as more exact than it is. One entry cannot be ended by
+itself; signing out everywhere ends them all.
+
+It is offered where `GET /api/v1/capabilities` says `signed_in_devices: true`, and
+to the account screen only (`403 account_application_required`): an
+application has no need to know what else its user is signed in on.
+
 ---
 
 ## 8. Changing the address
@@ -546,8 +572,8 @@ Authway hosts a page where a signed-in user manages their own sign-in —
 turning two-step verification on and off, renewing recovery codes,
 changing (or setting a first) password, changing their email address where the
 tenant allows it, adding and removing passkeys,
-removing the link to a sign-in provider, and signing out of every device. Link
-to it from your application:
+removing the link to a sign-in provider, seeing where they are signed in and
+signing out of every device. Link to it from your application:
 
 ```
 {login screens}/account?client_id=<your application's client_id>

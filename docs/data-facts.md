@@ -27,6 +27,7 @@ with the session, or when the user signs out everywhere.
 
 | What | How long |
 |---|---|
+| For each browser signed in with: the name of the browser and of its system (as "Chrome", "Windows"), when and how the user signed in, and a random id the browser keeps in a cookie. No IP address and no place | As long as a session there can last, at most 180 days. The user sees the names and the time on their account screen |
 | Sign-in links and codes by email | 15 minutes, then removed within the hour. Each records the IP address and browser that asked for it |
 | Email verification links | 6 hours, then removed within the hour (only a hash of the link is stored) |
 | Password reset links | 1 hour, then removed within the hour (hash only) |

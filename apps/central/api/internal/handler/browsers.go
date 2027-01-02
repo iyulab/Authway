@@ -71,6 +71,9 @@ func (b *Browsers) Note(c *fiber.Ctx, flow string) {
 		b.logger.Error("Failed to note the browser of a session", zap.Error(err))
 		return
 	}
+	if err := b.sessions.RecordDevice(login.SessionID, deviceOf(c.Get(fiber.HeaderUserAgent))); err != nil {
+		b.logger.Error("Failed to note the device of a session", zap.Error(err)) // shown as unknown
+	}
 	cookie := &http.Cookie{
 		Name: b.cookieName(), Value: id.String(), Path: "/", MaxAge: int(browserKnownFor.Seconds()),
 		HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode,

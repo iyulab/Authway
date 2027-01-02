@@ -26,6 +26,32 @@ describe('AccountSessions', () => {
     expect(left).toHaveBeenCalledOnce()
   })
 
+  it('lists where the person is signed in, by name and time', async () => {
+    const call = vi.fn(async () =>
+      json(200, {
+        devices: [
+          { browser: 'Chrome', system: 'Windows', signed_in_at: '2027-01-02T03:04:00Z', current: true },
+          { browser: '', system: '', current: false },
+        ],
+      }),
+    )
+    render(<AccountSessions call={call} listed onSignedOut={vi.fn()} />)
+
+    const [here, other] = await screen.findAllByRole('listitem')
+    expect(here).toHaveTextContent(/Chrome · Windows.*This browser.*Signed in Jan 2, 2027/)
+    expect(other).toHaveTextContent(/^Unknown device$/)
+  })
+
+  it('keeps the way out when the list cannot be read, and asks for none where none is offered', async () => {
+    const call = vi.fn(async () => json(500, {}))
+    const { rerender } = render(<AccountSessions call={call} onSignedOut={vi.fn()} />)
+    expect(call).not.toHaveBeenCalled()
+    rerender(<AccountSessions call={call} listed onSignedOut={vi.fn()} />)
+    await vi.waitFor(() => expect(call).toHaveBeenCalled())
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out everywhere' })).toBeEnabled()
+  })
+
   it('ends nothing when the person changes their mind', async () => {
     const call = vi.fn()
     render(<AccountSessions call={call} onSignedOut={vi.fn()} />)

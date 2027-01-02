@@ -99,6 +99,7 @@ const AccountPage: React.FC = () => {
   const completing = useRef<string | null>(null)
   const [status, setStatus] = useState<Status | null>(null)
   const [secondFactor, setSecondFactor] = useState(true)
+  const [listsDevices, setListsDevices] = useState(false)
   const [setup, setSetup] = useState<Setup | null>(null)
   const [codes, setCodes] = useState<string[] | null>(null)
   const [signInAgain, setSignInAgain] = useState(false)
@@ -125,6 +126,7 @@ const AccountPage: React.FC = () => {
       const { data: offers } = await contract().GET('/api/v1/capabilities', { signal }).catch(() => ({ data: undefined }))
       if (signal.aborted) return
       setSecondFactor(!offers || offers.mfa.length > 0)
+      setListsDevices(offers?.signed_in_devices === true)
       await loadStatus(signal)
     }, [client, loadStatus]),
     () => setFatal(t('common:errorOccurred')),
@@ -370,6 +372,7 @@ const AccountPage: React.FC = () => {
     <AccountDelegations call={call} />
     <AccountSessions
       call={call}
+      listed={listsDevices}
       onSignedOut={() => {
         void client!.logout({ localOnly: true })
         navigate('/signed-out', { replace: true })

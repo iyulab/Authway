@@ -692,6 +692,8 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	v1.Post("/users/passkeys/register/begin", jwtAuth, ownAccount, passkeyHandler.BeginRegistration)
 	v1.Post("/users/passkeys/register/finish", jwtAuth, ownAccount, loginRateLimit, passkeyHandler.FinishRegistration)
 	v1.Delete("/users/passkeys/:id", jwtAuth, ownAccount, passkeyHandler.Remove)
+	// Where the user is signed in: the account application's token only.
+	v1.Get("/users/signed-in-devices", jwtAuth, handler.NewSignedInDevicesHandler(clientService, userService, sessionGrants, sessionRecords, zapLogger).List)
 	// What the user let clients do for them while they are away, and taking
 	// it back.
 	v1.Get("/users/delegations", jwtAuth, delegationHandler.ListMine)

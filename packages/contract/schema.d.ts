@@ -1533,6 +1533,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/signed-in-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The browsers the signed-in user is signed in on
+         * @description One entry for each browser the user signed in with where something they
+         *     were given still works, this one first and then the latest sign-in. Signing in
+         *     again in a browser is no second entry. An application installed on a
+         *     device is listed by the browser it opened to sign in, and stays when that
+         *     browser signs out, as the application does. An entry tells the
+         *     names of the browser and the system and when the user signed in: no
+         *     address, no place, and nothing to single the entry out by. For the
+         *     account screen only: a token issued to any other application is
+         *     `403 account_application_required`. Offered when
+         *     `capabilities.signed_in_devices` is true.
+         */
+        get: operations["listOwnSignedInDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/delegations": {
         parameters: {
             query?: never;
@@ -6213,6 +6242,12 @@ export interface components {
              */
             email_change?: boolean;
             /**
+             * @description People see on the account screen which browsers they are signed in on
+             *     and since when (`/api/v1/users/signed-in-devices`). Absent or false
+             *     where it is not offered.
+             */
+            signed_in_devices?: boolean;
+            /**
              * @description A tenant names groups of its people (/api/v1/groups), and a client
              *     that asks for the scope `groups` gets a person's in the tokens.
              *     Absent means false.
@@ -8477,6 +8512,43 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listOwnSignedInDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The browsers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        devices: {
+                            /** @description Its name, as Chrome; empty when not known. */
+                            browser: string;
+                            /** @description The name of its system, as Windows or iPhone; empty when not known. */
+                            system: string;
+                            /**
+                             * Format: date-time
+                             * @description The last sign-in there. Absent when not known.
+                             */
+                            signed_in_at?: string;
+                            /** @description The browser this token was given in. */
+                            current: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listOwnDelegations: {

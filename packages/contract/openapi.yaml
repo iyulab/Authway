@@ -2041,6 +2041,47 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
+  /api/v1/users/signed-in-devices:
+    get:
+      tags: [account]
+      operationId: listOwnSignedInDevices
+      summary: The browsers the signed-in user is signed in on
+      description: |
+        One entry for each browser the user signed in with where something they
+        were given still works, this one first and then the latest sign-in. Signing in
+        again in a browser is no second entry. An application installed on a
+        device is listed by the browser it opened to sign in, and stays when that
+        browser signs out, as the application does. An entry tells the
+        names of the browser and the system and when the user signed in: no
+        address, no place, and nothing to single the entry out by. For the
+        account screen only: a token issued to any other application is
+        `403 account_application_required`. Offered when
+        `capabilities.signed_in_devices` is true.
+      security: [{ userToken: [] }]
+      responses:
+        '200':
+          description: The browsers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      required: [browser, system, current]
+                      properties:
+                        browser: { type: string, description: 'Its name, as Chrome; empty when not known.' }
+                        system: { type: string, description: 'The name of its system, as Windows or iPhone; empty when not known.' }
+                        signed_in_at: { type: string, format: date-time, description: The last sign-in there. Absent when not known. }
+                        current: { type: boolean, description: The browser this token was given in. }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        # The account is suspended or gone.
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/v1/users/delegations:
     get:
       tags: [account]
@@ -9118,6 +9159,12 @@ components:
             People move their account to another address where the tenant lets
             them (`settings.email_change`, `/api/v1/users/email-change`). Absent
             or false where it is not offered.
+          type: boolean
+        signed_in_devices:
+          description: |
+            People see on the account screen which browsers they are signed in on
+            and since when (`/api/v1/users/signed-in-devices`). Absent or false
+            where it is not offered.
           type: boolean
         groups:
           description: |
