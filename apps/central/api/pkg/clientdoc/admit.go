@@ -217,7 +217,7 @@ func (a *Admitter) Admit(ctx context.Context, clientID, redirectURI, from string
 		return fmt.Errorf("bringing a client up to date with its metadata document: %w", err)
 	}
 	if !status.OK() {
-		return fmt.Errorf("bringing a client up to date with its metadata document: the authorization server was not told: %s", status.Error)
+		return a.notTold(existing.ID, ports, fmt.Errorf("bringing a client up to date with its metadata document: the authorization server was not told: %s", status.Error))
 	}
 	return a.markRead(existing.ID, now, keep, ports)
 }
@@ -258,11 +258,22 @@ func (a *Admitter) withRedirect(ctx context.Context, existing *client.Client, re
 			return err
 		}
 		if !status.OK() {
-			return fmt.Errorf("registering a loopback port: the authorization server was not told: %s", status.Error)
+			return a.notTold(existing.ID, kept, fmt.Errorf("registering a loopback port: the authorization server was not told: %s", status.Error))
 		}
 	}
 	return a.db.Model(&client.Client{}).Where("id = ?", existing.ID).
 		Update("metadata_document_ports", jsonPorts(kept)).Error
+}
+
+// notTold keeps the ports of a registration that is stored and did not reach
+// the authorization server, and has the next sign-in read the document again,
+// which registers the whole of it there.
+func (a *Admitter) notTold(id uuid.UUID, ports map[string]int64, cause error) error {
+	err := a.db.Model(&client.Client{}).Where("id = ?", id).Updates(map[string]any{
+		"metadata_document_fresh_until": nil,
+		"metadata_document_ports":       jsonPorts(ports),
+	}).Error
+	return errors.Join(cause, err)
 }
 
 // documentURIs are the redirect URIs of c its document lists: those

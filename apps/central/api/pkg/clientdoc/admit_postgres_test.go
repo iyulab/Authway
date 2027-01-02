@@ -302,6 +302,57 @@ func TestAdmitter_LetsAClientInAfterItsFirstPortIsGone(t *testing.T) {
 	}
 }
 
+// outage is an authorization server that may be out of reach: a change is then
+// stored here and not there.
+type outage struct {
+	dbClients
+	down bool
+	told []string
+}
+
+func (o *outage) Update(id uuid.UUID, req *client.UpdateClientRequest) (*client.Client, client.SyncStatus, error) {
+	c, status, err := o.dbClients.Update(id, req)
+	if err == nil && o.down {
+		return c, client.SyncStatus{State: client.SyncStateFailed, Error: "out of reach"}, nil
+	}
+	o.told = req.RedirectURIs
+	return c, status, err
+}
+
+// A port that was stored while the authorization server was out of reach is
+// registered there at the next sign-in, not taken for one it knows.
+func TestAdmitter_RegistersAgainWhatTheAuthorizationServerMissed(t *testing.T) {
+	db := setupPostgres(t)
+	tid := fixtureTenant(t, db)
+	pub := newPublisher(t)
+	a, store, _ := newAdmitter(t, db, nil)
+	server := &outage{dbClients: dbClients{db}}
+	a.clients = server
+	ctx := context.Background()
+	id := pub.srv.URL + "/tool-" + uuid.NewString()[:8] + ".json"
+	trust(t, store, tid, pub.srv.URL+"/")
+	defer trust(t, store, tid)
+	if err := a.Admit(ctx, id, "http://127.0.0.1:50001/callback", "192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	const port = "http://localhost:47821/callback"
+	server.down = true
+	if err := a.Admit(ctx, id, port, "192.0.2.1"); err == nil {
+		t.Fatal("let in with a port the authorization server does not know")
+	}
+	server.down = false
+	if err := a.Admit(ctx, id, port, "192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(server.told, port) {
+		t.Fatalf("the authorization server was told %v", server.told)
+	}
+	if c := reread(t, a, id); len(c.PostLogoutRedirectURIs) != 2 || len(c.RedirectURIs) != 3 {
+		t.Fatalf("registered %v, signing out to %v", c.RedirectURIs, c.PostLogoutRedirectURIs)
+	}
+}
+
 // A localhost port is written for the request that asks for it, up to the
 // bound one address has; a 127.0.0.1 port is never written, the authorization
 // server matching it on its own.
