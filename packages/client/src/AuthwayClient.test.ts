@@ -868,6 +868,42 @@ describe('a sign-in that ends by itself', () => {
     stop()
   })
 
+  it.each([
+    ['signed out', null],
+    ['signed somebody else in', 'user-2'],
+  ])('in localstorage, ends with nobody listening when the user comes back after another tab %s', async (_, next) => {
+    const browser = fakeBrowser()
+    await signedIn(browser, 'localstorage')
+    const here = await load('localstorage')
+    browser.comeBack()
+    expect(await here.isAuthenticated()).toBe(true)
+    if (next) {
+      alter = (c) => ({ ...c, sub: next })
+      await signedIn(browser, 'localstorage')
+    } else {
+      await (await load('localstorage')).logout({ localOnly: true })
+    }
+    browser.comeBack()
+    expect(await here.isAuthenticated()).toBe(false)
+    await expect(here.getAccessToken()).rejects.toBeInstanceOf(LoginRequiredError)
+    expect((await (await load('localstorage')).getUser())?.sub).toBe(next ?? undefined)
+  })
+
+  it('listens to the page only while it holds tokens that every tab reads', async () => {
+    const browser = fakeBrowser()
+    const added = vi.spyOn(browser, 'addEventListener')
+    const removed = vi.spyOn(browser, 'removeEventListener')
+    await signedIn(browser, 'sessionstorage')
+    await load('localstorage')
+    expect(added).not.toHaveBeenCalled()
+
+    const client = await signedIn(browser, 'localstorage')
+    expect(added).toHaveBeenCalledWith('focus', expect.any(Function))
+    removed.mockClear()
+    await client.logout({ localOnly: true })
+    expect(removed).toHaveBeenCalledWith('focus', added.mock.lastCall![1])
+  })
+
   it('is not told to one that stopped listening', async () => {
     const browser = fakeBrowser()
     await signedIn(browser, 'localstorage')
@@ -877,6 +913,7 @@ describe('a sign-in that ends by itself', () => {
     await (await load('localstorage')).logout({ localOnly: true })
     browser.comeBack()
     expect(ended).not.toHaveBeenCalled()
+    expect(await here.isAuthenticated()).toBe(false)
   })
 
   it('says whether a sign-out sends the browser away', async () => {

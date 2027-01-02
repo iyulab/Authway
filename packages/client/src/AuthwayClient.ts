@@ -675,13 +675,16 @@ export class AuthwayClient {
   onSessionEnded(listener: () => void): () => void {
     // Each call its own, should one listener be given twice.
     const own = () => listener()
-    if (this.endListeners.size === 0) this.watchForReturn('addEventListener')
     this.endListeners.add(own)
-    return () => {
-      if (this.endListeners.delete(own) && this.endListeners.size === 0) this.watchForReturn('removeEventListener')
-    }
+    return () => void this.endListeners.delete(own)
   }
 
+  /**
+   * Looks at what the other tabs did when the user comes back to this one.
+   * On for as long as this page holds tokens that every tab reads, whether or
+   * not anybody listens: a user who signed out in another tab is signed out
+   * here too.
+   */
   private watchForReturn(change: 'addEventListener' | 'removeEventListener'): void {
     if (typeof window === 'undefined' || !window[change]) return
     window[change]('focus', this.onReturn)
@@ -913,6 +916,7 @@ export class AuthwayClient {
   private noteShared(): void {
     this.shared = this.config.cacheLocation === 'localstorage' &&
       this.storage.get('accessToken') === this.cache.accessToken
+    this.watchForReturn(this.shared ? 'addEventListener' : 'removeEventListener')
   }
 
   /** Forgets the tokens, and the renewal that was scheduled for them. */
@@ -923,6 +927,7 @@ export class AuthwayClient {
 
   /** The same for this page only: what is stored stays. */
   private forgetTokens(): void {
+    this.watchForReturn('removeEventListener')
     if (this.tokenRefreshTimer) {
       clearTimeout(this.tokenRefreshTimer)
       this.tokenRefreshTimer = undefined

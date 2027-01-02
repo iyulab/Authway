@@ -2,8 +2,6 @@
 
 Framework-agnostic authentication client for Authway OAuth 2.0 / OpenID Connect.
 
-**버전**: 0.1.0
-
 ## 설치
 
 ```bash
@@ -186,6 +184,11 @@ const client = new AuthwayClient({
 | `'sessionstorage'` (기본값) | 로그인 유지 | 토큰 없음 |
 | `'localstorage'` | 로그인 유지 | 로그인 유지 |
 | `'memory'` | 토큰 없음 | 토큰 없음 |
+
+`'localstorage'` 에서는 한 탭의 로그아웃이 다른 탭에도 미친다. 다른 탭은 사용자가 그 탭으로 돌아올 때
+(`focus`·`visibilitychange`) 저장소를 확인하고, 로그아웃했거나 다른 사용자가 로그인했으면 들고 있던 토큰을
+버린다 — `isAuthenticated()` 는 `false`, `getAccessToken()` 은 `LoginRequiredError` 가 된다. `onSessionEnded()`
+를 쓰지 않아도 확인한다. 돌아오기 전까지는 그 탭이 들고 있던 토큰을 그대로 쓴다.
 
 토큰이 없는 페이지는 `checkSession()` 으로 되살린다 — 사용자가 Authway 에 로그인해 둔 세션이 살아 있으면
 브라우저가 Authway 를 다녀오며 토큰을 다시 받는다(화면은 뜨지 않는다):

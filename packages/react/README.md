@@ -2,8 +2,6 @@
 
 React hooks and components for Authway OAuth 2.0 / OpenID Connect authentication.
 
-**버전**: 0.1.0
-
 ## 설치
 
 ```bash

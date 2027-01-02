@@ -540,6 +540,11 @@ place its `cacheLocation` option names:
 | `'localstorage'` | The browser's `localStorage`, until logout | The user stays signed in | Signed in |
 | `'memory'` | The client instance only — nothing is persisted | No tokens — see below | No tokens — see below |
 
+With `'localstorage'`, signing out in one tab signs the others out as well: a tab
+looks when the user comes back to it, and gives up the tokens it holds if they are
+gone or somebody else's. It does so whether or not the application listens with
+`onSessionEnded()`; until the user comes back, it goes on with the tokens it has.
+
 In either storage the keys start with `authway.cache.<clientId>.` — two
 applications on one origin keep their tokens apart.
 
