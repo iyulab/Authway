@@ -522,7 +522,8 @@ export class Provider {
     if (step !== 'redirect' || !redirectTo) throw new Error(`Logout flow did not redirect: ${body}`)
     // Follow the authorization server's own hops until it hands the browser back to the
     // client, or, where no client was named, ends at the page that says so.
-    return this.followUntil(browser, redirectTo, (u) => u.origin !== issuer || u.pathname.endsWith('/signed-out'))
+    // An address without a host is one of the screen's own, as a browser reads it.
+    return this.followUntil(browser, new URL(redirectTo, logoutScreen).toString(), (u) => u.origin !== issuer || u.pathname.endsWith('/signed-out'))
   }
 
   async logout(accessToken: string): Promise<Response> {

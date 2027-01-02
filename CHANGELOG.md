@@ -22,7 +22,8 @@
 - **A person sees where they are signed in** — the account screen lists the browsers,
   by name and with the time of the sign-in, above the button that signs out of all of
   them. No address and no place. `GET /api/v1/users/signed-in-devices`,
-  `capabilities.signed_in_devices`.
+  `capabilities.signed_in_devices`. Both editions; Authway.NET lists the sign-ins
+  made since it was updated by name and time, and those from before without.
 
 ### Changed
 
