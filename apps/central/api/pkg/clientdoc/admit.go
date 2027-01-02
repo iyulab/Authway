@@ -192,6 +192,7 @@ func (a *Admitter) Admit(ctx context.Context, clientID, redirectURI, from string
 			Description:             "Registered from its client ID metadata document",
 			Public:                  true,
 			RedirectURIs:            redirects,
+			PostLogoutRedirectURIs:  doc.RedirectURIs,
 			GrantTypes:              doc.GrantTypes,
 			Scopes:                  policy.Scopes,
 			Audience:                policy.Audience,
@@ -204,12 +205,13 @@ func (a *Admitter) Admit(ctx context.Context, clientID, redirectURI, from string
 		return a.markRead(created.ID, now, keep, ports)
 	}
 	_, status, err := a.clients.Update(existing.ID, &client.UpdateClientRequest{
-		Name:                doc.DisplayName(),
-		RedirectURIs:        redirects,
-		GrantTypes:          doc.GrantTypes,
-		Scopes:              policy.Scopes,
-		Audience:            nonNil(policy.Audience),
-		AccessTokenStrategy: &policy.AccessTokenStrategy,
+		Name:                   doc.DisplayName(),
+		RedirectURIs:           redirects,
+		PostLogoutRedirectURIs: doc.RedirectURIs,
+		GrantTypes:             doc.GrantTypes,
+		Scopes:                 policy.Scopes,
+		Audience:               nonNil(policy.Audience),
+		AccessTokenStrategy:    &policy.AccessTokenStrategy,
 	})
 	if err != nil {
 		return fmt.Errorf("bringing a client up to date with its metadata document: %w", err)
@@ -240,7 +242,7 @@ func (a *Admitter) countNewPort(ctx context.Context, from string) error {
 // whose document is still fresh.
 func (a *Admitter) withRedirect(ctx context.Context, existing *client.Client, redirectURI, from string, now time.Time) error {
 	ports := existing.MetadataDocumentPorts
-	own := slices.DeleteFunc(slices.Clone([]string(existing.RedirectURIs)), func(r string) bool { _, ok := ports[r]; return ok })
+	own := documentURIs(existing)
 	redirects, kept, added, err := withPort(own, ports, redirectURI, now)
 	if err != nil || (!added && maps.Equal(kept, ports)) {
 		return err
@@ -251,7 +253,7 @@ func (a *Admitter) withRedirect(ctx context.Context, existing *client.Client, re
 		}
 	}
 	if !slices.Equal(redirects, []string(existing.RedirectURIs)) {
-		_, status, err := a.clients.Update(existing.ID, &client.UpdateClientRequest{RedirectURIs: redirects})
+		_, status, err := a.clients.Update(existing.ID, &client.UpdateClientRequest{RedirectURIs: redirects, PostLogoutRedirectURIs: own})
 		if err != nil {
 			return err
 		}
@@ -261,6 +263,15 @@ func (a *Admitter) withRedirect(ctx context.Context, existing *client.Client, re
 	}
 	return a.db.Model(&client.Client{}).Where("id = ?", existing.ID).
 		Update("metadata_document_ports", jsonPorts(kept)).Error
+}
+
+// documentURIs are the redirect URIs of c its document lists: those
+// registered, without the localhost ports kept beside them. A sign-out may
+// return to these only. The authorization server refuses a registration whose
+// sign-out addresses name a port its redirect URIs do not, and a port goes an
+// hour after its last use.
+func documentURIs(c *client.Client) []string {
+	return slices.DeleteFunc(slices.Clone([]string(c.RedirectURIs)), func(r string) bool { _, ok := c.MetadataDocumentPorts[r]; return ok })
 }
 
 func (a *Admitter) registered(ctx context.Context, clientID string) (*client.Client, error) {
@@ -348,13 +359,14 @@ func (a *Admitter) Apply(ctx context.Context, tenantID uuid.UUID, policy Policy)
 	}
 	off := false
 	for _, c := range listed {
-		req := &client.UpdateClientRequest{Active: &off}
+		own := documentURIs(&c)
+		req := &client.UpdateClientRequest{Active: &off, PostLogoutRedirectURIs: own}
 		if policy.Covers(c.ClientID) {
 			if slices.Equal([]string(c.Scopes), policy.Scopes) && slices.Equal([]string(c.Audience), policy.Audience) &&
 				strategyOf(&c) == policy.AccessTokenStrategy {
 				continue
 			}
-			req = &client.UpdateClientRequest{Scopes: policy.Scopes, Audience: nonNil(policy.Audience), AccessTokenStrategy: &policy.AccessTokenStrategy}
+			req = &client.UpdateClientRequest{PostLogoutRedirectURIs: own, Scopes: policy.Scopes, Audience: nonNil(policy.Audience), AccessTokenStrategy: &policy.AccessTokenStrategy}
 		}
 		if _, status, err := a.clients.Update(c.ID, req); err != nil {
 			return turned, changed, err

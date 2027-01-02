@@ -27,6 +27,13 @@
 
 ### Fixed
 
+- **A client known by its metadata document is let in again after an hour** — the
+  localhost port it was first let in with stayed among its sign-out addresses after it
+  had left the redirect URIs, and from then on every sign-in with a new port ended on
+  `temporarily_unavailable`. Registrations kept that way are put right at the next sign-in.
+- **A metadata document that names more grants than Authway has is taken** — it was
+  refused; the grants other than `authorization_code` and `refresh_token` are now left
+  out of the registration.
 - **An application hears what is wrong with its request** (Authway.NET) — a scope it
   may not ask for, a missing challenge or a missing response type left the user on an
   error page that could tell them nothing useful. The error now goes to the redirect URI, with the

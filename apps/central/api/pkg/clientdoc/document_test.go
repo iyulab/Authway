@@ -54,6 +54,12 @@ func TestParse_TakesAPublicClientThatIsTheAddress(t *testing.T) {
 	if doc.DisplayName() != "Tool (client.example)" {
 		t.Errorf("display name %q", doc.DisplayName())
 	}
+	// One document describes the client to every server: a grant this one has
+	// no use for is left out, not a reason to refuse it.
+	wide := strings.Replace(claudeLike, `"refresh_token"]`, `"refresh_token","urn:ietf:params:oauth:grant-type:jwt-bearer","client_credentials"]`, 1)
+	if doc, err := Parse([]byte(wide), "https://client.example/meta"); err != nil || !slices.Equal(doc.GrantTypes, []string{"authorization_code", "refresh_token"}) {
+		t.Errorf("a document with more grants: %+v, %v", doc, err)
+	}
 	refusedAs := func(body, why string) {
 		t.Helper()
 		var r *RefusedError
@@ -66,7 +72,7 @@ func TestParse_TakesAPublicClientThatIsTheAddress(t *testing.T) {
 	refusedAs(replace(`"none"`, `"client_secret_basic"`), "a secret method")
 	refusedAs(replace(`,"token_endpoint_auth_method":"none"`, ``), "no method (a secret by default)")
 	refusedAs(replace(`"client_name":"Tool"`, `"client_name":"Tool","client_secret":"s"`), "a secret in the document")
-	refusedAs(replace(`"refresh_token"]`, `"client_credentials"]`), "a grant other than code and refresh")
+	refusedAs(replace(`"authorization_code","refresh_token"]`, `"client_credentials"]`), "a document without authorization_code")
 	refusedAs(replace(`["http://localhost/callback","http://127.0.0.1/callback"]`, `[]`), "no redirect URI")
 	refusedAs(replace(`"http://localhost/callback"`, `"http://client.example/callback"`), "plain http off this machine")
 	refusedAs(`[1]`, "not an object")

@@ -187,11 +187,11 @@ func Parse(body []byte, clientID string) (*Document, error) {
 	if len(doc.GrantTypes) == 0 {
 		doc.GrantTypes = []string{"authorization_code"}
 	}
-	for _, g := range doc.GrantTypes {
-		if g != "authorization_code" && g != "refresh_token" {
-			return nil, refused("The client's document asks for the grant %q; only authorization_code and refresh_token are taken.", g)
-		}
-	}
+	// One document describes the client to every server; a grant this one has
+	// no use for is left out of the registration (RFC 7591 section 3.2.1).
+	doc.GrantTypes = slices.DeleteFunc(doc.GrantTypes, func(g string) bool {
+		return g != "authorization_code" && g != "refresh_token"
+	})
 	if !slices.Contains(doc.GrantTypes, "authorization_code") {
 		return nil, refused("The client's document does not ask for authorization_code.")
 	}

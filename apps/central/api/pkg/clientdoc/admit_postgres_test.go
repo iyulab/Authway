@@ -3,9 +3,12 @@ package clientdoc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -66,7 +69,10 @@ type dbClients struct{ db *gorm.DB }
 func (d dbClients) Create(req *client.CreateClientRequest) (*client.Client, *client.ClientCredentials, error) {
 	tid := uuid.MustParse(req.TenantID)
 	c := &client.Client{ID: uuid.New(), TenantID: tid, ClientID: req.ClientID, Name: req.Name, Public: true, Active: true,
-		RedirectURIs: req.RedirectURIs, GrantTypes: req.GrantTypes, Scopes: req.Scopes, Audience: pq.StringArray(nonNil(req.Audience))}
+		RedirectURIs: req.RedirectURIs, PostLogoutRedirectURIs: req.PostLogoutRedirectURIs, GrantTypes: req.GrantTypes, Scopes: req.Scopes, Audience: pq.StringArray(nonNil(req.Audience))}
+	if len(req.PostLogoutRedirectURIs) == 0 {
+		c.PostLogoutRedirectURIs = req.RedirectURIs
+	}
 	if req.FromMetadataDocument {
 		read := time.Now()
 		c.MetadataDocumentReadAt = &read
@@ -82,12 +88,34 @@ func (d dbClients) Update(id uuid.UUID, req *client.UpdateClientRequest) (*clien
 	if req.Active != nil {
 		set["active"] = *req.Active
 	}
+	if req.PostLogoutRedirectURIs != nil {
+		set["post_logout_redirect_uris"] = pq.StringArray(req.PostLogoutRedirectURIs)
+	}
 	if len(set) > 0 {
 		if err := d.db.Model(&client.Client{}).Where("id = ?", id).Updates(set).Error; err != nil {
 			return nil, client.SyncStatus{}, err
 		}
 	}
+	// The authorization server takes a sign-out address only on the host and
+	// port of a registered redirect URI.
+	var c client.Client
+	if err := d.db.Where("id = ?", id).Take(&c).Error; err != nil {
+		return nil, client.SyncStatus{}, err
+	}
+	for _, out := range c.PostLogoutRedirectURIs {
+		if !slices.ContainsFunc(c.RedirectURIs, func(r string) bool { return origin(r) == origin(out) }) {
+			return nil, client.SyncStatus{}, fmt.Errorf("post_logout_redirect_uri %q matches no redirect URI", out)
+		}
+	}
 	return nil, client.SyncStatus{State: client.SyncStateOK}, nil
+}
+
+func origin(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return uri
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func (dbClients) Enabled(c *client.Client) bool { return c.Active }
@@ -221,6 +249,57 @@ func TestAdmitter_VouchesOnlyWhileTheDocumentAndTheTenantDo(t *testing.T) {
 		t.Fatalf("a client of one tenant let in for another: %v", err)
 	}
 	trust(t, store, other)
+}
+
+// The port a client was first let in with goes an hour after its last use, and
+// takes nothing with it that keeps the client out: a sign-out address never
+// names it, and one an earlier registration kept is put right.
+func TestAdmitter_LetsAClientInAfterItsFirstPortIsGone(t *testing.T) {
+	db := setupPostgres(t)
+	tid := fixtureTenant(t, db)
+	pub := newPublisher(t)
+	a, store, clk := newAdmitter(t, db, nil)
+	ctx := context.Background()
+	id := pub.srv.URL + "/tool-" + uuid.NewString()[:8] + ".json"
+	trust(t, store, tid, pub.srv.URL+"/")
+	defer trust(t, store, tid)
+
+	const first = "http://localhost:51234/callback"
+	if err := a.Admit(ctx, id, first, "192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	c := reread(t, a, id)
+	own := []string{"http://localhost/callback", "http://127.0.0.1/callback"}
+	if !slices.Equal([]string(c.PostLogoutRedirectURIs), own) || !slices.Contains(c.RedirectURIs, first) {
+		t.Fatalf("registered with sign-out addresses %v and redirect URIs %v", c.PostLogoutRedirectURIs, c.RedirectURIs)
+	}
+
+	stale := func() {
+		if err := db.Model(&client.Client{}).Where("id = ?", c.ID).
+			Update("post_logout_redirect_uris", pq.StringArray(append(slices.Clone(own), first))).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale()
+	clk.at = clk.at.Add(portsKeep + time.Minute)
+	if err := a.Admit(ctx, id, "http://localhost:47821/callback", "192.0.2.1"); err != nil {
+		t.Fatalf("after its first port was gone: %v", err)
+	}
+	c = reread(t, a, id)
+	if !slices.Equal([]string(c.PostLogoutRedirectURIs), own) || slices.Contains(c.RedirectURIs, first) {
+		t.Fatalf("brought up to date with sign-out addresses %v and redirect URIs %v", c.PostLogoutRedirectURIs, c.RedirectURIs)
+	}
+
+	// While the document is fresh, a new port is written without reading it.
+	stale()
+	if err := a.Admit(ctx, id, "http://localhost:47822/callback", "192.0.2.1"); err != nil {
+		t.Fatalf("a port of a fresh document: %v", err)
+	}
+	// Turning the client off is not refused over it either.
+	stale()
+	if turned, _, err := a.Apply(ctx, tid, Policy{}); err != nil || turned != 1 {
+		t.Fatalf("turned off %d: %v", turned, err)
+	}
 }
 
 // A localhost port is written for the request that asks for it, up to the
