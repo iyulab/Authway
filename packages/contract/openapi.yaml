@@ -2886,6 +2886,21 @@ paths:
                   type: array
                   minItems: 1
                   items: { type: string, enum: [admin.clients:write, admin.claims:write, admin.terms:write, admin.users:read, admin.users:write, admin.audit:read, admin.m2m-clients:write, admin.invitations:write, admin.groups:read, admin.groups:write, admin.applications:read, admin.applications:write, admin.role-assignments:write] }
+                application_id:
+                  description: |
+                    Holds the credential to the roles of this application of
+                    the tenant. It then sees no other application (404), gives
+                    only this one's roles, and adds people to a group only when
+                    every role the group carries is this one's (`403
+                    group_carries_roles`). It narrows the scopes about
+                    applications and roles, not the others. Needs
+                    `admin.role-assignments:write` or `admin.applications:read`,
+                    and does not go with `admin.applications:write`: otherwise,
+                    and for an application the tenant does not have, `400
+                    invalid_request` (field `application_id`). When the
+                    application is deleted the credential reaches none.
+                  type: string
+                  format: uuid
       responses:
         '201':
           description: Issued
@@ -8331,6 +8346,7 @@ components:
         kind: { type: string, enum: [service, agent], description: '`agent` for one a person approved for an agent (/api/v1/agent-access-requests). Absent means service.' }
         expires_at: { type: ['null', string], description: An agent's credential ends then. }
         approved_by: { type: string, description: 'Who approved it, for an agent''s; empty otherwise.' }
+        application_id: { type: ['null', string], description: 'The one application whose roles the credential reaches; null for all of the tenant''s.' }
         revoked_at: { type: ['null', string] }
         created_at: { type: string }
 

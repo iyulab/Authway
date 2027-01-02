@@ -5497,6 +5497,8 @@ export interface components {
             expires_at?: null | string;
             /** @description Who approved it, for an agent's; empty otherwise. */
             approved_by?: string;
+            /** @description The one application whose roles the credential reaches; null for all of the tenant's. */
+            application_id?: null | string;
             revoked_at?: null | string;
             created_at: string;
         };
@@ -9454,6 +9456,21 @@ export interface operations {
                 "application/json": {
                     name: string;
                     scopes: ("admin.clients:write" | "admin.claims:write" | "admin.terms:write" | "admin.users:read" | "admin.users:write" | "admin.audit:read" | "admin.m2m-clients:write" | "admin.invitations:write" | "admin.groups:read" | "admin.groups:write" | "admin.applications:read" | "admin.applications:write" | "admin.role-assignments:write")[];
+                    /**
+                     * Format: uuid
+                     * @description Holds the credential to the roles of this application of
+                     *     the tenant. It then sees no other application (404), gives
+                     *     only this one's roles, and adds people to a group only when
+                     *     every role the group carries is this one's (`403
+                     *     group_carries_roles`). It narrows the scopes about
+                     *     applications and roles, not the others. Needs
+                     *     `admin.role-assignments:write` or `admin.applications:read`,
+                     *     and does not go with `admin.applications:write`: otherwise,
+                     *     and for an application the tenant does not have, `400
+                     *     invalid_request` (field `application_id`). When the
+                     *     application is deleted the credential reaches none.
+                     */
+                    application_id?: string;
                 };
             };
         };

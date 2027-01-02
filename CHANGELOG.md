@@ -9,6 +9,10 @@
   credential, or a script with the administration key, sends `inviter_id`, the id of an
   account of the tenant, and the mail says that account's name. The name is never taken
   from the caller. Both editions.
+- **A service credential can be held to one application's roles** — `application_id`,
+  when it is made. An application that lets its own administrators give roles no longer
+  needs a credential that could give those of the tenant's other applications.
+  (Migration 084, additive.)
 
 ### Changed
 

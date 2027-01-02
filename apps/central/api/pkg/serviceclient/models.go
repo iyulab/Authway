@@ -21,7 +21,10 @@ type ServiceClient struct {
 	HydraClientID string         `json:"hydra_client_id" gorm:"column:hydra_client_id;uniqueIndex;not null"`
 	Name          string         `json:"name" gorm:"not null"`
 	GrantedScopes pq.StringArray `json:"granted_scopes" gorm:"type:text[];column:granted_scopes;not null;default:'{}'"`
-	RevokedAt     *time.Time     `json:"revoked_at" gorm:"column:revoked_at"`
+	// ApplicationID is the one application whose roles the credential may read
+	// and give; nil is every application of the tenant.
+	ApplicationID *uuid.UUID `json:"application_id" gorm:"type:uuid;column:application_id"`
+	RevokedAt     *time.Time `json:"revoked_at" gorm:"column:revoked_at"`
 	// Kind is KindService, or KindAgent for one an owner of the tenant approved
 	// for an agent: that one has an end and ApprovedBy.
 	Kind       string     `json:"kind" gorm:"not null;default:service"`

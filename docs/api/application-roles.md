@@ -49,6 +49,9 @@ curl -X PUT "$API/api/v1/applications/$APPLICATION/clients/$CLIENT" -H "Authoriz
 client belongs where, or what a role allows, decides what people may do. Give it
 to a tenant's management backend, not to a deployment.
 
+A credential that gives roles can be [held to one
+application](service-clients.md#holding-a-credential-to-one-application).
+
 ## 2. Declaring the roles
 
 The application declares them itself, with the secret of its confidential client.

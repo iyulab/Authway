@@ -251,6 +251,9 @@ func (h *Handler) GetClientAuth(hydraClient *hydra.Client, svc serviceclient.Ser
 		c.Locals("tenant_id", sc.TenantID.String())
 		c.Locals("service_client_id", sc.ID)
 		c.Locals(serviceclient.ScopesLocal, []string(sc.GrantedScopes))
+		if sc.ApplicationID != nil {
+			c.Locals(serviceclient.ApplicationLocal, *sc.ApplicationID)
+		}
 		tenantscope.SetScope(c, tenantscope.Only(map[uuid.UUID]tenantscope.Role{sc.TenantID: tenantscope.RoleService}))
 		return c.Next()
 	}

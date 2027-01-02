@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -45,13 +46,30 @@ func NewHandler(store *Store, tenants TenantFinder, auditService audit.Service, 
 	return &Handler{store: store, tenants: tenants, audit: auditService, logger: logger}
 }
 
-// GuardGroup refuses to put somebody in a group that carries a role when the
-// caller may not give roles: it would be giving the role by another way.
-func (h *Handler) GuardGroup(c *fiber.Ctx, tenantID, groupID uuid.UUID) error {
-	if mayGiveRoles(c, tenantID) {
-		return nil
+// Reached keeps a service credential that is held to one application to it: the
+// application the path names is answered as one that does not exist when it is
+// another.
+func Reached(c *fiber.Ctx) error {
+	if only, held := serviceclient.OnlyApplication(c); held {
+		if id, err := uuid.Parse(c.Params("id")); err != nil || id != only {
+			return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "Application not found")
+		}
 	}
-	carries, err := h.store.GroupCarries(c.Context(), tenantID, groupID)
+	return c.Next()
+}
+
+// GuardGroup refuses to put somebody in a group that carries a role when the
+// caller may not give that role: it would be giving the role by another way.
+func (h *Handler) GuardGroup(c *fiber.Ctx, tenantID, groupID uuid.UUID) error {
+	besides := uuid.Nil
+	if mayGiveRoles(c, tenantID) {
+		only, held := serviceclient.OnlyApplication(c)
+		if !held {
+			return nil
+		}
+		besides = only
+	}
+	carries, err := h.store.GroupCarries(c.Context(), tenantID, groupID, besides)
 	if err != nil {
 		h.logger.Error("Failed to read whether a group carries a role", zap.Error(err))
 		return apierror.Reject(fiber.StatusInternalServerError, "internal_server_error", "The request could not be completed")
@@ -63,8 +81,8 @@ func (h *Handler) GuardGroup(c *fiber.Ctx, tenantID, groupID uuid.UUID) error {
 }
 
 // mayGiveRoles reports whether the caller may give roles in the tenant: an
-// administrator of it, or a service credential with the scope for it. An agent
-// and a people manager may not.
+// administrator of it, or a service credential with the scope for it, which
+// may be held to one application. An agent and a people manager may not.
 func mayGiveRoles(c *fiber.Ctx, tenantID uuid.UUID) bool {
 	scope, ok := tenantscope.ScopeOf(c)
 	if !ok {
@@ -181,7 +199,11 @@ func (h *Handler) List(c *fiber.Ctx) error {
 		return err
 	}
 	limit, offset := page(c)
-	found, total, err := h.store.List(c.Context(), tenantID, c.Query("q"), limit, offset)
+	var only *uuid.UUID
+	if id, held := serviceclient.OnlyApplication(c); held {
+		only = &id
+	}
+	found, total, err := h.store.List(c.Context(), tenantID, only, c.Query("q"), limit, offset)
 	if err != nil {
 		return h.refuse(c, err)
 	}
@@ -434,6 +456,9 @@ func (h *Handler) of(c *fiber.Ctx, read func(context.Context, uuid.UUID, uuid.UU
 	held, err := read(c.Context(), tenantID, ids[0])
 	if err != nil {
 		return h.refuse(c, err)
+	}
+	if only, one := serviceclient.OnlyApplication(c); one {
+		held = slices.DeleteFunc(held, func(a Held) bool { return a.ID != only })
 	}
 	return c.JSON(fiber.Map{"applications": held})
 }

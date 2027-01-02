@@ -23,6 +23,18 @@ func HasScope(c *fiber.Ctx, scope string) bool {
 	return slices.Contains(scopes, scope)
 }
 
+// ApplicationLocal holds the application the service credential a request was
+// let in by is held to.
+const ApplicationLocal = "service_client_application"
+
+// OnlyApplication is the one application whose roles the request's service
+// credential reaches. ok is false for a credential of no one application, and
+// for a request that is no service credential's.
+func OnlyApplication(c *fiber.Ctx) (id uuid.UUID, ok bool) {
+	id, ok = c.Locals(ApplicationLocal).(uuid.UUID)
+	return id, ok
+}
+
 // IsAgent reports whether the request is an agent's.
 func IsAgent(c *fiber.Ctx) bool {
 	_, ok := c.Locals(AgentLocal).([]string)

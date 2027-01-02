@@ -134,6 +134,13 @@ service of its own, next to sign-in and not inside it.
   credential with `admin.groups:write` alone are answered
   `403 group_carries_roles`. Taking someone out stays open to them. Giving a role
   to a group gives it to whoever is in it then, so the console shows them.
+- **A credential can be held to one application** (`application_id`, set when it is
+  made). The other applications of the tenant do not exist for it, and a group that
+  carries a role of another one is not its to add to. An application whose own
+  screen changes who has a role holds such a credential, so what leaks from it
+  gives nobody anything elsewhere. It does not go with `admin.applications:write`,
+  which decides what belongs to an application. Deleting the application leaves the
+  credential reaching none, never all.
 - A person cannot give roles with their own token, and a people manager not at
   all.
 - Giving a role twice and taking one that is not there succeed and change nothing.

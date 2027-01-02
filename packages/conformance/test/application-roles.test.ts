@@ -82,10 +82,10 @@ describe.skipIf(!(await provider.offers('application_roles')))('roles of an appl
   const giveGroup = (method: string, app: string, role: string, id: string) =>
     call(method, `${A}/${app}/roles/${role}/groups/${id}`, `${A}/{id}/roles/{role}/groups/{group_id}`)
 
-  async function credential(scopes: string[]): Promise<string> {
+  async function credential(scopes: string[], application?: string): Promise<string> {
     const res = await provider.admin(`/api/v1/tenants/${tenant}/service-clients`, {
       method: 'POST',
-      body: JSON.stringify({ name: `conformance-roles-${randomToken(4)}`, scopes }),
+      body: JSON.stringify({ name: `conformance-roles-${randomToken(4)}`, scopes, application_id: application }),
     })
     const issued = (await expected(res, 201)) as { service_client: { id: string }; credentials: Record<string, string> }
     credentials.push(issued.service_client.id)
@@ -286,6 +286,44 @@ describe.skipIf(!(await provider.offers('application_roles')))('roles of an appl
     await expected(await give('DELETE', shop.id, 'viewer', sub, assigns), 204)
     await expected(await give('PUT', shop.id, 'owner', sub, assigns), 404, 'not_found')
     await expected(await give('PUT', shop.id, 'viewer', NOBODY, assigns), 404, 'not_found')
+  })
+
+  it.skipIf(!hasCredentials || !hasGroups)('holds a credential to the application it is for', async () => {
+    const G = '/api/v1/groups'
+    const scopes = ['admin.applications:read', 'admin.role-assignments:write', 'admin.groups:write']
+    const mine = await credential(scopes, shop.id)
+    const seen = await expected(await call('GET', A, A, undefined, mine), 200)
+    expect(seen).toMatchObject({ total: 1, applications: [{ id: shop.id }] })
+    await expected(await call('GET', `${A}/${payroll.id}`, `${A}/{id}`, undefined, mine), 404, 'not_found')
+    await expected(await give('PUT', payroll.id, 'clerk', sub, mine), 404, 'not_found')
+    await expected(await give('PUT', shop.id, 'viewer', sub, mine), 204)
+
+    const group = (await expected(await call('POST', G, G, { name: `Held ${run}` }), 201)) as { id: string }
+    const add = () => call('PUT', `${G}/${group.id}/members/${sub}`, `${G}/{id}/members/{user_id}`, undefined, mine)
+    try {
+      await expected(await giveGroup('PUT', shop.id, 'viewer', group.id), 204)
+      await expected(await add(), 204)
+      // What another application gives through the group is not this credential's to give.
+      await expected(await giveGroup('PUT', payroll.id, 'clerk', group.id), 204)
+      await expected(await add(), 403, 'group_carries_roles')
+      const held = await expected(await call('GET', `/api/v1/users/${sub}/roles`, '/api/v1/users/{id}/roles', undefined, mine), 200)
+      expect(held.applications.map((a: Application) => a.id)).toEqual([shop.id])
+    } finally {
+      await call('DELETE', `${G}/${group.id}`, `${G}/{id}`)
+      await give('DELETE', shop.id, 'viewer', sub)
+    }
+
+    for (const body of [
+      { scopes: ['admin.applications:write', 'admin.role-assignments:write'], application_id: shop.id },
+      { scopes: ['admin.groups:write'], application_id: shop.id },
+      { scopes, application_id: NOBODY },
+      { scopes, application_id: '' },
+      { scopes, application_id: null },
+    ]) {
+      const template = '/api/v1/tenants/{id}/service-clients'
+      const refused = await expected(await call('POST', template.replace('{id}', tenant), template, { name: 'Held to nothing', ...body }), 400, 'invalid_request')
+      expect(refused.field).toBe('application_id')
+    }
   })
 
   it.skipIf(!hasClaims)('does not take a stored claim of the name', async () => {

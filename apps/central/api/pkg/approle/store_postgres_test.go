@@ -156,7 +156,7 @@ func TestAnApplicationIsNamedOnceInItsTenant(t *testing.T) {
 	if _, err := f.s.Create(ctx, a, "Billing", "", []string{"https://a.example"}); !errors.As(err, &taken) || taken.Audience != "https://a.example" {
 		t.Errorf("another application's resource server: %v", err)
 	}
-	if found, total, err := f.s.List(ctx, a, "", 20, 0); err != nil || total != 1 || len(found) != 1 {
+	if found, total, err := f.s.List(ctx, a, nil, "", 20, 0); err != nil || total != 1 || len(found) != 1 {
 		t.Errorf("a refused application stayed: %d %v", total, err)
 	}
 
@@ -304,7 +304,7 @@ func TestARoleIsHadByAPersonOrThroughAGroup(t *testing.T) {
 	if v, e := held[0].Roles[0], held[0].Roles[1]; v.Key != "viewer" || !v.Direct || len(v.Groups) != 1 || e.Key != "editor" || e.Direct || e.Groups[0].Name != "Sales" {
 		t.Errorf("held = %+v", held[0].Roles)
 	}
-	if carries, err := f.s.GroupCarries(ctx, a, sales); err != nil || !carries {
+	if carries, err := f.s.GroupCarries(ctx, a, sales, uuid.Nil); err != nil || !carries {
 		t.Errorf("Sales carries a role: %v %v", carries, err)
 	}
 

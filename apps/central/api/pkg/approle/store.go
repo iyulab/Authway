@@ -161,14 +161,15 @@ func applications(db *gorm.DB, query string, args ...any) ([]Application, error)
 }
 
 // List returns one page of the tenant's applications whose name holds the
-// text, by name, and how many there are. Empty text is all of them.
-func (s *Store) List(ctx context.Context, tenantID uuid.UUID, text string, limit, offset int) ([]Application, int64, error) {
+// text, by name, and how many there are. Empty text is all of them; only, when
+// it is not nil, is the one application to look at.
+func (s *Store) List(ctx context.Context, tenantID uuid.UUID, only *uuid.UUID, text string, limit, offset int) ([]Application, int64, error) {
 	db, like := s.db.WithContext(ctx), textmatch.Contains(text)
 	var total int64
-	if err := db.Raw("SELECT count(*) FROM applications WHERE tenant_id = ? AND name ILIKE ?", tenantID, like).Scan(&total).Error; err != nil {
+	if err := db.Raw("SELECT count(*) FROM applications WHERE tenant_id = ? AND name ILIKE ? AND (?::uuid IS NULL OR id = ?)", tenantID, like, only, only).Scan(&total).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to count applications: %w", err)
 	}
-	found, err := applications(db, "WHERE a.tenant_id = ? AND a.name ILIKE ? ORDER BY lower(a.name) LIMIT ? OFFSET ?", tenantID, like, limit, offset)
+	found, err := applications(db, "WHERE a.tenant_id = ? AND a.name ILIKE ? AND (?::uuid IS NULL OR a.id = ?) ORDER BY lower(a.name) LIMIT ? OFFSET ?", tenantID, like, only, only, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -731,10 +732,11 @@ func (s *Store) Tell(ctx context.Context, tenantID, userID uuid.UUID, clientID s
 	return told, nil
 }
 
-// GroupCarries reports whether a group of the tenant has a role anywhere.
-func (s *Store) GroupCarries(ctx context.Context, tenantID, groupID uuid.UUID) (bool, error) {
+// GroupCarries reports whether a group of the tenant has a role in any
+// application but besides, which may be uuid.Nil.
+func (s *Store) GroupCarries(ctx context.Context, tenantID, groupID, besides uuid.UUID) (bool, error) {
 	var carries bool
-	if err := s.db.WithContext(ctx).Raw("SELECT EXISTS (SELECT 1 FROM role_assignments WHERE tenant_id = ? AND group_id = ?)", tenantID, groupID).Scan(&carries).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw("SELECT EXISTS (SELECT 1 FROM role_assignments WHERE tenant_id = ? AND group_id = ? AND application_id <> ?)", tenantID, groupID, besides).Scan(&carries).Error; err != nil {
 		return false, fmt.Errorf("failed to read whether a group has a role: %w", err)
 	}
 	return carries, nil

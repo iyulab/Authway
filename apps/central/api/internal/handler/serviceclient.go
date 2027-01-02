@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -37,7 +38,8 @@ func (h *ServiceClientHandler) Create(c *fiber.Ctx) error {
 	}
 
 	var req serviceclient.CreateServiceClientRequest
-	if err := c.BodyParser(&req); err != nil {
+	// JSON only: another kind of body would lose what the credential is held to.
+	if err := json.Unmarshal(c.Body(), &req); err != nil {
 		return apierror.Refuse(c, fiber.StatusBadRequest, "invalid_request", "Invalid request body")
 	}
 	if err := h.validator.Struct(&req); err != nil {
@@ -48,6 +50,8 @@ func (h *ServiceClientHandler) Create(c *fiber.Ctx) error {
 	switch {
 	case errors.Is(err, serviceclient.ErrScopeNotAllowed):
 		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_scope", err.Error(), fiber.Map{"field": "scopes"})
+	case errors.Is(err, serviceclient.ErrUnknownApplication), errors.Is(err, serviceclient.ErrNotHeldToOne):
+		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_request", err.Error(), fiber.Map{"field": "application_id"})
 	case errors.Is(err, serviceclient.ErrTenantNotFound):
 		return apierror.Refuse(c, fiber.StatusNotFound, "not_found", "Tenant not found or inactive")
 	case err != nil:
@@ -60,6 +64,9 @@ func (h *ServiceClientHandler) Create(c *fiber.Ctx) error {
 		entry.Details["hydra_client_id"] = creds.ClientID
 		entry.Details["name"] = sc.Name
 		entry.Details["scopes"] = []string(sc.GrantedScopes)
+		if sc.ApplicationID != nil {
+			entry.Details["application_id"] = sc.ApplicationID.String()
+		}
 		h.audit.LogAsync(entry)
 	}
 

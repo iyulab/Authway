@@ -3,6 +3,7 @@ package serviceclient
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -76,6 +77,10 @@ var allowedScopes = map[string]bool{
 type CreateServiceClientRequest struct {
 	Name   string   `json:"name" validate:"required"`
 	Scopes []string `json:"scopes" validate:"required,min=1,dive,oneof=admin.clients:write admin.claims:write admin.terms:write admin.users:read admin.users:write admin.audit:read admin.m2m-clients:write admin.invitations:write admin.groups:read admin.groups:write admin.applications:read admin.applications:write admin.role-assignments:write"`
+	// ApplicationID holds the credential to the roles of one application of
+	// the tenant. It is refused when it is there and names none: an empty value
+	// or null must not give a credential that reaches them all.
+	ApplicationID json.RawMessage `json:"application_id"`
 }
 
 type ClientCredentials struct {
@@ -123,6 +128,13 @@ var ErrScopeNotAllowed = errors.New("scope is not allowed for service clients")
 // ErrTenantNotFound is a tenant that does not exist or is inactive.
 var ErrTenantNotFound = errors.New("tenant not found or inactive")
 
+// ErrUnknownApplication is an application_id that names none of the tenant's.
+var ErrUnknownApplication = errors.New("application_id names no application of this tenant")
+
+// ErrNotHeldToOne is an application_id beside scopes it would not hold: one
+// that changes every application, or none that concerns an application.
+var ErrNotHeldToOne = errors.New("application_id goes with admin.role-assignments:write or admin.applications:read, and not with admin.applications:write, which changes every application")
+
 // ErrNotFound is a service credential the tenant does not have.
 var ErrNotFound = errors.New("service client not found")
 
@@ -136,7 +148,29 @@ func (s *service) Create(tenantID uuid.UUID, req *CreateServiceClientRequest) (*
 			return nil, nil, fmt.Errorf("%w: %q", ErrScopeNotAllowed, scope)
 		}
 	}
-	return s.issue(&ServiceClient{TenantID: tenantID, Name: req.Name, GrantedScopes: req.Scopes, Kind: KindService})
+	sc := &ServiceClient{TenantID: tenantID, Name: req.Name, GrantedScopes: req.Scopes, Kind: KindService}
+	if req.ApplicationID != nil {
+		if sc.HasScope("admin.applications:write") || !sc.HasScope("admin.role-assignments:write") && !sc.HasScope("admin.applications:read") {
+			return nil, nil, ErrNotHeldToOne
+		}
+		var named string
+		if err := json.Unmarshal(req.ApplicationID, &named); err != nil {
+			return nil, nil, ErrUnknownApplication
+		}
+		id, err := uuid.Parse(named)
+		if err != nil {
+			return nil, nil, ErrUnknownApplication
+		}
+		var known bool
+		if err := s.db.Raw("SELECT EXISTS(SELECT 1 FROM applications WHERE tenant_id = ? AND id = ?)", tenantID, id).Scan(&known).Error; err != nil {
+			return nil, nil, fmt.Errorf("failed to look up the application: %w", err)
+		}
+		if !known {
+			return nil, nil, ErrUnknownApplication
+		}
+		sc.ApplicationID = &id
+	}
+	return s.issue(sc)
 }
 
 func (s *service) CreateAgent(tenantID uuid.UUID, name string, permissions []string, ends time.Time, approvedBy string) (*ServiceClient, *ClientCredentials, error) {

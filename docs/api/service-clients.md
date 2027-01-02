@@ -33,6 +33,29 @@ tenant.
 | `admin.applications:write` | Creating, changing and deleting its tenant's applications, saying which clients are theirs, and declaring their roles. As strong as giving roles. |
 | `admin.role-assignments:write` | Giving the roles of its tenant's applications to people and groups, and taking them away. |
 
+### Holding a credential to one application
+
+Send `"application_id": "<id>"` when the credential is made, and its scopes about
+applications and roles reach that application alone. An application that lets its
+own administrators change who has which role should use one:
+
+- other applications are not there for it (`404 not_found`), and lists leave them out;
+- it gives and takes only this application's roles;
+- with `admin.groups:write`, it adds people to a group only when every role the
+  group carries is this application's (`403 group_carries_roles`).
+
+The other scopes stay as wide as they are. `admin.groups:write` still creates,
+renames and deletes any group of the tenant; `admin.audit:read` shows the role
+changes of every application; and `admin.users:write` can issue a [sign-in
+ticket](login-flows.md) for any application of the tenant. Leave out what the
+application does not need. `application_id` needs
+`admin.role-assignments:write` or `admin.applications:read`, and is refused beside
+`admin.applications:write`. It is not changed later; make another credential and
+revoke this one. When the application is deleted, the credential reaches none.
+
+A version of Authway from before this knows nothing of `application_id`: there the
+credential reaches every application. Revoke such credentials before going back to one.
+
 A credential an owner approved for an [agent](agent-access.md) is a service client
 as well, of `kind` `agent`: it has an end (`expires_at`), and none of these scopes.
 
