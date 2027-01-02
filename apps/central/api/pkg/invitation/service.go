@@ -28,6 +28,11 @@ var (
 	// ErrUnknownClient is a client_id that names no application of the
 	// invitation's tenant — whether it exists elsewhere is not said.
 	ErrUnknownClient = apierror.NewPublic("client_id names no application of this organization")
+	// ErrUnknownInviter is an inviter_id that names no active account of the
+	// invitation's tenant — whether it exists elsewhere is not said.
+	ErrUnknownInviter = apierror.NewPublic("inviter_id names no active account of this organization")
+	// ErrInviterIsCaller is an inviter_id from a person, who invites themselves.
+	ErrInviterIsCaller = apierror.NewPublic("inviter_id is for a caller that is no person; a signed-in person is the inviter")
 	// ErrAddressNotAllowed is an address the tenant does not allow inviting
 	// (its invite_scope and allowed_domains settings).
 	ErrAddressNotAllowed = apierror.NewPublic("this address is not in a domain the organization allows")
@@ -36,7 +41,7 @@ var (
 // EmailSender interface for sending emails
 type EmailSender interface {
 	// locale is the language of the message (a tag or an Accept-Language value).
-	// approved says the invitation answers the person's own sign-up request.
+	// inviterName is "" when no person invited. approved says the invitation answers the person's own sign-up request.
 	SendInvitationEmail(toEmail, locale, inviterName, tenantName, message, inviteURL string, approved bool) error
 }
 
@@ -207,7 +212,24 @@ func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationReq
 	// A nil inviter is the system actor (admin API key): there is no user row to
 	// look up, and requiring one is what made a fresh instance un-bootstrappable.
 	inviterName := SystemInviterName
-	if inviterID != nil {
+	if req.InviterID != "" {
+		if inviterID != nil {
+			return nil, ErrInviterIsCaller
+		}
+		named, err := uuid.Parse(req.InviterID)
+		if err != nil {
+			return nil, ErrUnknownInviter
+		}
+		var inviter user.User
+		err = s.db.Where("id = ? AND tenant_id = ? AND active", named, tenantID).Take(&inviter).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrUnknownInviter
+		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to look up the inviter: %w", err)
+		}
+		inviterID, inviterName = &inviter.ID, displayName(&inviter)
+	} else if inviterID != nil {
 		inviter, err := s.userService.GetByID(*inviterID)
 		if err != nil {
 			return nil, apierror.NewPublic("inviter not found")
@@ -280,7 +302,7 @@ func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationReq
 	}
 	if role != nil {
 		invitation.ConsoleRole, invitation.ConsoleTenantID = &role.Role, role.TenantID
-		invitation.ConsoleByKey = inviterID == nil
+		invitation.ConsoleByKey = by.UserID == nil
 	}
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
 		if asked != nil {
@@ -318,12 +340,21 @@ func (s *service) issue(tenantID uuid.UUID, by Inviter, req *CreateInvitationReq
 	invitation.App = app
 	if s.emailSender != nil {
 		inviteURL := s.acceptLink(invitation.LinkHost, token)
-		if err := s.emailSender.SendInvitationEmail(email, req.Locale, inviterName, t.Name, req.Message, inviteURL, asked != nil); err != nil {
+		if err := s.emailSender.SendInvitationEmail(email, req.Locale, mailedInviter(inviterID, inviterName), t.Name, req.Message, inviteURL, asked != nil); err != nil {
 			s.logger.Error("Failed to send invitation email", zap.Error(err), zap.String("email", email))
 		}
 	}
 	s.logger.Info("Invitation created", zap.String("invitation_id", invitation.ID.String()), zap.String("email", email), zap.String("tenant_id", tenantID.String()))
 	return invitation, nil
+}
+
+// mailedInviter is who the mail says invited: "" when no person did, and the
+// mail then names nobody.
+func mailedInviter(id *uuid.UUID, name string) string {
+	if id == nil {
+		return ""
+	}
+	return name
 }
 
 // displayName prefers the user's name and falls back to their email, which is
@@ -676,7 +707,7 @@ func (s *service) Resend(id uuid.UUID, locale string) error {
 	}
 	if s.emailSender != nil {
 		inviteURL := s.acceptLink(inv.LinkHost, token)
-		if err := s.emailSender.SendInvitationEmail(inv.Email, locale, inv.InviterName, inv.TenantName, inv.Message, inviteURL, inv.SignupRequestID != nil); err != nil {
+		if err := s.emailSender.SendInvitationEmail(inv.Email, locale, mailedInviter(inv.InviterID, inv.InviterName), inv.TenantName, inv.Message, inviteURL, inv.SignupRequestID != nil); err != nil {
 			s.logger.Error("Failed to resend invitation email", zap.Error(err), zap.String("email", inv.Email))
 		}
 	}

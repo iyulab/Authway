@@ -36,7 +36,7 @@ locales/
 |---|---|
 | `verification` | `link`, `organization` |
 | `reset` | `link`, `organization` |
-| `invitation` | `link`, `inviterName`, `tenantName`, `message`, `signUp` (boolean: the person asked for the link themselves, so there is no `inviterName`), `approved` (boolean, with `signUp`: somebody approved their request) |
+| `invitation` | `link`, `inviterName` (left out or empty when no person invited), `tenantName`, `message`, `signUp` (boolean: the person asked for the link themselves, so there is no `inviterName`), `approved` (boolean, with `signUp`: somebody approved their request) |
 | `signuprequests` | `link`, `organization`, `waiting` (how many wait, as text), `full` (boolean: no more are taken) |
 | `magiclink` | `link`, `organization`, `code`, `newUser` (boolean) |
 | `signinchange` | `organization`, `at` (UTC time, optional), `provider` (optional) and one boolean naming what changed: `passwordChanged`, `passwordAdded`, `passwordReset`, `passkeyAdded`, `passkeyRemoved`, `twoStepOn`, `twoStepOff`, `connectionAdded`, `connectionRemoved`, `earlierWaysRemoved` |

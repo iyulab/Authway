@@ -1458,8 +1458,9 @@ paths:
       operationId: invitePerson
       summary: Invite someone to the tenant
       description: |
-        As `POST /api/v1/invitations`, with the manager as the inviter. One
-        manager may send a limited number in an hour (`429`).
+        As `POST /api/v1/invitations`, with the manager as the inviter: an
+        `inviter_id` is refused. One manager may send a limited number in an
+        hour (`429`).
       security: [{ userToken: [] }]
       requestBody:
         required: true
@@ -4987,7 +4988,8 @@ paths:
       The invitation routes take the administration key, a console account
       administering the tenant, or a service credential of the tenant with
       scope `admin.invitations:write` — which invites into its own tenant only
-      and as no person (the invitation names no inviter). Invitations sent
+      and as no person: the invitation names no inviter, unless the call
+      says who invites (`inviter_id`). Invitations sent
       or sent again with a service credential are limited per credential
       (100 an hour by default, `AUTHWAY_LIMITS_INVITATIONS_PER_HOUR`; `429`).
       Creating, resending and revoking are recorded in the audit log
@@ -5040,6 +5042,19 @@ paths:
               properties:
                 email: { type: string }
                 message: { type: string, maxLength: 1000, description: "The inviter's own words, shown in the mail." }
+                inviter_id:
+                  description: |
+                    Who invites, for a caller that is no person (the
+                    administration key, a service credential): the id of an
+                    active account of the tenant. The mail and the screen that
+                    accepts the invitation say that account's name, or its
+                    address when it has none; without an inviter the mail
+                    names nobody. The name itself is not taken from the
+                    caller. An id of no active account of the tenant, and one
+                    sent by a signed-in person, who is the inviter, is `400
+                    invalid_request` (field `inviter_id`).
+                  type: string
+                  format: uuid
                 client_id:
                   description: |
                     The application the invitation is for, by its OAuth
@@ -8052,8 +8067,8 @@ components:
         email: { type: string }
         status: { type: string, enum: [pending, accepted, expired, revoked] }
         message: { type: string }
-        inviter_id: { type: ['null', string], description: "null when issued with the admin key; a console account that invites is named." }
-        inviter_name: { type: string }
+        inviter_id: { type: ['null', string], description: "The account that invited: who signed in to do it, or whom the call named (inviter_id). null when nobody is named." }
+        inviter_name: { type: string, description: "The name of the account that invited, or its address; `system` when nobody is named." }
         tenant_name: { type: string }
         accepted_at: { type: ['null', string] }
         accepted_by: { type: ['null', string] }

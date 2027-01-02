@@ -57,6 +57,7 @@ func goldenCases() []goldenCase {
 			goldenCase{"reset-no-organization", "reset", locale, map[string]any{"link": link}},
 			goldenCase{"invitation", "invitation", locale, map[string]any{"link": link, "inviterName": "Dana", "tenantName": "Acme", "message": "Welcome aboard"}},
 			goldenCase{"invitation-no-message", "invitation", locale, map[string]any{"link": link, "inviterName": "Dana", "tenantName": "Acme"}},
+			goldenCase{"invitation-nobody", "invitation", locale, map[string]any{"link": link, "inviterName": "", "tenantName": "Acme"}},
 			goldenCase{"invitation-sign-up", "invitation", locale, map[string]any{"link": link, "tenantName": "Acme", "signUp": true}},
 			goldenCase{"invitation-needs-approval", "invitation", locale, map[string]any{"link": link, "tenantName": "Acme", "signUp": true, "needsApproval": true}},
 			goldenCase{"invitation-approved", "invitation", locale, map[string]any{"link": link, "tenantName": tricky, "message": "Welcome", "signUp": true, "approved": true}},

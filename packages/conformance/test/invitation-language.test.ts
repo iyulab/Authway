@@ -7,6 +7,45 @@ import { Provider } from '../src/provider.js'
 
 const provider = new Provider(loadConfig())
 
+// A call with the administration key is no person's. It can say who invites, by
+// the id of an account of the tenant; the email then says that account's own
+// name, and names nobody otherwise.
+describe('admin API: who an invitation says invites', () => {
+  const address = () => `conformance-${randomToken(6)}@example.test`
+  const invite = (body: Record<string, unknown>) => provider.admin('/api/v1/invitations', { method: 'POST', body: JSON.stringify(body) })
+
+  it('names the account the call names, in the email and on the screen, and nobody without one', async () => {
+    const name = `Dana ${randomToken(4)}`
+    const made = await provider.admin('/api/v1/users', { method: 'POST', body: JSON.stringify({ email: address(), name, password: `Cf-${randomToken(12)}` }) })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const { user } = (await made.json()) as { user: { id: string } }
+
+    const invited = address()
+    const res = await invite({ email: invited, locale: 'en', inviter_id: user.id })
+    await conform('POST', '/api/v1/invitations', res.clone())
+    expect(res.status, await res.clone().text()).toBe(201)
+    expect((await res.json()) as unknown).toMatchObject({ invitation: { inviter_id: user.id, inviter_name: name } })
+    expect(await waitForMessage(provider.config.mailApi, invited)).toContain(`${name} invited you`)
+
+    const unnamed = address()
+    const plain = await invite({ email: unnamed, locale: 'en' })
+    expect(plain.status).toBe(201)
+    expect((await plain.json()) as unknown).toMatchObject({ invitation: { inviter_id: null, inviter_name: 'system' } })
+    const text = await waitForMessage(provider.config.mailApi, unnamed)
+    expect(text).toContain('You are invited to')
+    expect(text).not.toContain('invited you')
+  })
+
+  it('refuses an id that is no active account of the tenant', async () => {
+    for (const inviter_id of [crypto.randomUUID(), 'not-an-id']) {
+      const res = await invite({ email: address(), inviter_id })
+      await conform('POST', '/api/v1/invitations', res.clone())
+      expect(res.status).toBe(400)
+      expect(await res.json()).toMatchObject({ code: 'invalid_request', field: 'inviter_id' })
+    }
+  })
+})
+
 // The one who invites knows the language of the one invited — Authway knows
 // neither, and a server calling for an application sends no Accept-Language.
 // The call can name the language; a language there is no email in is refused.

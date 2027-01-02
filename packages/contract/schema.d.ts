@@ -1110,8 +1110,9 @@ export interface paths {
         put?: never;
         /**
          * Invite someone to the tenant
-         * @description As `POST /api/v1/invitations`, with the manager as the inviter. One
-         *     manager may send a limited number in an hour (`429`).
+         * @description As `POST /api/v1/invitations`, with the manager as the inviter: an
+         *     `inviter_id` is refused. One manager may send a limited number in an
+         *     hour (`429`).
          */
         post: operations["invitePerson"];
         delete?: never;
@@ -5233,8 +5234,9 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "accepted" | "expired" | "revoked";
             message?: string;
-            /** @description null when issued with the admin key; a console account that invites is named. */
+            /** @description The account that invited: who signed in to do it, or whom the call named (inviter_id). null when nobody is named. */
             inviter_id?: null | string;
+            /** @description The name of the account that invited, or its address; `system` when nobody is named. */
             inviter_name?: string;
             tenant_name?: string;
             accepted_at?: null | string;
@@ -11827,6 +11829,19 @@ export interface operations {
                     email: string;
                     /** @description The inviter's own words, shown in the mail. */
                     message?: string;
+                    /**
+                     * Format: uuid
+                     * @description Who invites, for a caller that is no person (the
+                     *     administration key, a service credential): the id of an
+                     *     active account of the tenant. The mail and the screen that
+                     *     accepts the invitation say that account's name, or its
+                     *     address when it has none; without an inviter the mail
+                     *     names nobody. The name itself is not taken from the
+                     *     caller. An id of no active account of the tenant, and one
+                     *     sent by a signed-in person, who is the inviter, is `400
+                     *     invalid_request` (field `inviter_id`).
+                     */
+                    inviter_id?: string;
                     /**
                      * @description The application the invitation is for, by its OAuth
                      *     `client_id` — one of the tenant's clients. Whoever accepts

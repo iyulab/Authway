@@ -42,6 +42,8 @@ func TestRequestBodies_AreTheContractsOwn(t *testing.T) {
 		}
 		delete(declared[op].members, "administrator")
 	}
+	// Read only to refuse it: a signed-in person is the inviter.
+	declared["POST /api/v1/people/invitations"].members["inviter_id"] = true
 	for _, tc := range []struct {
 		op   string
 		body any

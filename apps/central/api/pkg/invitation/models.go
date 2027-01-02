@@ -102,6 +102,10 @@ type CreateInvitationRequest struct {
 	// ClientID optionally names the application the invitation is for, by
 	// its OAuth client_id — one of the tenant's clients.
 	ClientID string `json:"client_id"`
+	// InviterID optionally names who invites, for a caller that is no person
+	// itself (the admin key, a service credential): the id of an account of the
+	// tenant. The mail says the account's own name — a caller writes none.
+	InviterID string `json:"inviter_id" validate:"omitempty,uuid"`
 	// Locale optionally names the language the invitation email is written in
 	// ("ko", "en"), over the request's Accept-Language. The one who invites
 	// knows the language of the one invited; a server calling on an

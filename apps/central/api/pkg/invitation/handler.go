@@ -70,7 +70,8 @@ func NewHandler(service Service, logger *zap.Logger) *Handler {
 
 // RecordTo has the handler record invitations sent, sent again and revoked
 // in the audit log — with who did it, which for an administration key or a
-// service credential is the only trace, as the invitation names no inviter.
+// service credential is the only trace: the invitation names at most whom the
+// caller said invites.
 func (h *Handler) RecordTo(a audit.Service) { h.audits = a }
 
 func (h *Handler) record(c *fiber.Ctx, inv *Invitation, action audit.AuditAction) {
@@ -79,6 +80,9 @@ func (h *Handler) record(c *fiber.Ctx, inv *Invitation, action audit.AuditAction
 	}
 	entry := audit.EntryFromFiber(c, inv.TenantID, action, "invitation", inv.ID.String())
 	entry.Details["email"] = inv.Email
+	if inv.InviterID != nil {
+		entry.Details["inviter_id"] = inv.InviterID.String()
+	}
 	if inv.ConsoleRole != nil {
 		entry.Details["console_role"] = *inv.ConsoleRole
 		if inv.ConsoleTenantID != nil {
@@ -192,6 +196,8 @@ func refuseInvitation(c *fiber.Ctx, err error) error {
 		return apierror.Refuse(c, fiber.StatusConflict, "signup_not_allowed", err.Error())
 	case errors.Is(err, ErrAddressNotAllowed):
 		return apierror.RefuseWith(c, fiber.StatusBadRequest, "email_domain_not_allowed", err.Error(), fiber.Map{"field": "email"})
+	case errors.Is(err, ErrUnknownInviter), errors.Is(err, ErrInviterIsCaller):
+		return apierror.RefuseWith(c, fiber.StatusBadRequest, "invalid_request", err.Error(), fiber.Map{"field": "inviter_id"})
 	case errors.Is(err, ErrUnknownClient):
 		return apierror.RefuseWith(c, fiber.StatusBadRequest, "unknown_client", err.Error(), fiber.Map{"field": "client_id"})
 	}

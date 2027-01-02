@@ -1,6 +1,7 @@
 package invitation
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -179,6 +180,58 @@ func TestCreate_SystemActor_BootstrapsEmptyTenant(t *testing.T) {
 	if got.InviterName != SystemInviterName || got.TenantName != tn.Name {
 		t.Errorf("hydration lost on read: inviter=%q tenant=%q", got.InviterName, got.TenantName)
 	}
+}
+
+// A caller that is no person says who invites by the account's id: the mail
+// says that account's own name, and nobody's when the caller names none.
+func TestCreate_NamesTheInviterOnlyByAnAccountOfTheTenant(t *testing.T) {
+	db := setupPostgres(t)
+	svc, ts, us, sender := newTestServiceWithSender(t, db)
+	tn, other := freshTenant(t, ts), freshTenant(t, ts)
+	address := func() string { return fmt.Sprintf("in-%s@example.com", uuid.NewString()[:8]) }
+	account := func(tenantID uuid.UUID) *user.User {
+		t.Helper()
+		u, err := us.Create(tenantID, &user.CreateUserRequest{Email: address(), Password: "a-long-Passw0rd-1", Name: "Dana"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	dana, stranger := account(tn.ID), account(other.ID)
+	defer db.Exec(`DELETE FROM invitations WHERE tenant_id IN (?, ?)`, tn.ID, other.ID)
+
+	inv, err := svc.Create(tn.ID, Inviter{}, &CreateInvitationRequest{Email: address(), InviterID: dana.ID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv.InviterID == nil || *inv.InviterID != dana.ID || inv.InviterName != "Dana" || sender.lastInviterName != "Dana" {
+		t.Errorf("named inviter: %v %q, mailed as %q", inv.InviterID, inv.InviterName, sender.lastInviterName)
+	}
+	if err := svc.Resend(inv.ID, ""); err != nil || sender.lastInviterName != "Dana" {
+		t.Errorf("sent again as %q: %v", sender.lastInviterName, err)
+	}
+
+	unnamed, err := svc.Create(tn.ID, Inviter{}, &CreateInvitationRequest{Email: address()})
+	if err != nil || sender.lastInviterName != "" {
+		t.Errorf("without an inviter, mailed as %q: %v", sender.lastInviterName, err)
+	}
+	if err := svc.Resend(unnamed.ID, ""); err != nil || sender.lastInviterName != "" {
+		t.Errorf("without an inviter, sent again as %q: %v", sender.lastInviterName, err)
+	}
+
+	refused := func(by Inviter, id string, want error) {
+		t.Helper()
+		if _, err := svc.Create(tn.ID, by, &CreateInvitationRequest{Email: address(), InviterID: id}); !errors.Is(err, want) {
+			t.Errorf("inviter %s: %v, want %v", id, err, want)
+		}
+	}
+	refused(Inviter{}, stranger.ID.String(), ErrUnknownInviter)
+	refused(Inviter{}, uuid.NewString(), ErrUnknownInviter)
+	refused(Inviter{UserID: &dana.ID}, dana.ID.String(), ErrInviterIsCaller)
+	if err := db.Exec(`UPDATE users SET active = false WHERE id = ?`, dana.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	refused(Inviter{}, dana.ID.String(), ErrUnknownInviter)
 }
 
 // TestAccept_SystemActorInvitation_CreatesFirstUser closes the loop: the

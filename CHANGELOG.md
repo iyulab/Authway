@@ -5,6 +5,10 @@
 - **The OpenID Foundation's conformance suite is run against both editions** —
   [docs/CONFORMANCE.md](docs/CONFORMANCE.md) has what it found, side by side, and the
   one command that repeats the run. It is a run of our own, not a certification.
+- **An invitation can say who invites** — an application that invites with a service
+  credential, or a script with the administration key, sends `inviter_id`, the id of an
+  account of the tenant, and the mail says that account's name. The name is never taken
+  from the caller. Both editions.
 
 ### Changed
 
@@ -27,6 +31,9 @@
 
 ### Fixed
 
+- **An invitation nobody is named on no longer comes from "system"** — the mail said
+  "system invited you"; it now says "You are invited to the Acme workspace." The API
+  still answers `inviter_name: "system"`, now on Authway.NET too, which said `Authway`.
 - **A client known by its metadata document is let in again after an hour** — the
   localhost port it was first let in with stayed among its sign-out addresses after it
   had left the redirect URIs, and from then on every sign-in with a new port ended on

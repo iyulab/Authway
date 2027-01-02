@@ -300,6 +300,15 @@ registering a second one takes the destination away again, so an invitation
 that must always lead somewhere should name its `client_id`. The sender's
 `message` is shown on the screen after accepting, as plain text.
 
+The email names who invites when the call says so: send `"inviter_id": "<id>"`,
+the id of an active account of the tenant, on `POST /api/v1/invitations` with the
+administration key or a service credential. Authway writes the account's own name
+(its address when it has none), never a name the caller sends, so nobody is
+invited in the name of someone who is not there. Without it the email names
+nobody ("You are invited to the Acme workspace."). An id that is not an active
+account of the tenant is `400 invalid_request` (`field: inviter_id`), and so is
+any `inviter_id` from a signed-in person, who is the inviter.
+
 The invitation email is written in the language **you** name: send
 `"locale": "ko"` (or `"en"`; a regional form such as `ko-KR` reads as its
 language) on `POST /api/v1/invitations`, and on
