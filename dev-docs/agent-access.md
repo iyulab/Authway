@@ -45,7 +45,7 @@ an end date, it says who approved it, and it reaches less.
 |---|---|---|
 | `agent.accounts` | create accounts of the kind `automation`, suspend and delete them, set their claims and groups, ask for their tickets | see or change a person's account |
 | `agent.clients` | register applications, and change or remove the ones it registered | touch an application someone else registered |
-| `agent.clients:all` | change the name, scopes and audience of any of the tenant's applications (not the system's), and add or remove addresses on localhost | remove one it did not register, replace its secret, or change where its people's sign-ins go |
+| `agent.clients:all` | change the name, scopes and audience of any of the tenant's applications (not the system's), and add or remove addresses on localhost | remove one it did not register, replace its secret, change where its people's sign-ins go, or change the scopes and audience of one that exchanges people's tokens ([token-exchange.md](token-exchange.md)) |
 
 - One tenant, chosen by the person who approves among those they own.
 - 90 days unless the approval says otherwise, 1 to 365.

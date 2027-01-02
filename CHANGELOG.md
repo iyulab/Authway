@@ -19,6 +19,12 @@
   `PUT /api/v1/applications/{id}/roles/{role}/groups/{group_id}`. Off for every role
   unless it is switched on, and a role given to the group later starts closed. Both
   editions. (Migration 085, additive.)
+- **A service calls another API for the person who is using it** — it exchanges the
+  access token it was sent for one of the other API: `sub` is the person, `act` the
+  service, for at most five minutes. An administrator lets a client do so with
+  `exchanges_tokens_for`; no client does before that, with the token exchange grant or
+  without. `capabilities.access_token_exchange`, `docs/api/token-exchange.md`.
+  (Migration 086, additive.)
 - **A person sees where they are signed in** — the account screen lists the browsers,
   by name and with the time of the sign-in, above the button that signs out of all of
   them. No address and no place. `GET /api/v1/users/signed-in-devices`,

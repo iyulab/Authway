@@ -23,6 +23,7 @@ how to use it is in `docs/`.
 | [agent-access.md](agent-access.md) | L3 | How an agent gets accounts, sign-ins and access tokens on a production installation after one approval, and what it can never reach |
 | [test-accounts.md](test-accounts.md) | L3 | How a developer or an agent signs in to an application as people with different permissions on a development installation, and how that is never possible where real people sign in |
 | [login-domains.md](login-domains.md) | L3 | How an application shows its login screen on its own domain, and what keeps a tenant from taking a domain it does not hold |
+| [token-exchange.md](token-exchange.md) | L3 | How a service calls another API with what the person using it may do, and why a token somebody found is no use for that |
 | [people-page.md](people-page.md) | L3 | How a company's own person invites, suspends and removes its people, without being given anything else |
 | [installation-settings.md](installation-settings.md) | L3 | How a company that installed Authway decides by itself where its mail goes out and how its people get in, and who may (not built) |
 | [groups.md](groups.md) | L3 | How a tenant's applications share its groups of people and learn when they change (API and tokens built, screens not) |

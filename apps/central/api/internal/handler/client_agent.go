@@ -120,6 +120,11 @@ func othersKept(cl *client.Client, asked *client.AgentUpdateClientRequest) error
 			}
 		}
 	}
+	// Each scope and API of such a client is one it gets people's tokens for
+	// without asking them.
+	if len(cl.ExchangesTokensFor) > 0 && (asked.Scopes != nil || asked.Audience != nil) {
+		return apierror.Reject(fiber.StatusForbidden, "insufficient_scope", "Of an application that exchanges people's access tokens, only an administrator changes scopes and audience")
+	}
 	if asked.GrantTypes != nil || asked.AccessTokenStrategy != nil || asked.BackChannelLogoutURI != nil || asked.InitiateLoginURI != nil || asked.ClientURI != nil {
 		return apierror.Reject(fiber.StatusForbidden, "insufficient_scope", "Of an application it did not register, an agent changes the name, the description, scopes, audience, and addresses on localhost")
 	}

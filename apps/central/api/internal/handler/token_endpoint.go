@@ -341,6 +341,9 @@ func (h *TokenEndpoint) exchange(c *fiber.Ctx) error {
 	if form.Get("subject_token_type") == delegation.TicketTokenType && h.exchanger.OffersTickets() {
 		return h.exchangeTicket(c, form, clientID)
 	}
+	if form.Get("subject_token_type") == delegation.AccessTokenType && h.exchanger.OffersAccessTokens() {
+		return h.exchangeAccessToken(c, form, clientID)
+	}
 	prepared, refused := h.exchanger.Prepare(c.UserContext(), form, clientID)
 	return h.issue(c, prepared, refused, clientID, h.recordsDelegation(c, prepared, clientID, audit.ActionDelegationExchanged))
 }
@@ -359,6 +362,29 @@ func (h *TokenEndpoint) exchangeTicket(c *fiber.Ctx, form url.Values, clientID s
 		entry.ActorID = nil
 		entry.ActorEmail = ""
 		entry.Details["client_id"] = clientID
+		if refusal != "" {
+			entry.Success = false
+			entry.ErrorMsg = refusal
+		}
+		h.audit.LogAsync(entry)
+	})
+}
+
+// exchangeAccessToken answers the exchange of the access token of a person who
+// is using the client for one of another resource server.
+func (h *TokenEndpoint) exchangeAccessToken(c *fiber.Ctx, form url.Values, clientID string) error {
+	prepared, held, refused := h.exchanger.PrepareAccessToken(c.UserContext(), form, c.Get(fiber.HeaderAuthorization))
+	return h.issue(c, prepared, refused, clientID, func(refusal string) {
+		if h.audit == nil || held == nil {
+			return
+		}
+		entry := audit.EntryFromFiber(c, held.TenantID, audit.ActionUserTokenExchanged, "user", held.UserID.String())
+		entry.ActorType = "client"
+		entry.ActorID = nil
+		entry.ActorEmail = ""
+		entry.Details["client_id"] = clientID
+		entry.Details["issued_to"] = held.IssuedTo
+		entry.Details["audience"] = form.Get("audience")
 		if refusal != "" {
 			entry.Success = false
 			entry.ErrorMsg = refusal
@@ -930,6 +956,10 @@ func (h *TokenHook) Hook(c *fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusForbidden)
 	}
 	answer := h.exchange.Judge(c.UserContext(), payloadValue(call.Request.Payload["assertion"]), call.Request.ClientID)
+	if answer.Err != nil {
+		h.logger.Error("Token hook could not judge an assertion grant", zap.String("client_id", call.Request.ClientID), zap.Error(answer.Err))
+		return c.SendStatus(fiber.StatusInternalServerError)
+	}
 	if answer.Refuse != "" {
 		h.logger.Warn("Token hook refused an assertion grant", zap.String("client_id", call.Request.ClientID), zap.String("reason", answer.Refuse))
 		return c.SendStatus(fiber.StatusForbidden)

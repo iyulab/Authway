@@ -18,6 +18,9 @@ type CapabilitiesHandler struct {
 	agents bool
 	// tickets is whether a sign-in ticket can be exchanged for an access token.
 	tickets bool
+	// accessTokens is whether a person's access token can be exchanged for one
+	// of another resource server.
+	accessTokens bool
 	// applicationRoles is whether tokens say a person's roles, read again at
 	// each refresh: that takes the token hook.
 	applicationRoles bool
@@ -80,6 +83,12 @@ func (h *CapabilitiesHandler) ExchangesTickets() *CapabilitiesHandler {
 	return h
 }
 
+// ExchangesAccessTokens reports access_token_exchange as offered.
+func (h *CapabilitiesHandler) ExchangesAccessTokens() *CapabilitiesHandler {
+	h.accessTokens = true
+	return h
+}
+
 func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 	return &CapabilitiesHandler{social: social}
 }
@@ -135,6 +144,9 @@ func NewCapabilitiesHandler(social *SocialHandler) *CapabilitiesHandler {
 //   - ticket_exchange: a sign-in ticket of an account a program operates is
 //     exchanged at the token endpoint for an access token, without a browser
 //     (RFC 8693)
+//   - access_token_exchange: a client an administrator let do so exchanges the
+//     access token of a person who is using it for one of another resource
+//     server (RFC 8693)
 //   - approval_requests: a client acting for a user asks them to approve one
 //     action while they are away (POST /oauth2/approval-requests); the user
 //     answers on the approval screen, and the client polls the token endpoint
@@ -185,6 +197,7 @@ func (h *CapabilitiesHandler) Get(c *fiber.Ctx) error {
 		"token_exchange":                 h.exchanges,
 		"agent_access":                   h.agents,
 		"ticket_exchange":                h.tickets,
+		"access_token_exchange":          h.accessTokens,
 		"approval_requests":              h.approvals,
 		"passkeys":                       h.passkeys,
 		"breached_password_check":        h.breachedPasswords,

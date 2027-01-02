@@ -9,6 +9,10 @@ user" (RFC 8693, OAuth 2.0 Token Exchange).
 
 `capabilities.token_exchange` is `true` where this is offered.
 
+Is the user at the screen, and your service only has to call another API for
+them? That is [calling another API for the user](token-exchange.md): the user
+is not asked, and nothing is kept.
+
 ## 1. Register the client
 
 The client authenticates when it exchanges, so it is confidential. It needs

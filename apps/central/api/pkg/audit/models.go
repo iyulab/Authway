@@ -37,6 +37,7 @@ const (
 	ActionUserPasskeyAdded         AuditAction = "user.passkey_added"
 	ActionUserSignInTicketIssued   AuditAction = "user.sign_in_ticket_issued"
 	ActionUserTicketExchanged      AuditAction = "user.sign_in_ticket_exchanged"
+	ActionUserTokenExchanged       AuditAction = "user.access_token_exchanged"
 	ActionUserTestAccountDescribed AuditAction = "user.test_account_described"
 	ActionUserPasskeyRemoved       AuditAction = "user.passkey_removed"
 	ActionUserPeopleManagerNamed   AuditAction = "user.people_manager_named"
@@ -155,6 +156,7 @@ var Actions = []struct {
 	{ActionUserPasskeyAdded, "Passkey registered by its owner"},
 	{ActionUserSignInTicketIssued, "Sign-in ticket issued by an administrator"},
 	{ActionUserTicketExchanged, "Sign-in ticket exchanged for an access token"},
+	{ActionUserTokenExchanged, "User's access token exchanged for one of another resource server"},
 	{ActionUserTestAccountDescribed, "Test account created or described by an administrator"},
 	{ActionUserPasskeyRemoved, "Passkey removed by its owner"},
 	{ActionUserPasskeyRevoked, "Passkey removed by an administrator"},

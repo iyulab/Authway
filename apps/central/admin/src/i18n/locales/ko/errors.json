@@ -42,6 +42,8 @@
     "public_client_with_token_exchange": "공개 클라이언트는 토큰 교환을 쓸 수 없습니다.",
     "public_client_missing_allowed_origins": "authorization_code 를 쓰는 공개 클라이언트는 브라우저 CORS 를 위해 허용 출처가 필요합니다.",
     "delegation_without_token_exchange": "위임 scope 에는 토큰 교환 grant 가 필요합니다.",
+    "exchanges_tokens_for_without_grant": "액세스 토큰을 교환하려면 비공개 클라이언트에 토큰 교환 grant 가 있어야 합니다.",
+    "exchanges_tokens_for_not_allowed": "사람의 액세스 토큰은 관리자가 등록한 클라이언트만 교환할 수 있습니다.",
     "redirect_grant_without_redirect_uris": "authorization_code 를 쓰는 클라이언트는 리디렉션 URI 를 하나 이상 등록해야 합니다.",
     "unsupported_grant_type": "이 인가 서버가 제공하지 않는 grant 입니다.",
     "invalid_access_token_strategy": "액세스 토큰 형식은 jwt, opaque 또는 비워 두기 중 하나여야 합니다.",

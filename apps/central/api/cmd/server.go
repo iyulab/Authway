@@ -562,6 +562,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 		authHandler.TellsRoles(applicationRoles)
 		// A ticket is used up by the hook, so without one none is exchanged.
 		if exchanger != nil {
+			exchanger.ExchangesAccessTokens(&handler.AccessTokenExchange{
+				Tokens: hydraClient, Clients: clientService, Users: userService, Accounts: accountStanding, Sessions: sessionRecords, Registrations: registrations,
+			})
 			exchanger.ExchangesTickets(handler.NewTicketExchange(authHandler, signInTickets, clientService, zapLogger))
 		}
 		hook := handler.NewTokenHook(cfg.Hydra.TokenHookKeys, exchanger, registrations, zapLogger).RefusesOutdatedSignIns(userService, signInState).RefusesAccounts(accountStanding).TellsRoles(applicationRoles).TellsGroups(groups.Claims).RecordsGrants(sessionGrants)
@@ -593,6 +596,9 @@ func newServer(cfg *config.Config, zapLogger *zap.Logger) (*server, error) {
 	}
 	if exchanger.OffersTickets() {
 		capabilities.ExchangesTickets()
+	}
+	if exchanger.OffersAccessTokens() {
+		capabilities.ExchangesAccessTokens()
 	}
 	if exchanger.OffersApprovals() {
 		capabilities.TakesApprovalRequests()

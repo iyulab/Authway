@@ -42,6 +42,8 @@
     "public_client_with_token_exchange": "Public clients cannot use token exchange.",
     "public_client_missing_allowed_origins": "Public clients using authorization_code need allowed origins for browser CORS.",
     "delegation_without_token_exchange": "The delegation scope needs the token exchange grant.",
+    "exchanges_tokens_for_without_grant": "Exchanging access tokens needs the token exchange grant on a confidential client.",
+    "exchanges_tokens_for_not_allowed": "Only a client an administrator registered can exchange people's access tokens.",
     "redirect_grant_without_redirect_uris": "Clients using authorization_code must declare at least one redirect URI.",
     "unsupported_grant_type": "This provider does not offer that grant.",
     "invalid_access_token_strategy": "The access token format must be jwt, opaque, or empty.",

@@ -209,6 +209,9 @@ func (s *service) create(req *CreateClientRequest) (*Client, *ClientCredentials,
 	if cerr := validateDelegation(req.Public, req.GrantTypes, req.Scopes); cerr != nil {
 		return nil, nil, cerr
 	}
+	if cerr := validateTokenExchange(req.ExchangesTokensFor, req.Public, req.GrantTypes, req.RegisteredBy != nil || req.FromMetadataDocument); cerr != nil {
+		return nil, nil, cerr
+	}
 	if cerr := validateAccessTokenStrategy(req.AccessTokenStrategy); cerr != nil {
 		return nil, nil, cerr
 	}
@@ -441,6 +444,7 @@ func (s *service) create(req *CreateClientRequest) (*Client, *ClientCredentials,
 	// Consent flow configuration (default: false — consent/logout screens shown)
 	client.SkipConsent = req.SkipConsent
 	client.SkipLogoutConsent = req.SkipLogoutConsent
+	client.ExchangesTokensFor = req.ExchangesTokensFor
 
 	// Access token format (empty = inherit the deployment-wide strategy)
 	if req.AccessTokenStrategy != "" {
@@ -667,6 +671,13 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	if cerr := validateDelegation(mergedPublic, mergedGrants, mergedScopes); cerr != nil {
 		return nil, SyncStatus{}, cerr
 	}
+	exchangesFor := []string(client.ExchangesTokensFor)
+	if req.ExchangesTokensFor != nil {
+		exchangesFor = req.ExchangesTokensFor
+	}
+	if cerr := validateTokenExchange(exchangesFor, mergedPublic, mergedGrants, client.RegisteredBy != nil || client.MetadataDocumentReadAt != nil); cerr != nil {
+		return nil, SyncStatus{}, cerr
+	}
 	if req.AccessTokenStrategy != nil {
 		if cerr := validateAccessTokenStrategy(*req.AccessTokenStrategy); cerr != nil {
 			return nil, SyncStatus{}, cerr
@@ -850,6 +861,7 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	if req.SkipLogoutConsent != nil {
 		client.SkipLogoutConsent = *req.SkipLogoutConsent
 	}
+	client.ExchangesTokensFor = exchangesFor
 
 	// Access token format: nil = not provided, "" = clear (inherit global).
 	if req.AccessTokenStrategy != nil {
@@ -909,7 +921,13 @@ func (s *service) Update(id uuid.UUID, req *UpdateClientRequest) (*Client, SyncS
 	syncStatus := SyncStatus{State: SyncStateOK}
 	var refusal *apierror.Refusal
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Save(&client).Error; err != nil {
+		// Who exchanges people's tokens is written only by a request that says
+		// so: another one that read the row before must not bring it back.
+		save := tx
+		if req.ExchangesTokensFor == nil {
+			save = tx.Omit("ExchangesTokensFor")
+		}
+		if err := save.Save(&client).Error; err != nil {
 			return err
 		}
 		// No secret is sent: the authorization server keeps the one it has

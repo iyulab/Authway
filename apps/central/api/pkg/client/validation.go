@@ -257,6 +257,36 @@ func validateDelegation(public bool, grantTypes, scopes []string) *apierror.Refu
 	return nil
 }
 
+// validateTokenExchange checks who may exchange the access tokens of
+// people who are using it. They are not asked, so an administrator says so, of
+// a client nobody else holds the registration of: whoever registered one
+// replaces its secret too.
+func validateTokenExchange(resourceServers []string, public bool, grantTypes []string, registeredByAnother bool) *apierror.Refusal {
+	if refused := validateAudience(resourceServers); refused != nil {
+		refused.Field = "exchanges_tokens_for"
+		return refused
+	}
+	switch {
+	case len(resourceServers) == 0:
+		return nil
+	case public || !containsAny(normalizeGrantTypes(grantTypes), TokenExchangeGrant):
+		return &apierror.Refusal{
+			Code:    "exchanges_tokens_for_without_grant",
+			Field:   "exchanges_tokens_for",
+			Message: "Exchanging people's access tokens needs the token exchange grant",
+			Hint:    "Add " + TokenExchangeGrant + " to grant_types of a confidential client, or leave exchanges_tokens_for empty.",
+		}
+	case registeredByAnother:
+		return &apierror.Refusal{
+			Code:    "exchanges_tokens_for_not_allowed",
+			Field:   "exchanges_tokens_for",
+			Message: "Only a client an administrator registered can exchange people's access tokens",
+			Hint:    "Register the client as an administrator, not with a service credential, an agent's access or a metadata document.",
+		}
+	}
+	return nil
+}
+
 func normalizeGrantTypes(grantTypes []string) []string {
 	out := make([]string, 0, len(grantTypes))
 	for _, t := range grantTypes {

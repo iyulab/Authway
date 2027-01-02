@@ -275,7 +275,7 @@ describe.skipIf(!(await provider.offers('token_exchange')))('exchanging a delega
     const wrongSecret = await exchange({ ...agent, secret: 'not-the-secret' }, {})
     expect(wrongSecret.status).toBe(401)
     expect(wrongSecret.body.error).toBe('invalid_client')
-    const notADelegation = await exchange(agent, { subject_token_type: 'urn:ietf:params:oauth:token-type:access_token' })
+    const notADelegation = await exchange(agent, { subject_token_type: 'urn:ietf:params:oauth:token-type:id_token' })
     expect(notADelegation.status).toBe(400)
     expect(notADelegation.body.error).toBe('invalid_request')
   })

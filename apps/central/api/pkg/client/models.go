@@ -129,6 +129,12 @@ type Client struct {
 	// global setting for this client only.
 	AccessTokenStrategy *string `json:"access_token_strategy" gorm:"column:access_token_strategy;null"`
 
+	// ExchangesTokensFor names the resource servers the client is: it may
+	// exchange a person's access token for one of them for one of another
+	// resource server (RFC 8693). Empty, it exchanges none. An administrator
+	// says so: the person is not asked.
+	ExchangesTokensFor pq.StringArray `json:"exchanges_tokens_for" gorm:"type:text[];column:exchanges_tokens_for;not null;default:'{}'"`
+
 	// Microsoft OAuth settings (optional - client-specific credentials)
 	MicrosoftOAuthEnabled bool    `json:"microsoft_oauth_enabled" gorm:"column:microsoft_oauth_enabled;default:false"`
 	MicrosoftClientID     *string `json:"-" gorm:"column:microsoft_client_id;null"`
@@ -207,6 +213,9 @@ type PublicClient struct {
 
 	// Access Token Format (null = inherit the deployment-wide strategy)
 	AccessTokenStrategy *string `json:"access_token_strategy"`
+
+	// The resource servers whose access tokens the client exchanges.
+	ExchangesTokensFor []string `json:"exchanges_tokens_for"`
 
 	// Consent screens the client skips. An editor that cannot read these writes
 	// them back as false, so they belong in every read of a client.
@@ -308,6 +317,8 @@ func (c *Client) ToPublic() PublicClient {
 		AccessTokenStrategy: c.AccessTokenStrategy,
 		SkipConsent:         c.SkipConsent,
 		SkipLogoutConsent:   c.SkipLogoutConsent,
+
+		ExchangesTokensFor: append([]string{}, c.ExchangesTokensFor...),
 
 		// Microsoft OAuth public fields
 		MicrosoftOAuthEnabled: c.MicrosoftOAuthEnabled,
@@ -422,6 +433,9 @@ type CreateClientRequest struct {
 	// Validated in validateAccessTokenStrategy, not by a struct tag — see the
 	// comment there for why `oneof` cannot express this.
 	AccessTokenStrategy string `json:"access_token_strategy"`
+
+	// ExchangesTokensFor: see Client and validateTokenExchange.
+	ExchangesTokensFor []string `json:"exchanges_tokens_for"`
 
 	// Microsoft OAuth Settings (optional - client-specific credentials)
 	MicrosoftOAuthEnabled bool   `json:"microsoft_oauth_enabled"`
@@ -589,6 +603,9 @@ type UpdateClientRequest struct {
 	// short-circuit for a non-nil pointer to "", so `oneof` would reject the
 	// un-pin signal. See validateAccessTokenStrategy.
 	AccessTokenStrategy *string `json:"access_token_strategy"`
+
+	// ExchangesTokensFor: empty array means "none", nil means "not provided".
+	ExchangesTokensFor []string `json:"exchanges_tokens_for"`
 
 	// Microsoft OAuth Settings (optional - client-specific credentials)
 	MicrosoftOAuthEnabled *bool   `json:"microsoft_oauth_enabled"`

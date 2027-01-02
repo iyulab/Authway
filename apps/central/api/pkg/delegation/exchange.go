@@ -124,7 +124,8 @@ type Exchanger struct {
 	verifier   ClientVerifier
 	approveURL string // the approval screen; ?request=<id> is added
 
-	tickets TicketAccounts // nil: sign-in tickets are not exchanged
+	tickets      TicketAccounts // nil: sign-in tickets are not exchanged
+	accessTokens AccessTokens   // nil: people's access tokens are not exchanged
 }
 
 // HandlesApprovals has the exchanger take approval requests (a client asks
@@ -385,6 +386,9 @@ type HookAnswer struct {
 	Claims map[string]any
 	// Refuse is why the token must not be issued, or "".
 	Refuse string
+	// Err is why it could not be told. Not a refusal: the client would take
+	// that for the end of what it exchanges.
+	Err error
 }
 
 // Judge decides the token hook for an assertion grant: the assertion must be
@@ -403,6 +407,9 @@ func (x *Exchanger) Judge(ctx context.Context, assertion, clientID string) HookA
 	}
 	if _, ok := claims["ticket_id"]; ok {
 		return x.judgeTicket(ctx, claims, clientID)
+	}
+	if _, ok := claims["exchanged_from"]; ok {
+		return x.judgeAccessToken(ctx, claims, clientID)
 	}
 	id, err := uuid.Parse(fmt.Sprint(claims["delegation_id"]))
 	if err != nil {

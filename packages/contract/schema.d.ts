@@ -2269,7 +2269,8 @@ export interface paths {
          *     `agent.clients`, registering applications and changing and removing
          *     those it registered; `agent.clients:all`, changing any application
          *     of the tenant but Authway's own — of one it did not register, the
-         *     name, the description, scopes, audience, and addresses on localhost. Of an application an agent says its
+         *     name, the description, scopes, audience (neither of an application
+         *     with `exchanges_tokens_for`), and addresses on localhost. Of an application an agent says its
          *     name and description, addresses, grants, scopes, an audience the
          *     tenant's applications already name, and, of one it registered,
          *     `access_token_strategy`.
@@ -6101,6 +6102,11 @@ export interface components {
             skip_consent?: boolean;
             skip_logout_consent?: boolean;
             /**
+             * @description The resource servers the client is: it may exchange a person's
+             *     access token for one of them (capabilities.access_token_exchange).
+             */
+            exchanges_tokens_for?: string[];
+            /**
              * @description null when the client follows the deployment default. jwt: the
              *     resource server profile (JwtAccessToken).
              * @enum {null|string}
@@ -6223,6 +6229,26 @@ export interface components {
              *     off tenant or client is `invalid_grant`.
              */
             token_exchange: boolean;
+            /**
+             * @description A service a person is using exchanges their access token for one
+             *     of another resource server, at the token endpoint by RFC 8693, and
+             *     calls that with what the person may do:
+             *     `subject_token_type`
+             *     `urn:ietf:params:oauth:token-type:access_token`, `subject_token`
+             *     the access token the service was sent, `audience` the one resource
+             *     server the new token is for (among the client's registered
+             *     audiences; `invalid_target` otherwise), and optionally `scope`
+             *     (within both the access token and the client's registration;
+             *     `invalid_scope` otherwise). Only a client registered with
+             *     `exchanges_tokens_for` does (`unauthorized_client`), and only with
+             *     a token whose `aud` names one of those resource servers. The
+             *     answer is that of `token_exchange`: `sub` is the person, `act.sub`
+             *     the client, at most 5 minutes, no refresh token. A token that
+             *     ended, of a person who signed out or is suspended, of a program's
+             *     account or a client itself, or that was exchanged already (it has
+             *     `act`) is `invalid_grant`. Absent means false.
+             */
+            access_token_exchange?: boolean;
             /** @description A client acting for a user may ask them to approve one action while they are away (see ApprovalRequest). */
             approval_requests: boolean;
             /**
@@ -11293,6 +11319,16 @@ export interface operations {
                     /** @description Its users are not asked to confirm signing out. */
                     skip_logout_consent?: boolean;
                     /**
+                     * @description The resource servers the client is. It may exchange a
+                     *     person's access token for one of them for one of another
+                     *     resource server (capabilities.access_token_exchange).
+                     *     Empty: it exchanges none. Needs the token exchange grant
+                     *     (`400 exchanges_tokens_for_without_grant`) and a client an
+                     *     administrator registered (`400
+                     *     exchanges_tokens_for_not_allowed`).
+                     */
+                    exchanges_tokens_for?: string[];
+                    /**
                      * @description The OAuth client_id to register under; left out, Authway
                      *     generates one. One already registered is 409
                      *     client_id_taken (field client_id); one in the form of a
@@ -11665,6 +11701,17 @@ export interface operations {
                      */
                     skip_consent?: boolean;
                     skip_logout_consent?: boolean;
+                    /**
+                     * @description The resource servers the client is. It may exchange a
+                     *     person's access token for one of them for one of another
+                     *     resource server (capabilities.access_token_exchange).
+                     *     Empty: it exchanges none. Needs the token exchange grant
+                     *     (`400 exchanges_tokens_for_without_grant`) and a client an
+                     *     administrator registered (`400
+                     *     exchanges_tokens_for_not_allowed`). An empty list
+                     *     turns it off.
+                     */
+                    exchanges_tokens_for?: string[];
                     /**
                      * @description jwt or opaque pins this client; an empty string returns it
                      *     to the deployment default. With jwt the client's access

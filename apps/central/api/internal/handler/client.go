@@ -188,6 +188,8 @@ func (h *ClientHandler) Create(c *fiber.Ctx) error {
 		"public":        newClient.Public,
 		"grant_types":   []string(newClient.GrantTypes),
 		"redirect_uris": []string(newClient.RedirectURIs),
+
+		"exchanges_tokens_for": []string(newClient.ExchangesTokensFor),
 	})
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
@@ -340,6 +342,15 @@ func (h *ClientHandler) Update(c *fiber.Ctx) error {
 	if beforeClient != nil && !stringSlicesEqual(beforeClient.AllowedOrigins, updatedClient.AllowedOrigins) {
 		auditDetails["allowed_origins_before"] = []string(beforeClient.AllowedOrigins)
 		auditDetails["allowed_origins_after"] = []string(updatedClient.AllowedOrigins)
+	}
+	if beforeClient != nil && !stringSlicesEqual(beforeClient.ExchangesTokensFor, updatedClient.ExchangesTokensFor) {
+		auditDetails["exchanges_tokens_for_before"] = []string(beforeClient.ExchangesTokensFor)
+		auditDetails["exchanges_tokens_for_after"] = []string(updatedClient.ExchangesTokensFor)
+	}
+	// Where a client that exchanges them may take people's tokens.
+	if beforeClient != nil && len(updatedClient.ExchangesTokensFor) > 0 && !stringSlicesEqual(beforeClient.Audience, updatedClient.Audience) {
+		auditDetails["audience_before"] = []string(beforeClient.Audience)
+		auditDetails["audience_after"] = []string(updatedClient.Audience)
 	}
 	h.logAudit(c, updatedClient.TenantID, audit.ActionClientUpdated, updatedClient.ID.String(), auditDetails)
 
